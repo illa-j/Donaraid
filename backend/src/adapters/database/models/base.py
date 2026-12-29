@@ -1,7 +1,7 @@
-import datetime
-
-from sqlalchemy import DateTime, func
+from sqlalchemy import func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from adapters.database.types import TIMESTAMPTZ
 
 
 class Base(DeclarativeBase):
@@ -9,14 +9,10 @@ class Base(DeclarativeBase):
 
 
 class TimestampMixin:
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True),
+    created_at: Mapped[TIMESTAMPTZ] = mapped_column(
         server_default=func.now(),
-        nullable=False,
     )
-    updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True),
+    updated_at: Mapped[TIMESTAMPTZ] = mapped_column(
         server_default=func.now(),
         onupdate=func.now(),
-        nullable=False,
     )
