@@ -141,3 +141,70 @@ def test_admin_password_hashing_and_verification() -> None:
 
     with pytest.raises(PasswordValidationError):
         AdminModel.create("other", "weak")
+
+
+def test_text_validator_optional_empty_slug_and_limits() -> None:
+    assert TextValidator.validate_text(
+        "name", "", allow_empty=True
+    ) == ""
+    assert TextValidator.validate_text(
+        "name", None, allow_none=True
+    ) is None
+    assert TextValidator.validate_slug("  hero-1  ") == "hero-1"
+    with pytest.raises(TextValidationError):
+        TextValidator.validate_slug("Bad Slug")
+    with pytest.raises(TextValidationError):
+        TextValidator.validate_slug("")
+    with pytest.raises(TextValidationError):
+        TextValidator.validate_slug("x" * 256)
+    assert TextValidator.validate_username(
+        None, allow_none=True
+    ) == ""
+    assert TextValidator.validate_email(
+        None, allow_none=True
+    ) is None
+    assert TextValidator.validate_url(
+        None, allow_none=True
+    ) is None
+    with pytest.raises(TextValidationError):
+        TextValidator.validate_email(None)
+    with pytest.raises(TextValidationError):
+        TextValidator.validate_email("a" * 315 + "@b.com")
+    assert (
+        TextValidator.validate_url("https://example.com")
+        == "https://example.com"
+    )
+    with pytest.raises(URLValidationError):
+        TextValidator.validate_url(
+            "https://example.com/" + "a" * 500
+        )
+
+
+def test_number_validator_all_bounds() -> None:
+    assert NumberValidator.validate_number("x", 5, lt=6) == 5
+    assert NumberValidator.validate_number("x", 5, le=5) == 5
+    assert NumberValidator.validate_number("x", 5, gt=4) == 5
+    assert NumberValidator.validate_number("x", 5, ge=5) == 5
+    with pytest.raises(NumberValidationError):
+        NumberValidator.validate_number("x", 5, lt=5)
+    with pytest.raises(NumberValidationError):
+        NumberValidator.validate_number("x", 5, le=4)
+    with pytest.raises(NumberValidationError):
+        NumberValidator.validate_number("x", 5, gt=5)
+    with pytest.raises(NumberValidationError):
+        NumberValidator.validate_number("x", 5, ge=6)
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "short",
+        "ALLUPPERCASE1",
+        "alllowercase1",
+        "NoDigitsHere",
+        "A1" + "b" * 127,
+    ],
+)
+def test_auth_validator_rejects_invalid_passwords(password: str) -> None:
+    with pytest.raises(PasswordValidationError):
+        AuthValidator.validate_password_strength(password)

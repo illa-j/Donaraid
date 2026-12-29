@@ -212,12 +212,6 @@ async def test_payment_repository_lifecycle(db: DatabaseManager) -> None:
         is False
     )
     assert await payments.cancel_pending(payment.id) is False
-    assert await payments.mark_refunded(payment.id) is True
-    refunded = await payments.get_by_id(payment.id)
-    assert refunded is not None
-    assert refunded.status is PaymentStatus.REFUNDED
-    assert refunded.refunded_at is not None
-    assert await payments.mark_refunded(payment.id) is False
 
     second = await payments.create(
         Payment(

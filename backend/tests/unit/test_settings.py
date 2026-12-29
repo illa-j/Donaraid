@@ -4,6 +4,8 @@ from sqlalchemy import make_url
 
 from adapters.settings import settings
 from adapters.settings.database import DatabaseSettings
+from adapters.settings.stars import StarsSettings
+from adapters.settings.tokens import JwtTokenSettings
 
 
 def _config(**overrides: object) -> DatabaseSettings:
@@ -70,3 +72,52 @@ def test_database_settings_read_from_environment(
 
 def test_settings_expose_database_settings() -> None:
     assert isinstance(settings.DATABASE_SETTINGS, DatabaseSettings)
+
+
+def _jwt_config(**overrides: object) -> JwtTokenSettings:
+    values: dict[str, object] = {
+        "SECRET_KEY_ACCESS": "a" * 32,
+        "SECRET_KEY_REFRESH": "b" * 32,
+        "ACCESS_KEY_TIMEDELTA_MINUTES": 60,
+        "REFRESH_KEY_TIMEDELTA_MINUTES": 1440,
+    }
+    values.update(overrides)
+    return JwtTokenSettings(_env_file=None, **values)
+
+
+def test_jwt_settings_validate_secrets_and_windows() -> None:
+    valid = _jwt_config()
+    assert valid.SECRET_KEY_ACCESS == "a" * 32
+    assert valid.REFRESH_KEY_TIMEDELTA_MINUTES == 1440
+
+    with pytest.raises(ValidationError):
+        _jwt_config(SECRET_KEY_ACCESS="short")
+    with pytest.raises(ValidationError):
+        _jwt_config(SECRET_KEY_REFRESH="short")
+    with pytest.raises(ValidationError):
+        _jwt_config(SECRET_KEY_REFRESH="a" * 32)
+    with pytest.raises(ValidationError):
+        _jwt_config(REFRESH_KEY_TIMEDELTA_MINUTES=60)
+    with pytest.raises(ValidationError):
+        _jwt_config(
+            ACCESS_KEY_TIMEDELTA_MINUTES=2000,
+            REFRESH_KEY_TIMEDELTA_MINUTES=1440,
+        )
+
+
+def test_stars_settings_validate_pricing() -> None:
+    valid = StarsSettings(_env_file=None)
+    assert valid.MIN_CREDITS == 1
+    assert valid.MAX_CREDITS == 10_000
+
+    with pytest.raises(ValidationError):
+        StarsSettings(_env_file=None, STARS_PER_CREDIT=0)
+    with pytest.raises(ValidationError):
+        StarsSettings(_env_file=None, MIN_CREDITS=0)
+    with pytest.raises(ValidationError):
+        StarsSettings(_env_file=None, MAX_CREDITS=0)
+
+
+def test_settings_expose_auth_and_payment_settings() -> None:
+    assert isinstance(settings.JWT_TOKEN_SETTINGS, JwtTokenSettings)
+    assert isinstance(settings.STARS_SETTINGS, StarsSettings)

@@ -29,6 +29,13 @@ TEST_ENV = {
     "POSTGRES_DB": "test",
     "DB_POOL_SIZE": "2",
     "DB_MAX_OVERFLOW": "2",
+    "JWT_ALGORITHM": "HS256",
+    "SECRET_KEY_ACCESS": "test-access-secret-that-is-long-enough-32",
+    "SECRET_KEY_REFRESH": "test-refresh-secret-that-is-long-enough-32",
+    "ACCESS_KEY_TIMEDELTA_MINUTES": "60",
+    "REFRESH_KEY_TIMEDELTA_MINUTES": "10080",
+    "TELEGRAM_BOT_TOKEN": "123456:test-telegram-bot-token",
+    "GOOGLE_CLIENT_ID": "test-google-client-id",
 }
 
 for _key, _value in TEST_ENV.items():
