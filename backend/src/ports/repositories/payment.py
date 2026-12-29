@@ -1,0 +1,57 @@
+from abc import abstractmethod
+from datetime import datetime
+from uuid import UUID
+
+from domain.entities import Payment
+from domain.enums import PaymentStatus
+from ports.repositories.crud import CrudRepositoryInterface
+
+
+class PaymentRepositoryInterface(CrudRepositoryInterface[Payment]):
+    @abstractmethod
+    async def find_by_payload(self, payload: str) -> Payment | None: ...
+
+    @abstractmethod
+    async def find_by_telegram_charge_id(
+        self, charge_id: str
+    ) -> Payment | None: ...
+
+    @abstractmethod
+    async def find_pending_by_user(self, user_id: UUID) -> Payment | None: ...
+
+    @abstractmethod
+    async def list_by_user(
+        self,
+        user_id: UUID,
+        skip: int = 0,
+        limit: int = 100,
+        status: PaymentStatus | None = None,
+    ) -> list[Payment]: ...
+
+    @abstractmethod
+    async def transition_status(
+        self,
+        payment_id: UUID,
+        *,
+        allowed_from: tuple[PaymentStatus, ...],
+        to_status: PaymentStatus,
+        **fields: object,
+    ) -> bool: ...
+
+    @abstractmethod
+    async def mark_completed(
+        self,
+        payment_id: UUID,
+        *,
+        telegram_payment_charge_id: str,
+        provider_payment_charge_id: str | None = None,
+        completed_at: datetime | None = None,
+    ) -> bool: ...
+
+    @abstractmethod
+    async def mark_refunded(
+        self, payment_id: UUID, *, refunded_at: datetime | None = None
+    ) -> bool: ...
+
+    @abstractmethod
+    async def cancel_pending(self, payment_id: UUID) -> bool: ...

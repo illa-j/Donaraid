@@ -27,3 +27,10 @@ class ForbiddenError(DomainError):
 
     def __init__(self, message: str = "Permission denied") -> None:
         super().__init__(message)
+
+
+class InsufficientBalanceError(DomainError):
+    code = "insufficient_balance"
+
+    def __init__(self, message: str = "Insufficient wallet balance") -> None:
+        super().__init__(message)

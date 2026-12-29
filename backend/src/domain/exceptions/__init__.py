@@ -2,6 +2,7 @@ from domain.exceptions.base import DomainError
 from domain.exceptions.business import (
     ConflictError,
     ForbiddenError,
+    InsufficientBalanceError,
     NotFoundError,
     UnauthorizedError,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "DatabaseError",
     "DomainError",
     "ForbiddenError",
+    "InsufficientBalanceError",
     "NotFoundError",
     "NumberValidationError",
     "PasswordValidationError",
