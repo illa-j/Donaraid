@@ -1,0 +1,5 @@
+Generic single-database configuration.
+
+Run migrations from the backend directory:
+
+    uv run alembic -c src/adapters/database/alembic.ini upgrade head
