@@ -1,0 +1,55 @@
+/* Pixel-tile repaint effect used by <Paint /> */
+
+.paint {
+  position: relative;
+}
+
+.paint-tiles {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.paint-tile {
+  display: none;
+  background-color: var(--tile-color);
+  transform-origin: center;
+}
+
+/* Covered canvas: the block has been armed and is waiting for the robot. */
+.paint[data-armed='true'][data-painted='false'] > .paint-tiles > .paint-tile {
+  display: block;
+}
+
+/* Repaint in progress: every tile flashes, then pops away in a stepped wave. */
+.paint[data-armed='true'][data-animating='true'] > .paint-tiles > .paint-tile {
+  display: block;
+  animation: paint-tile-clear 400ms steps(4, end) var(--tile-delay) both;
+}
+
+@keyframes paint-tile-clear {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+    background-color: var(--tile-color);
+  }
+  30% {
+    transform: scale(1);
+    opacity: 1;
+    background-color: var(--tile-flash);
+  }
+  100% {
+    transform: scale(0);
+    opacity: 0;
+    background-color: var(--tile-flash);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paint-tile {
+    display: none !important;
+    animation: none !important;
+  }
+}

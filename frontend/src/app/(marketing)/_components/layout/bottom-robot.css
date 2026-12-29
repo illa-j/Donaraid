@@ -1,0 +1,186 @@
+/* Decorative Bolt companion patrolling the bottom edge of the viewport */
+
+.bottom-robot {
+  --robot-w: 84px;
+  --robot-h: 98px;
+  --robot-bottom: 6px;
+  display: none;
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  height: 138px;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (min-width: 640px) {
+  .bottom-robot {
+    --robot-w: 104px;
+    --robot-h: 120px;
+    --robot-bottom: 8px;
+    height: 164px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .bottom-robot {
+    display: block;
+    --robot-w: 120px;
+    --robot-h: 136px;
+    --robot-bottom: 10px;
+    height: 184px;
+  }
+}
+
+.bottom-robot__track {
+  position: absolute;
+  bottom: calc(var(--robot-bottom) + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  width: var(--robot-w);
+  height: var(--robot-h);
+  transform: translate3d(12px, 0, 0);
+  will-change: transform;
+}
+
+.bottom-robot__pivot {
+  position: absolute;
+  inset: 0;
+}
+
+.bottom-robot__bob {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 92%;
+  will-change: transform;
+}
+
+.bottom-robot__track[data-walking='true'] .bottom-robot__bob {
+  animation: bottom-robot-walk 1067ms ease-in-out infinite;
+}
+
+.bottom-robot__track.is-waving .bottom-robot__bob {
+  animation: bottom-robot-greet 340ms steps(2, end) infinite alternate;
+}
+
+@keyframes bottom-robot-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  25% {
+    transform: translateY(-2px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(0) rotate(2deg);
+  }
+  75% {
+    transform: translateY(-2px) rotate(0deg);
+  }
+}
+
+@keyframes bottom-robot-greet {
+  from {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(1.5deg);
+  }
+}
+
+.bottom-robot__shadow {
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  width: 64%;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(11, 19, 36, 0.16);
+  filter: blur(0.5px);
+  transform: translateX(-50%);
+}
+
+.bottom-robot__track[data-walking='true'] .bottom-robot__shadow {
+  animation: bottom-robot-shadow 533ms steps(2, end) infinite alternate;
+}
+
+@keyframes bottom-robot-shadow {
+  from {
+    opacity: 0.55;
+    transform: translateX(-50%) scaleX(0.86);
+  }
+  to {
+    opacity: 0.9;
+    transform: translateX(-50%) scaleX(1.04);
+  }
+}
+
+.bottom-robot__bubble {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  z-index: 2;
+  padding: 5px 7px;
+  border: 2px solid var(--color-ink);
+  background: #fff;
+  box-shadow: 2px 2px 0 0 var(--color-mint);
+  color: var(--color-ink);
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 6px) scale(0.96);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 120ms steps(3, end),
+    transform 120ms steps(3, end);
+}
+
+.bottom-robot__bubble::after {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  margin-left: -3.5px;
+  border-right: 2px solid var(--color-ink);
+  border-bottom: 2px solid var(--color-ink);
+  background: #fff;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.bottom-robot__track.is-waving .bottom-robot__bubble {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+@media (min-width: 640px) {
+  .bottom-robot__bubble {
+    padding: 6px 8px;
+    font-size: 9px;
+  }
+}
+
+/* Keep the companion quiet for reduced-motion visitors: no patrol or wave,
+   just a static Bolt parked in the bottom-right corner. */
+@media (prefers-reduced-motion: reduce) {
+  .bottom-robot__track {
+    right: 12px;
+    left: auto;
+    transform: none !important;
+  }
+
+  .bottom-robot__track[data-walking='true'] .bottom-robot__bob,
+  .bottom-robot__track[data-walking='true'] .bottom-robot__shadow,
+  .bottom-robot__track.is-waving .bottom-robot__bob {
+    animation: none;
+  }
+
+  .bottom-robot__bubble {
+    display: none;
+  }
+}
