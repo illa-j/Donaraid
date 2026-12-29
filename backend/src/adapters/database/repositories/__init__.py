@@ -7,7 +7,12 @@ from adapters.database.repositories.character import CharacterRepository
 from adapters.database.repositories.collection import CollectionRepository
 from adapters.database.repositories.crud import CrudRepository
 from adapters.database.repositories.generation import GenerationRepository
+from adapters.database.repositories.live_channel import LiveChannelRepository
+from adapters.database.repositories.live_event import LiveEventRepository
+from adapters.database.repositories.live_trigger import LiveTriggerRepository
+from adapters.database.repositories.overlay import OverlayRepository
 from adapters.database.repositories.payment import PaymentRepository
+from adapters.database.repositories.stream_session import StreamSessionRepository
 from adapters.database.repositories.transaction import TransactionRepository
 from adapters.database.repositories.user import UserRepository
 from adapters.database.repositories.user_refresh_token import (
@@ -23,7 +28,12 @@ __all__ = [
     "CollectionRepository",
     "CrudRepository",
     "GenerationRepository",
+    "LiveChannelRepository",
+    "LiveEventRepository",
+    "LiveTriggerRepository",
+    "OverlayRepository",
     "PaymentRepository",
+    "StreamSessionRepository",
     "TransactionRepository",
     "UserRefreshTokenRepository",
     "UserRepository",

@@ -1,6 +1,7 @@
 from adapters.database.types.common import (
     BIGINT,
     INTEGER_PRIMARY_KEY,
+    STRING_8,
     STRING_10,
     STRING_64,
     STRING_100,
@@ -12,10 +13,21 @@ from adapters.database.types.common import (
     TIMESTAMPTZ,
     UUID_PRIMARY_KEY,
 )
+from adapters.database.types.enums import (
+    LIVE_EVENT_STATUS,
+    LIVE_EVENT_TYPE,
+    LIVE_PLATFORM,
+    STREAM_STATUS,
+)
 
 __all__ = [
     "BIGINT",
     "INTEGER_PRIMARY_KEY",
+    "LIVE_EVENT_STATUS",
+    "LIVE_EVENT_TYPE",
+    "LIVE_PLATFORM",
+    "STREAM_STATUS",
+    "STRING_8",
     "STRING_10",
     "STRING_64",
     "STRING_100",

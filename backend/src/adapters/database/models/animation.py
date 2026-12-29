@@ -16,6 +16,7 @@ from domain.validators import NumberValidator, TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.character import CharacterModel
+    from adapters.database.models.live_trigger import LiveTriggerModel
 
 
 class AnimationModel(TimestampMixin, Base):
@@ -42,6 +43,9 @@ class AnimationModel(TimestampMixin, Base):
     )
     character: Mapped[CharacterModel] = relationship(
         "CharacterModel", back_populates="animations"
+    )
+    live_triggers: Mapped[list[LiveTriggerModel]] = relationship(
+        "LiveTriggerModel", back_populates="animation"
     )
 
     name: Mapped[STRING_100]

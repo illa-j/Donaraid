@@ -17,6 +17,9 @@ from domain.validators import TextValidator
 if TYPE_CHECKING:
     from adapters.database.models.animation import AnimationModel
     from adapters.database.models.collection import CollectionModel
+    from adapters.database.models.live_trigger import LiveTriggerModel
+    from adapters.database.models.overlay import OverlayModel
+    from adapters.database.models.stream_session import StreamSessionModel
     from adapters.database.models.user import UserModel
 
 
@@ -63,6 +66,21 @@ class CharacterModel(TimestampMixin, Base):
         "CollectionModel",
         secondary="collection_characters",
         back_populates="characters",
+    )
+    overlays: Mapped[list[OverlayModel]] = relationship(
+        "OverlayModel",
+        back_populates="character",
+        cascade="all, delete-orphan",
+    )
+    stream_sessions: Mapped[list[StreamSessionModel]] = relationship(
+        "StreamSessionModel",
+        back_populates="character",
+        cascade="all, delete-orphan",
+    )
+    live_triggers: Mapped[list[LiveTriggerModel]] = relationship(
+        "LiveTriggerModel",
+        back_populates="character",
+        cascade="all, delete-orphan",
     )
 
     @validates("name")

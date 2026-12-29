@@ -4,7 +4,12 @@ from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.models.character import CharacterModel
 from adapters.database.models.collection import CollectionModel, collection_characters
 from adapters.database.models.generation import GenerationModel
+from adapters.database.models.live_channel import LiveChannelModel
+from adapters.database.models.live_event import LiveEventModel
+from adapters.database.models.live_trigger import LiveTriggerModel
+from adapters.database.models.overlay import OverlayModel
 from adapters.database.models.payment import PaymentModel
+from adapters.database.models.stream_session import StreamSessionModel
 from adapters.database.models.transaction import TransactionModel
 from adapters.database.models.user import UserModel, UserRefreshTokenModel
 from adapters.database.models.wallet import WalletModel
@@ -17,7 +22,12 @@ __all__ = [
     "CharacterModel",
     "CollectionModel",
     "GenerationModel",
+    "LiveChannelModel",
+    "LiveEventModel",
+    "LiveTriggerModel",
+    "OverlayModel",
     "PaymentModel",
+    "StreamSessionModel",
     "TimestampMixin",
     "TransactionModel",
     "UserModel",

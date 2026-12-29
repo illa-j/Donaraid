@@ -18,6 +18,7 @@ INTEGER_PRIMARY_KEY = Annotated[int, mapped_column(primary_key=True)]
 BIGINT = Annotated[int, mapped_column(BigInteger)]
 TIMESTAMPTZ = Annotated[datetime, mapped_column(DateTime(timezone=True))]
 
+STRING_8 = Annotated[str, mapped_column(String(8))]
 STRING_10 = Annotated[str, mapped_column(String(10))]
 STRING_64 = Annotated[str, mapped_column(String(64))]
 STRING_100 = Annotated[str, mapped_column(String(100))]

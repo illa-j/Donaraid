@@ -27,7 +27,11 @@ if TYPE_CHECKING:
     from adapters.database.models.character import CharacterModel
     from adapters.database.models.collection import CollectionModel
     from adapters.database.models.generation import GenerationModel
+    from adapters.database.models.live_channel import LiveChannelModel
+    from adapters.database.models.live_trigger import LiveTriggerModel
+    from adapters.database.models.overlay import OverlayModel
     from adapters.database.models.payment import PaymentModel
+    from adapters.database.models.stream_session import StreamSessionModel
     from adapters.database.models.wallet import WalletModel
 
 
@@ -95,6 +99,26 @@ class UserModel(TimestampMixin, Base):
     )
     refresh_tokens: Mapped[list[UserRefreshTokenModel]] = relationship(
         "UserRefreshTokenModel",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    live_channels: Mapped[list[LiveChannelModel]] = relationship(
+        "LiveChannelModel",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    overlays: Mapped[list[OverlayModel]] = relationship(
+        "OverlayModel",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    stream_sessions: Mapped[list[StreamSessionModel]] = relationship(
+        "StreamSessionModel",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    live_triggers: Mapped[list[LiveTriggerModel]] = relationship(
+        "LiveTriggerModel",
         back_populates="user",
         cascade="all, delete-orphan",
     )
