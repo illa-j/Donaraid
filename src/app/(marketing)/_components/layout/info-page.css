@@ -1,0 +1,133 @@
+/* Secondary pages: dark hero band + readable prose column */
+
+.info-hero {
+  background:
+    radial-gradient(
+      60% 120% at 85% 0%,
+      rgba(62, 242, 200, 0.18),
+      transparent 62%
+    ),
+    radial-gradient(
+      55% 110% at 5% 100%,
+      rgba(59, 130, 246, 0.22),
+      transparent 65%
+    ),
+    #0b1324;
+}
+
+.info-hero__grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 72% 85% at 50% 42%,
+    #000 15%,
+    transparent 82%
+  );
+  mask-image: radial-gradient(
+    ellipse 72% 85% at 50% 42%,
+    #000 15%,
+    transparent 82%
+  );
+}
+
+.info-prose {
+  color: var(--color-ink-soft);
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+.info-prose > :first-child {
+  margin-top: 0;
+}
+
+.info-prose > * + * {
+  margin-top: 1.1rem;
+}
+
+.info-prose h2 {
+  margin-top: 2.3rem;
+  color: var(--color-ink);
+  font-size: clamp(1.25rem, 2.4vw, 1.5rem);
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.info-prose h2 + * {
+  margin-top: 0.75rem;
+}
+
+.info-prose h3 {
+  margin-top: 1.6rem;
+  color: var(--color-ink);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.info-prose h3 + * {
+  margin-top: 0.5rem;
+}
+
+.info-prose ul,
+.info-prose ol {
+  display: grid;
+  gap: 0.55rem;
+  padding-left: 1.35rem;
+}
+
+.info-prose ul {
+  list-style: square;
+}
+
+.info-prose ol {
+  list-style: decimal;
+}
+
+.info-prose li::marker {
+  color: #0891b2;
+  font-weight: 800;
+}
+
+.info-prose a {
+  color: #1d4ed8;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.info-prose a:hover {
+  color: var(--color-ink);
+}
+
+.info-prose strong {
+  color: var(--color-ink);
+  font-weight: 800;
+}
+
+.info-prose blockquote,
+.info-prose .info-note {
+  margin-top: 1.4rem;
+  border: 2px solid var(--color-ink);
+  background: var(--color-mist);
+  padding: 1rem 1.25rem;
+  box-shadow: 3px 3px 0 0 var(--color-mint);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.info-prose .info-note p + p {
+  margin-top: 0.6rem;
+}
+
+.info-prose hr {
+  margin-block: 2rem;
+  border: 0;
+  border-top: 2px dashed rgba(11, 19, 36, 0.12);
+}

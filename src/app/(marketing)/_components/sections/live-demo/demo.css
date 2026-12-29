@@ -1,0 +1,499 @@
+/* Live demo section: stream preview, gift menu, performance effects */
+
+.demo-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      60% 45% at 14% 0%,
+      rgba(16, 185, 129, 0.2),
+      transparent 70%
+    ),
+    radial-gradient(
+      55% 45% at 92% 100%,
+      rgba(37, 99, 235, 0.3),
+      transparent 72%
+    );
+}
+
+.demo-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.2));
+  mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.2));
+}
+
+/* Stream frame ------------------------------------------------------ */
+
+.stream-frame {
+  --fx-a: rgba(62, 242, 200, 0.26);
+  --fx-b: rgba(59, 130, 246, 0.36);
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  isolation: isolate;
+  background: #0a1326;
+}
+
+.stream-frame[data-effect='rose'] {
+  --fx-a: rgba(255, 92, 138, 0.4);
+  --fx-b: rgba(167, 139, 250, 0.34);
+}
+
+.stream-frame[data-effect='lollipop'] {
+  --fx-a: rgba(255, 210, 63, 0.3);
+  --fx-b: rgba(34, 211, 238, 0.34);
+}
+
+.stream-frame[data-effect='guitar'] {
+  --fx-a: rgba(167, 139, 250, 0.38);
+  --fx-b: rgba(34, 211, 238, 0.3);
+}
+
+.stream-frame[data-effect='rocket'] {
+  --fx-a: rgba(251, 146, 60, 0.42);
+  --fx-b: rgba(59, 130, 246, 0.4);
+}
+
+.stream-frame[data-effect='crown'] {
+  --fx-a: rgba(255, 210, 63, 0.4);
+  --fx-b: rgba(245, 158, 11, 0.3);
+}
+
+.stream-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(85% 55% at 50% 42%, var(--fx-a), transparent 70%),
+    radial-gradient(95% 60% at 85% 94%, var(--fx-b), transparent 72%),
+    linear-gradient(180deg, #0a1224 0%, #0d1830 52%, #091120 100%);
+}
+
+.stream-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.9),
+    rgba(0, 0, 0, 0.2)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.9),
+    rgba(0, 0, 0, 0.2)
+  );
+}
+
+.stream-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 2px solid #0b1324;
+  background: #d81e45;
+  padding: 6px 7px;
+  color: #fff;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.4);
+}
+
+.stream-live-pill .live-dot {
+  --dot-color: #ffffff;
+  width: 6px;
+  height: 6px;
+}
+
+/* Gift toast -------------------------------------------------------- */
+
+.gift-toast {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid #0b1324;
+  background: #fff;
+  padding: 7px 9px;
+  box-shadow: 3px 3px 0 0 #3ef2c8;
+  animation: toast-life var(--toast-dur, 2400ms) steps(12, end) both;
+  pointer-events: none;
+}
+
+@keyframes toast-life {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.92);
+  }
+  6% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  88% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.96);
+  }
+}
+
+/* Robot speech bubble ----------------------------------------------- */
+
+.bot-bubble {
+  position: absolute;
+  top: 92px;
+  left: 50%;
+  z-index: 36;
+  width: max-content;
+  max-width: 86%;
+  border: 2px solid #0b1324;
+  background: #fff;
+  padding: 9px 11px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.35);
+  color: #0b1324;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  animation: bubble-pop 260ms steps(4, end) both;
+}
+
+.bot-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  width: 10px;
+  height: 8px;
+  margin-left: -5px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+@keyframes bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* Chat -------------------------------------------------------------- */
+
+.chat-line {
+  animation: chat-in 260ms steps(4, end) both;
+}
+
+@keyframes chat-in {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 3D performer (Bolt) ------------------------------------------------ */
+
+.demo-bolt {
+  pointer-events: none;
+}
+
+.demo-bolt__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 280ms steps(6, end);
+}
+
+.demo-bolt[data-ready='true'] .demo-bolt__canvas {
+  opacity: 1;
+}
+
+/* Static cutout shown while the 3D engine loads (or if WebGL is missing). */
+.demo-bolt__fallback {
+  position: absolute;
+  top: 152px;
+  right: 0;
+  bottom: 112px;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 14%;
+  opacity: 1;
+  transition: opacity 280ms steps(6, end);
+}
+
+.demo-bolt[data-ready='true'] .demo-bolt__fallback {
+  opacity: 0;
+}
+
+.demo-bolt__fallback-img {
+  display: block;
+  height: 72%;
+  width: auto;
+}
+
+/* Particle layer ---------------------------------------------------- */
+
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 34;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fx-heart {
+  position: absolute;
+  display: block;
+  animation: fx-heart-rise var(--dur) steps(12, end) var(--delay) both;
+}
+
+.fx-heart svg {
+  display: block;
+}
+
+@keyframes fx-heart-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 10px) scale(0.5);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.2), -14px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), -190px) scale(1.15);
+  }
+}
+
+.fx-square {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: var(--size);
+  height: var(--size);
+  background: var(--c);
+  animation: fx-burst var(--dur) steps(10, end) var(--delay) both;
+}
+
+@keyframes fx-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(0.4);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.22), calc(var(--dy) * 0.22))
+      rotate(calc(var(--rot) * 0.2)) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.7);
+  }
+}
+
+/* Equalizer for the guitar gift */
+
+.fx-eq {
+  position: absolute;
+  bottom: 114px;
+  left: 50%;
+  display: flex;
+  height: 86px;
+  align-items: flex-end;
+  gap: 6px;
+  transform: translateX(-50%);
+}
+
+.fx-eq span {
+  display: block;
+  width: 8px;
+  height: var(--h);
+  border: 2px solid #0b1324;
+  background: linear-gradient(to top, #3b82f6, #22d3ee 55%, #3ef2c8);
+  transform-origin: bottom;
+  animation: fx-eq-bounce 280ms steps(3, end) var(--delay) infinite alternate;
+}
+
+@keyframes fx-eq-bounce {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Falling coins for the crown gift */
+
+.fx-coin {
+  position: absolute;
+  top: -20px;
+  left: var(--x);
+  width: var(--size);
+  height: calc(var(--size) * 1.35);
+  border: 2px solid #0b1324;
+  background: var(--c);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.55);
+  animation: fx-coin-fall var(--dur) steps(14, end) var(--delay) both;
+}
+
+@keyframes fx-coin-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(0) rotate(0deg);
+  }
+  6% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(660px) rotate(200deg);
+  }
+}
+
+/* Gift menu --------------------------------------------------------- */
+
+.sfx-toggle {
+  flex: none;
+  border: 2px solid var(--color-ink);
+  background: #fff;
+  padding: 8px 9px;
+  color: var(--color-ink);
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 0 var(--color-ink);
+  cursor: pointer;
+  transition:
+    transform 100ms steps(2, end),
+    box-shadow 100ms steps(2, end),
+    background-color 100ms linear;
+}
+
+.sfx-toggle:hover {
+  background: var(--color-mist);
+}
+
+.sfx-toggle.is-on {
+  background: var(--color-mint);
+}
+
+.sfx-toggle:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.gift-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.8rem;
+  border: 2px solid rgba(11, 19, 36, 0.14);
+  background: #fff;
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 100ms steps(2, end),
+    box-shadow 100ms steps(2, end),
+    border-color 100ms linear,
+    background-color 100ms linear;
+}
+
+.gift-row:hover {
+  border-color: var(--color-ink);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 0 var(--color-ink);
+}
+
+.gift-row:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 0 var(--color-ink);
+}
+
+.gift-row.is-active {
+  border-color: var(--color-ink);
+  background: #f2faf8;
+  box-shadow: 3px 3px 0 0 var(--color-ink);
+}
+
+.gift-row__icon {
+  display: grid;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border: 2px solid var(--color-ink);
+}
+
+.gift-row__icon svg {
+  display: block;
+}
+
+.gift-row__price {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  border: 2px solid var(--color-ink);
+  background: var(--color-coin);
+  padding: 0.45rem 0.5rem;
+  color: var(--color-ink);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  line-height: 1;
+}
+
+/* Reduced motion ---------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-layer {
+    display: none;
+  }
+
+  .gift-toast,
+  .bot-bubble,
+  .chat-line {
+    animation: none !important;
+  }
+
+  .demo-bolt__canvas,
+  .demo-bolt__fallback {
+    transition: none;
+  }
+
+  .bot-bubble {
+    transform: translateX(-50%);
+  }
+}

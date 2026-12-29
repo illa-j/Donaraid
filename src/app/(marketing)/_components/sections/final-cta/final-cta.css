@@ -1,0 +1,43 @@
+/* Final CTA background: gradient stage lights + faint pixel grid */
+
+.cta-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      55% 55% at 50% 108%,
+      rgba(16, 185, 129, 0.4),
+      transparent 70%
+    ),
+    radial-gradient(
+      45% 45% at 80% 18%,
+      rgba(59, 130, 246, 0.3),
+      transparent 72%
+    ),
+    radial-gradient(
+      35% 35% at 14% 28%,
+      rgba(34, 211, 238, 0.18),
+      transparent 72%
+    );
+}
+
+.cta-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 65% 65% at 50% 55%,
+    #000 20%,
+    transparent 80%
+  );
+  mask-image: radial-gradient(
+    ellipse 65% 65% at 50% 55%,
+    #000 20%,
+    transparent 80%
+  );
+}

@@ -1,0 +1,206 @@
+/* Interactive Bolt preset card: 3D stage, action buttons, motion chips */
+
+.bolt-stage {
+  isolation: isolate;
+  touch-action: pan-y;
+  background:
+    radial-gradient(
+      62% 58% at 86% 8%,
+      rgba(62, 242, 200, 0.42),
+      transparent 62%
+    ),
+    radial-gradient(
+      58% 58% at 8% 94%,
+      rgba(96, 165, 250, 0.44),
+      transparent 66%
+    ),
+    radial-gradient(85% 80% at 50% 36%, #f3f7f9 0%, #e2eaee 50%, #c8d8e2 100%);
+}
+
+.bolt-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(11, 19, 36, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11, 19, 36, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 72% 72% at 50% 50%,
+    rgba(0, 0, 0, 0.9),
+    transparent 82%
+  );
+  mask-image: radial-gradient(
+    ellipse 72% 72% at 50% 50%,
+    rgba(0, 0, 0, 0.9),
+    transparent 82%
+  );
+}
+
+.bolt-stage__fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 260ms steps(5, end);
+}
+
+.bolt-stage[data-status='ready'] .bolt-stage__fallback {
+  opacity: 0;
+}
+
+.bolt-stage__canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 260ms steps(5, end);
+}
+
+.bolt-stage[data-status='ready'] .bolt-stage__canvas {
+  opacity: 1;
+}
+
+.bolt-now {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 2px solid var(--color-ink);
+  background: rgba(255, 255, 255, 0.94);
+  padding: 0.4rem 0.5rem;
+  box-shadow: 2px 2px 0 0 var(--color-ink);
+  color: var(--color-ink);
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.bolt-now__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: #10b981;
+}
+
+/* Gift action tiles ------------------------------------------------- */
+
+.bolt-action {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 2px solid rgba(11, 19, 36, 0.14);
+  background: var(--color-mist);
+  padding: 0.6rem 0.25rem 0.55rem;
+  color: var(--color-ink);
+  cursor: pointer;
+  transition:
+    transform 100ms steps(2, end),
+    box-shadow 100ms steps(2, end),
+    border-color 100ms linear,
+    background-color 100ms linear;
+}
+
+.bolt-action:hover:not(:disabled) {
+  border-color: var(--color-ink);
+  background: #fff;
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 0 var(--color-ink);
+}
+
+.bolt-action:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
+.bolt-action.is-active {
+  border-color: var(--color-ink);
+  background: #e6fbf5;
+  box-shadow: 2px 2px 0 0 var(--color-ink);
+}
+
+.bolt-action:disabled,
+.bolt-chip:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.bolt-action__label {
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  line-height: 1;
+  color: rgba(11, 19, 36, 0.7);
+}
+
+.bolt-action.is-active .bolt-action__label {
+  color: var(--color-ink);
+}
+
+/* Extra move chips -------------------------------------------------- */
+
+.bolt-chip {
+  border: 2px solid rgba(11, 19, 36, 0.16);
+  background: #fff;
+  padding: 7px 8px;
+  color: rgba(11, 19, 36, 0.78);
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 100ms steps(2, end),
+    box-shadow 100ms steps(2, end),
+    border-color 100ms linear,
+    background-color 100ms linear,
+    color 100ms linear;
+}
+
+.bolt-chip:hover:not(:disabled) {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 0 var(--color-ink);
+}
+
+.bolt-chip:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
+.bolt-chip.is-active {
+  border-color: var(--color-ink);
+  background: var(--color-mint);
+  color: var(--color-ink);
+  box-shadow: 2px 2px 0 0 var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bolt-stage__fallback,
+  .bolt-stage__canvas {
+    transition: none;
+  }
+
+  .bolt-action,
+  .bolt-chip {
+    transition: none;
+  }
+}
