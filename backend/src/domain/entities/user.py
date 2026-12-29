@@ -4,6 +4,27 @@ from uuid import UUID
 
 
 @dataclass
+class TelegramUserData:
+    telegram_id: int
+    first_name: str
+    username: str | None = None
+    last_name: str | None = None
+    language_code: str | None = None
+    photo_url: str | None = None
+
+
+@dataclass
+class GoogleAccountData:
+    sub: str
+    email: str | None = None
+    email_verified: bool = False
+    name: str | None = None
+    given_name: str | None = None
+    family_name: str | None = None
+    picture: str | None = None
+
+
+@dataclass
 class User:
     id: UUID
     first_name: str

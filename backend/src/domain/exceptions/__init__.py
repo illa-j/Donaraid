@@ -1,3 +1,12 @@
+from domain.exceptions.auth import (
+    AccountBlockedError,
+    GoogleAuthError,
+    InvalidCredentialsError,
+    InvalidRefreshTokenError,
+    InvalidTokenError,
+    TelegramAuthError,
+    TokenExpiredError,
+)
 from domain.exceptions.base import DomainError
 from domain.exceptions.business import (
     ConflictError,
@@ -7,6 +16,13 @@ from domain.exceptions.business import (
     UnauthorizedError,
 )
 from domain.exceptions.database import DatabaseError
+from domain.exceptions.payments import (
+    PaymentError,
+    PaymentNotFoundError,
+    PaymentNotPendingError,
+    PaymentProviderError,
+    PendingInvoiceExistsError,
+)
 from domain.exceptions.validation import (
     NumberValidationError,
     PasswordValidationError,
@@ -17,15 +33,27 @@ from domain.exceptions.validation import (
 )
 
 __all__ = [
+    "AccountBlockedError",
     "ConflictError",
     "DatabaseError",
     "DomainError",
     "ForbiddenError",
+    "GoogleAuthError",
     "InsufficientBalanceError",
+    "InvalidCredentialsError",
+    "InvalidRefreshTokenError",
+    "InvalidTokenError",
     "NotFoundError",
     "NumberValidationError",
     "PasswordValidationError",
+    "PaymentError",
+    "PaymentNotFoundError",
+    "PaymentNotPendingError",
+    "PaymentProviderError",
+    "PendingInvoiceExistsError",
+    "TelegramAuthError",
     "TextValidationError",
+    "TokenExpiredError",
     "URLValidationError",
     "UnauthorizedError",
     "UsernameValidationError",

@@ -7,7 +7,12 @@ from domain.entities.live_channel import LiveChannel
 from domain.entities.live_event import LiveEvent
 from domain.entities.live_trigger import LiveTrigger
 from domain.entities.overlay import Overlay
-from domain.entities.payment import Payment
+from domain.entities.payment import (
+    Payment,
+    PaymentCompleted,
+    StarsInvoice,
+    StarsPaymentResult,
+)
 from domain.entities.stream_session import StreamSession
 from domain.entities.tokens import (
     AdminRefreshToken,
@@ -15,7 +20,7 @@ from domain.entities.tokens import (
     UserRefreshToken,
 )
 from domain.entities.transaction import Transaction
-from domain.entities.user import User
+from domain.entities.user import GoogleAccountData, TelegramUserData, User
 from domain.entities.wallet import Wallet
 
 __all__ = [
@@ -25,12 +30,17 @@ __all__ = [
     "Character",
     "Collection",
     "Generation",
+    "GoogleAccountData",
     "LiveChannel",
     "LiveEvent",
     "LiveTrigger",
     "Overlay",
     "Payment",
+    "PaymentCompleted",
+    "StarsInvoice",
+    "StarsPaymentResult",
     "StreamSession",
+    "TelegramUserData",
     "TokenResponse",
     "Transaction",
     "User",
