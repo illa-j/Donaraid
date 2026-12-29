@@ -6,11 +6,14 @@ defaulted) so the suite behaves identically with or without a developer's .env.
 """
 
 import os
+import subprocess
+import sys
 from collections.abc import AsyncIterator, Generator
 from pathlib import Path
 
 import pytest
 import pytest_asyncio
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -43,6 +46,8 @@ from adapters.database import DatabaseManager  # noqa: E402
 from adapters.database.models import Base  # noqa: E402
 
 POSTGRES_IMAGE = "postgres:16-alpine"
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+ALEMBIC_INI = BACKEND_DIR / "src" / "adapters" / "database" / "alembic.ini"
 
 
 def _to_asyncpg_url(url: str) -> str:
@@ -51,6 +56,26 @@ def _to_asyncpg_url(url: str) -> str:
     if url.startswith("postgresql://"):
         return "postgresql+asyncpg://" + url.removeprefix("postgresql://")
     return url
+
+
+def _run_alembic(postgres_url: str, *args: str) -> None:
+    parsed = make_url(postgres_url)
+    env = os.environ.copy()
+    env.update(
+        {
+            "POSTGRES_HOST": parsed.host or "127.0.0.1",
+            "POSTGRES_DB_PORT": str(parsed.port or 5432),
+            "POSTGRES_USER": parsed.username or "test",
+            "POSTGRES_PASSWORD": parsed.password or "test",
+            "POSTGRES_DB": parsed.database or "test",
+        }
+    )
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), *args],
+        cwd=BACKEND_DIR,
+        env=env,
+        check=True,
+    )
 
 
 @pytest.fixture(scope="session")
@@ -75,10 +100,19 @@ def postgres_url() -> Generator[str]:
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def db_engine(postgres_url: str) -> AsyncIterator[AsyncEngine]:
-    """Session-scoped engine with the schema created once."""
+    """Session-scoped engine; the schema is built by Alembic migrations.
+
+    ``alembic check`` runs once in a separate process (without test-only
+    models registered on ``Base.metadata``), so model/migration drift fails the
+    suite instead of silently passing against ``create_all``.
+    """
+    _run_alembic(postgres_url, "upgrade", "head")
+    _run_alembic(postgres_url, "check")
+
     engine = create_async_engine(postgres_url, pool_pre_ping=True)
+    # Only test-only tables (declared in test modules) are missing after
+    # migrations; checkfirst skips every application table created by Alembic.
     async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.drop_all)
         await connection.run_sync(Base.metadata.create_all)
     yield engine
     await engine.dispose()

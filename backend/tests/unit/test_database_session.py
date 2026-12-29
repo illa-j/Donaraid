@@ -4,13 +4,13 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import String, Uuid, delete, func, select
+from sqlalchemy import String, Uuid, create_engine, delete, func, select
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, sessionmaker
 
 import adapters.database.database_session as database_session
 from adapters.database.models import Base
@@ -72,3 +72,27 @@ async def test_get_async_db_commits_and_rolls_back(
             session.add(RowModel(name="dropped"))
             raise RuntimeError("boom")
     assert await _count(session_factory) == 1
+
+
+def test_sync_session_commits_and_rolls_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    RowModel.__table__.create(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(database_session, "_session", factory)
+
+    try:
+        with database_session.get_sync_db_session() as session:
+            session.add(RowModel(name="sync-kept"))
+        with factory() as session:
+            assert session.scalar(select(func.count()).select_from(RowModel)) == 1
+
+        with pytest.raises(RuntimeError):
+            with database_session.get_sync_db_session() as session:
+                session.add(RowModel(name="sync-dropped"))
+                raise RuntimeError("boom")
+        with factory() as session:
+            assert session.scalar(select(func.count()).select_from(RowModel)) == 1
+    finally:
+        engine.dispose()

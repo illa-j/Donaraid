@@ -22,6 +22,7 @@ class WalletRepositoryInterface(CrudRepositoryInterface[Wallet]):
         type: TransactionType = TransactionType.TOP_UP,
         description: str | None = None,
         payment_id: UUID | None = None,
+        generation_id: UUID | None = None,
     ) -> Transaction: ...
 
     @abstractmethod
@@ -33,4 +34,5 @@ class WalletRepositoryInterface(CrudRepositoryInterface[Wallet]):
         type: TransactionType = TransactionType.SPEND,
         description: str | None = None,
         payment_id: UUID | None = None,
+        generation_id: UUID | None = None,
     ) -> Transaction: ...

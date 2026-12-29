@@ -1,7 +1,7 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index
+from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
@@ -11,6 +11,7 @@ from domain.enums import TransactionType
 from domain.validators import NumberValidator, TextValidator
 
 if TYPE_CHECKING:
+    from adapters.database.models.generation import GenerationModel
     from adapters.database.models.payment import PaymentModel
     from adapters.database.models.wallet import WalletModel
 
@@ -27,6 +28,12 @@ class TransactionModel(TimestampMixin, Base):
     __table_args__ = (
         Index("ix_transactions_wallet_created", "wallet_id", "created_at"),
         Index("ix_transactions_stats_created", "created_at"),
+        Index(
+            "uq_transactions_payment_top_up",
+            "payment_id",
+            unique=True,
+            postgresql_where=text("type = 'top_up' AND payment_id IS NOT NULL"),
+        ),
         CheckConstraint("amount <> 0", name="ck_transactions_amount_non_zero"),
         CheckConstraint(
             "balance_after >= 0",
@@ -68,6 +75,13 @@ class TransactionModel(TimestampMixin, Base):
     payment: Mapped[PaymentModel | None] = relationship(
         "PaymentModel", back_populates="transactions"
     )
+    generation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID,
+        ForeignKey("generations.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    generation: Mapped[GenerationModel | None] = relationship("GenerationModel")
 
     @validates("amount")
     def validate_amount(self, key: str, value: int) -> int:
@@ -92,6 +106,7 @@ class TransactionModel(TimestampMixin, Base):
             balance_after=self.balance_after,
             description=self.description,
             payment_id=self.payment_id,
+            generation_id=self.generation_id,
             created_at=self.created_at,
             updated_at=self.updated_at,
         )
@@ -106,6 +121,7 @@ class TransactionModel(TimestampMixin, Base):
             balance_after=transaction.balance_after,
             description=transaction.description,
             payment_id=transaction.payment_id,
+            generation_id=transaction.generation_id,
             created_at=transaction.created_at,
             updated_at=transaction.updated_at,
         )

@@ -65,6 +65,7 @@ def get_sync_db_session() -> Generator[Session]:
     with _session() as session:
         try:
             yield session
+            session.commit()
         except Exception:
             session.rollback()
             raise

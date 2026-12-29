@@ -14,5 +14,6 @@ class Transaction:
     balance_after: int
     description: str | None = None
     payment_id: UUID | None = None
+    generation_id: UUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

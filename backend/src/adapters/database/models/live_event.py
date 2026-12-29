@@ -47,6 +47,12 @@ class LiveEventModel(TimestampMixin, Base):
             name="uq_live_events_session_external",
         ),
         Index("ix_live_events_session_occurred", "session_id", "occurred_at"),
+        Index(
+            "ix_live_events_trigger_status_occurred",
+            "trigger_id",
+            "status",
+            "occurred_at",
+        ),
         CheckConstraint(
             "length(event_key) > 0",
             name="ck_live_events_event_key_not_empty",
@@ -103,7 +109,6 @@ class LiveEventModel(TimestampMixin, Base):
     trigger_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID,
         ForeignKey("live_triggers.id", ondelete="SET NULL"),
-        index=True,
         nullable=True,
     )
     trigger: Mapped[LiveTriggerModel | None] = relationship(

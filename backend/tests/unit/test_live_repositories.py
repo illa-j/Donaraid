@@ -456,8 +456,11 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
 
     processed_at = datetime.now(UTC)
     assert (
-        await events.update_status(
-            gift_event.id, LiveEventStatus.PLAYED, processed_at=processed_at
+        await events.transition_status(
+            gift_event.id,
+            allowed_from=(LiveEventStatus.RECEIVED, LiveEventStatus.QUEUED),
+            to_status=LiveEventStatus.PLAYED,
+            processed_at=processed_at,
         )
         is True
     )
@@ -465,7 +468,25 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
     assert updated is not None
     assert updated.status is LiveEventStatus.PLAYED
     assert updated.processed_at == processed_at
-    assert await events.update_status(uuid7(), LiveEventStatus.FAILED) is False
+    assert (
+        await events.transition_status(
+            gift_event.id,
+            allowed_from=(LiveEventStatus.RECEIVED, LiveEventStatus.QUEUED),
+            to_status=LiveEventStatus.FAILED,
+        )
+        is False
+    )
+    still_played = await events.get_by_id(gift_event.id)
+    assert still_played is not None
+    assert still_played.status is LiveEventStatus.PLAYED
+    assert (
+        await events.transition_status(
+            uuid7(),
+            allowed_from=(LiveEventStatus.RECEIVED,),
+            to_status=LiveEventStatus.FAILED,
+        )
+        is False
+    )
 
     assert await events.set_trigger(subscription_event.id, trigger.id) is True
     linked = await events.get_by_id(subscription_event.id)

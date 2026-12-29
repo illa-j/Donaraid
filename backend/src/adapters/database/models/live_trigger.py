@@ -77,7 +77,7 @@ class LiveTriggerModel(TimestampMixin, Base):
 
     animation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID,
-        ForeignKey("animations.id", ondelete="SET NULL"),
+        ForeignKey("animations.id", ondelete="CASCADE"),
         index=True,
         nullable=True,
     )

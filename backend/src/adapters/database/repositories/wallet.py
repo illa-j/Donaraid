@@ -51,6 +51,7 @@ class WalletRepository(
         type: TransactionType = TransactionType.TOP_UP,
         description: str | None = None,
         payment_id: UUID | None = None,
+        generation_id: UUID | None = None,
     ) -> Transaction:
         amount = int(NumberValidator.validate_number("amount", amount, gt=0))
         if type is TransactionType.SPEND:
@@ -65,6 +66,7 @@ class WalletRepository(
                 balance_after=wallet.balance,
                 description=description,
                 payment_id=payment_id,
+                generation_id=generation_id,
             )
             self.db.add(transaction)
             await self.db.flush()
@@ -80,6 +82,7 @@ class WalletRepository(
         type: TransactionType = TransactionType.SPEND,
         description: str | None = None,
         payment_id: UUID | None = None,
+        generation_id: UUID | None = None,
     ) -> Transaction:
         amount = int(NumberValidator.validate_number("amount", amount, gt=0))
         if type not in (TransactionType.SPEND, TransactionType.ADJUSTMENT):
@@ -98,6 +101,7 @@ class WalletRepository(
                 balance_after=wallet.balance,
                 description=description,
                 payment_id=payment_id,
+                generation_id=generation_id,
             )
             self.db.add(transaction)
             await self.db.flush()

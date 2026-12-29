@@ -24,11 +24,12 @@ class LiveEventRepositoryInterface(CrudRepositoryInterface[LiveEvent]):
     ) -> list[LiveEvent]: ...
 
     @abstractmethod
-    async def update_status(
+    async def transition_status(
         self,
         event_id: UUID,
-        status: LiveEventStatus,
         *,
+        allowed_from: tuple[LiveEventStatus, ...],
+        to_status: LiveEventStatus,
         processed_at: datetime | None = None,
     ) -> bool: ...
 

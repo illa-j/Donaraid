@@ -61,27 +61,33 @@ class LiveEventRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list session live events", cause=e) from e
 
-    async def update_status(
+    async def transition_status(
         self,
         event_id: UUID,
-        status: LiveEventStatus,
         *,
+        allowed_from: tuple[LiveEventStatus, ...],
+        to_status: LiveEventStatus,
         processed_at: datetime | None = None,
     ) -> bool:
         try:
-            fields: dict[str, object] = {"status": status}
+            fields: dict[str, object] = {"status": to_status}
             if processed_at is not None:
                 fields["processed_at"] = processed_at
             result = await self.db.execute(
                 update(LiveEventModel)
-                .where(LiveEventModel.id == event_id)
+                .where(
+                    LiveEventModel.id == event_id,
+                    LiveEventModel.status.in_(allowed_from),
+                )
                 .values(**fields)
                 .execution_options(synchronize_session=False)
             )
             await self.db.flush()
             return int(result.rowcount or 0) == 1
         except SQLAlchemyError as e:
-            raise DatabaseError("Failed to update live event status", cause=e) from e
+            raise DatabaseError(
+                "Failed to transition live event status", cause=e
+            ) from e
 
     async def set_trigger(
         self, event_id: UUID, trigger_id: UUID | None
