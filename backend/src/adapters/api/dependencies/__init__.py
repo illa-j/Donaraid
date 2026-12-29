@@ -1,0 +1,56 @@
+from adapters.api.dependencies.auth import (
+    get_current_admin,
+    get_current_owner,
+    get_current_user,
+)
+from adapters.api.dependencies.database import DbDep, get_db_manager
+from adapters.api.dependencies.security import (
+    get_google_verifier,
+    get_jwt_provider,
+    get_password_hasher,
+    get_payment_provider,
+    get_telegram_verifier,
+)
+from adapters.api.dependencies.services import (
+    get_admin_service,
+    get_animation_service,
+    get_character_service,
+    get_collection_service,
+    get_generation_service,
+    get_live_channel_service,
+    get_live_event_service,
+    get_live_trigger_service,
+    get_overlay_service,
+    get_payment_service,
+    get_stream_session_service,
+    get_transaction_service,
+    get_user_service,
+    get_wallet_service,
+)
+
+__all__ = [
+    "DbDep",
+    "get_admin_service",
+    "get_animation_service",
+    "get_character_service",
+    "get_collection_service",
+    "get_current_admin",
+    "get_current_owner",
+    "get_current_user",
+    "get_db_manager",
+    "get_generation_service",
+    "get_google_verifier",
+    "get_jwt_provider",
+    "get_live_channel_service",
+    "get_live_event_service",
+    "get_live_trigger_service",
+    "get_overlay_service",
+    "get_password_hasher",
+    "get_payment_provider",
+    "get_payment_service",
+    "get_stream_session_service",
+    "get_telegram_verifier",
+    "get_transaction_service",
+    "get_user_service",
+    "get_wallet_service",
+]
