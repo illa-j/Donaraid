@@ -49,9 +49,4 @@ class PaymentRepositoryInterface(CrudRepositoryInterface[Payment]):
     ) -> bool: ...
 
     @abstractmethod
-    async def mark_refunded(
-        self, payment_id: UUID, *, refunded_at: datetime | None = None
-    ) -> bool: ...
-
-    @abstractmethod
     async def cancel_pending(self, payment_id: UUID) -> bool: ...

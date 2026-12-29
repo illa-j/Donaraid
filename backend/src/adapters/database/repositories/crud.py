@@ -79,6 +79,7 @@ class CrudRepository[ModelT: OrmModel, EntityT](
             for field, value in kwargs.items():
                 setattr(model, field, value)
             await self.db.flush()
+            await self.db.refresh(model)
             return model.to_entity()
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to update record", cause=e) from e

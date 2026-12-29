@@ -4,19 +4,10 @@ from uuid import UUID
 
 from domain.entities import StreamSession
 from domain.enums import LivePlatform, StreamStatus
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories.owned import UserOwnedRepositoryInterface
 
 
-class StreamSessionRepositoryInterface(CrudRepositoryInterface[StreamSession]):
-    @abstractmethod
-    async def list_by_user(
-        self,
-        user_id: UUID,
-        skip: int = 0,
-        limit: int = 100,
-        status: StreamStatus | None = None,
-    ) -> list[StreamSession]: ...
-
+class StreamSessionRepositoryInterface(UserOwnedRepositoryInterface[StreamSession]):
     @abstractmethod
     async def find_active_for_overlay(
         self, overlay_id: UUID

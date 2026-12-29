@@ -9,6 +9,7 @@ from ports.repositories.live_channel import LiveChannelRepositoryInterface
 from ports.repositories.live_event import LiveEventRepositoryInterface
 from ports.repositories.live_trigger import LiveTriggerRepositoryInterface
 from ports.repositories.overlay import OverlayRepositoryInterface
+from ports.repositories.owned import UserOwnedRepositoryInterface
 from ports.repositories.payment import PaymentRepositoryInterface
 from ports.repositories.stream_session import StreamSessionRepositoryInterface
 from ports.repositories.transaction import TransactionRepositoryInterface
@@ -34,6 +35,7 @@ __all__ = [
     "StreamSessionRepositoryInterface",
     "TransactionRepositoryInterface",
     "UnitOfWorkInterface",
+    "UserOwnedRepositoryInterface",
     "UserRefreshTokenRepositoryInterface",
     "UserRepositoryInterface",
     "WalletRepositoryInterface",

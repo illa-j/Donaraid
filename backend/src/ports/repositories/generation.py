@@ -4,10 +4,10 @@ from uuid import UUID
 
 from domain.entities import Generation
 from domain.enums import GenerationStatus, GenerationType
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories.owned import UserOwnedRepositoryInterface
 
 
-class GenerationRepositoryInterface(CrudRepositoryInterface[Generation]):
+class GenerationRepositoryInterface(UserOwnedRepositoryInterface[Generation]):
     @abstractmethod
     async def find_by_id(
         self, generation_id: UUID, *, for_update: bool = False

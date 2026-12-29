@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import LiveTriggerModel
@@ -76,6 +76,17 @@ class LiveTriggerRepository(
             return [model.to_entity() for model in result.all()]
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list character triggers", cause=e) from e
+
+    async def count_by_user(self, user_id: UUID) -> int:
+        try:
+            count = await self.db.scalar(
+                select(func.count())
+                .select_from(LiveTriggerModel)
+                .where(LiveTriggerModel.user_id == user_id)
+            )
+            return int(count or 0)
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to count live triggers", cause=e) from e
 
     async def list_by_user(
         self, user_id: UUID, skip: int = 0, limit: int = 100

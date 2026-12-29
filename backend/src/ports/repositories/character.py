@@ -2,21 +2,16 @@ from abc import abstractmethod
 from uuid import UUID
 
 from domain.entities import Character
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories.owned import UserOwnedRepositoryInterface
 
 
-class CharacterRepositoryInterface(CrudRepositoryInterface[Character]):
-    @abstractmethod
-    async def list_by_user(
-        self, user_id: UUID, skip: int = 0, limit: int = 100
-    ) -> list[Character]: ...
-
+class CharacterRepositoryInterface(UserOwnedRepositoryInterface[Character]):
     @abstractmethod
     async def list_public(
         self, skip: int = 0, limit: int = 100
     ) -> list[Character]: ...
 
     @abstractmethod
-    async def find_by_id_for_user(
-        self, character_id: UUID, user_id: UUID
+    async def find_public_by_id(
+        self, character_id: UUID
     ) -> Character | None: ...

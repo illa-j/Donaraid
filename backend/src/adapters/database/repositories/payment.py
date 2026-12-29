@@ -122,16 +122,6 @@ class PaymentRepository(
             **fields,
         )
 
-    async def mark_refunded(
-        self, payment_id: UUID, *, refunded_at: datetime | None = None
-    ) -> bool:
-        return await self.transition_status(
-            payment_id,
-            allowed_from=(PaymentStatus.COMPLETED,),
-            to_status=PaymentStatus.REFUNDED,
-            refunded_at=refunded_at or datetime.now(UTC),
-        )
-
     async def cancel_pending(self, payment_id: UUID) -> bool:
         return await self.transition_status(
             payment_id,

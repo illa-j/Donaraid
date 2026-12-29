@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import GenerationModel
@@ -39,6 +39,22 @@ class GenerationRepository(
             return model.to_entity() if model else None
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to find generation by id", cause=e) from e
+
+    async def find_by_id_for_user(
+        self, generation_id: UUID, user_id: UUID
+    ) -> Generation | None:
+        try:
+            model = await self.db.scalar(
+                select(GenerationModel).where(
+                    GenerationModel.id == generation_id,
+                    GenerationModel.user_id == user_id,
+                )
+            )
+            return model.to_entity() if model else None
+        except SQLAlchemyError as e:
+            raise DatabaseError(
+                "Failed to find user generation", cause=e
+            ) from e
 
     async def find_by_runpod_job_id(
         self, runpod_job_id: str
@@ -80,6 +96,17 @@ class GenerationRepository(
             return [model.to_entity() for model in result.all()]
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list generations by user", cause=e) from e
+
+    async def count_by_user(self, user_id: UUID) -> int:
+        try:
+            count = await self.db.scalar(
+                select(func.count())
+                .select_from(GenerationModel)
+                .where(GenerationModel.user_id == user_id)
+            )
+            return int(count or 0)
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to count user generations", cause=e) from e
 
     async def list_active(self, limit: int = 500) -> list[Generation]:
         try:

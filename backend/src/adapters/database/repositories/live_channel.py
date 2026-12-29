@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import LiveChannelModel
@@ -45,6 +45,17 @@ class LiveChannelRepository(
             return model.to_entity() if model else None
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to find user live channel", cause=e) from e
+
+    async def count_by_user(self, user_id: UUID) -> int:
+        try:
+            count = await self.db.scalar(
+                select(func.count())
+                .select_from(LiveChannelModel)
+                .where(LiveChannelModel.user_id == user_id)
+            )
+            return int(count or 0)
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to count live channels", cause=e) from e
 
     async def list_by_user(
         self, user_id: UUID, skip: int = 0, limit: int = 100

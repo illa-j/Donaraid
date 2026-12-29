@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import StreamSessionModel
@@ -41,6 +41,33 @@ class StreamSessionRepository(
             return [model.to_entity() for model in result.all()]
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list stream sessions", cause=e) from e
+
+    async def find_by_id_for_user(
+        self, session_id: UUID, user_id: UUID
+    ) -> StreamSession | None:
+        try:
+            model = await self.db.scalar(
+                select(StreamSessionModel).where(
+                    StreamSessionModel.id == session_id,
+                    StreamSessionModel.user_id == user_id,
+                )
+            )
+            return model.to_entity() if model else None
+        except SQLAlchemyError as e:
+            raise DatabaseError(
+                "Failed to find user stream session", cause=e
+            ) from e
+
+    async def count_by_user(self, user_id: UUID) -> int:
+        try:
+            count = await self.db.scalar(
+                select(func.count())
+                .select_from(StreamSessionModel)
+                .where(StreamSessionModel.user_id == user_id)
+            )
+            return int(count or 0)
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to count stream sessions", cause=e) from e
 
     async def find_active_for_overlay(
         self, overlay_id: UUID
