@@ -33,7 +33,7 @@ export function InfoPage({
     <div
       id="top"
       tabIndex={-1}
-      className="relative min-h-svh overflow-x-clip bg-paper outline-none"
+      className="relative flex min-h-svh flex-col overflow-x-clip bg-paper outline-none"
     >
       {jsonLd ? (
         <script
@@ -45,7 +45,11 @@ export function InfoPage({
         Skip to content
       </a>
       <Header home={false} />
-      <main id="main-content" tabIndex={-1} className="outline-none pt-[72px]">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 outline-none pt-[72px]"
+      >
         <section className="info-hero relative overflow-hidden border-b-2 border-ink py-14 text-white md:py-20">
           <div className="info-hero__grid" aria-hidden="true" />
           <div className="container-x relative z-10">

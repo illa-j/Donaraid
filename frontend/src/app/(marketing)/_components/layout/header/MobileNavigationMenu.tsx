@@ -46,16 +46,24 @@ export function MobileNavigationMenu({
           ))}
         </ul>
 
-        <div className="mt-auto pt-10">
+        <div className="mt-auto flex flex-col gap-3 pt-10">
           <ButtonLink
-            href={`${base}#early-access`}
+            href="/sign-up"
             variant="primary"
             className="w-full"
-            onClick={(event) => onNavigate(event, `${base}#early-access`)}
+            onClick={(event) => onNavigate(event, '/sign-up')}
           >
-            Get early access
+            Sign up
           </ButtonLink>
-          <p className="mt-4 text-center text-[13px] font-semibold text-ink/65">
+          <ButtonLink
+            href="/sign-in"
+            variant="secondary"
+            className="w-full"
+            onClick={(event) => onNavigate(event, '/sign-in')}
+          >
+            Sign in
+          </ButtonLink>
+          <p className="mt-1 text-center text-[13px] font-semibold text-ink/65">
             60 free minutes at launch · Pay as you go
           </p>
         </div>

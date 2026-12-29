@@ -42,9 +42,14 @@ describe('Header', () => {
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     expect(nav).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Live demo' })).toHaveLength(1);
-    expect(document.querySelectorAll('#mobile-navigation a').length).toBe(7);
-    expect(
-      screen.getByRole('link', { name: 'Get early access' }),
-    ).toHaveAttribute('href', '#early-access');
+    expect(document.querySelectorAll('#mobile-navigation a').length).toBe(8);
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/sign-in',
+    );
+    expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute(
+      'href',
+      '/sign-up',
+    );
   });
 });

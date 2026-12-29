@@ -48,6 +48,8 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
     title: 'Get started',
     links: [
+      { label: 'Sign in', href: '/sign-in' },
+      { label: 'Sign up', href: '/sign-up' },
       { label: 'Get early access', href: '#early-access' },
       { label: 'Cost calculator', href: '#pricing' },
       { label: 'Send a gift to the robot', href: '#demo' },

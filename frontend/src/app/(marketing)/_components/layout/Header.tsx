@@ -50,7 +50,7 @@ export function Header({ home = true }: HeaderProps) {
         <HeaderNavigation base={base} />
 
         <div className="ml-auto flex items-center gap-2">
-          <HeaderActions base={base} />
+          <HeaderActions />
 
           <button
             ref={menuButtonRef}

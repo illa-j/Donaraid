@@ -125,7 +125,7 @@ export default function HomePage() {
     <div
       id="top"
       tabIndex={-1}
-      className="relative min-h-svh overflow-x-clip bg-paper outline-none"
+      className="relative flex min-h-svh flex-col overflow-x-clip bg-paper outline-none"
     >
       <script
         type="application/ld+json"
@@ -135,7 +135,7 @@ export default function HomePage() {
         Skip to content
       </a>
       <Header />
-      <main id="main-content" tabIndex={-1} className="outline-none">
+      <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
         <Hero />
         <Ticker />
         <LiveDemo />

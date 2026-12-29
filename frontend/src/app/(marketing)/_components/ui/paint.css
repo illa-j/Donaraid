@@ -8,12 +8,16 @@
   position: absolute;
   inset: 0;
   display: grid;
+  overflow: hidden;
   pointer-events: none;
   z-index: 6;
 }
 
 .paint-tile {
   display: none;
+  /* Overlap grid cells by 1px so fractional column/row sizes never leave
+     hairline seams in Chrome during the covered state. */
+  margin: -0.5px;
   background-color: var(--tile-color);
   transform-origin: center;
 }
