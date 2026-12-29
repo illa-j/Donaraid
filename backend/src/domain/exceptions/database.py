@@ -1,4 +1,8 @@
-class DatabaseError(OSError):
+from domain.exceptions.base import DomainError
+
+
+class DatabaseError(DomainError):
+    code = "database_error"
 
     def __init__(
         self, message: str = "Database operation failed", cause: Exception | None = None

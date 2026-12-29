@@ -2,7 +2,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, Index, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import (
@@ -12,6 +12,7 @@ from adapters.database.types import (
     UUID_PRIMARY_KEY,
 )
 from domain.entities import Character
+from domain.validators import TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.animation import AnimationModel
@@ -63,6 +64,29 @@ class CharacterModel(TimestampMixin, Base):
         secondary="collection_characters",
         back_populates="characters",
     )
+
+    @validates("name")
+    def validate_name(self, key: str, value: str) -> str:
+        return TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+
+    @validates("description")
+    def validate_description(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, max_length=500, allow_none=True
+        )
+
+    @validates("model_url")
+    def validate_model_url(self, key: str, value: str) -> str:
+        return (
+            TextValidator.validate_url(value, field_name="Model URL", max_length=1024)
+            or ""
+        )
+
+    @validates("preview_url")
+    def validate_preview_url(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_url(
+            value, field_name="Preview URL", max_length=1024, allow_none=True
+        )
 
     def to_entity(self) -> Character:
         return Character(

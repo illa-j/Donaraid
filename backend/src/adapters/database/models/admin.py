@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, func, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import (
@@ -15,8 +15,10 @@ from adapters.database.types import (
     TIMESTAMPTZ,
     UUID_PRIMARY_KEY,
 )
+from adapters.passwords import PasswordSecurity
 from domain.entities import Admin, AdminRefreshToken
 from domain.security import TokenManager
+from domain.validators import AuthValidator, TextValidator
 
 
 class AdminModel(TimestampMixin, Base):
@@ -46,6 +48,47 @@ class AdminModel(TimestampMixin, Base):
         cascade="all, delete-orphan",
     )
 
+    @classmethod
+    def create(
+        cls, username: str, raw_password: str, is_owner: bool = False
+    ) -> AdminModel:
+        admin = cls(username=username, is_owner=is_owner)
+        admin.password = raw_password
+        return admin
+
+    @validates("username")
+    def validate_username(self, key: str, value: str) -> str:
+        return TextValidator.validate_username(value, field_username="Username") or ""
+
+    @validates("hashed_password")
+    def validate_hashed_password(self, key: str, value: str) -> str:
+        return (
+            TextValidator.validate_text(key, value, min_length=1, max_length=255) or ""
+        )
+
+    @property
+    def password(self) -> None:
+        raise AttributeError(
+            "Password is write-only. Use the setter to set the password."
+        )
+
+    @password.setter
+    def password(self, raw_password: str) -> None:
+        AuthValidator.validate_password_strength(raw_password)
+        self.hashed_password = PasswordSecurity.hash_password(raw_password)
+
+    def verify_password(self, raw_password: str) -> bool:
+        return PasswordSecurity.verify_password(raw_password, self.hashed_password)
+
+    def needs_rehash(self) -> bool:
+        return PasswordSecurity.needs_rehash(self.hashed_password)
+
+    def verify_and_maybe_rehash(self, raw_password: str) -> bool:
+        is_valid = PasswordSecurity.verify_password(raw_password, self.hashed_password)
+        if is_valid and PasswordSecurity.needs_rehash(self.hashed_password):
+            self.hashed_password = PasswordSecurity.hash_password(raw_password)
+        return is_valid
+
     def to_entity(self) -> Admin:
         return Admin(
             id=self.id,
@@ -58,14 +101,18 @@ class AdminModel(TimestampMixin, Base):
 
     @classmethod
     def from_entity(cls, admin: Admin) -> AdminModel:
-        return cls(
-            id=admin.id,
-            username=admin.username,
-            hashed_password=admin.hashed_password,
-            is_owner=admin.is_owner,
-            created_at=admin.created_at,
-            updated_at=admin.updated_at,
-        )
+        model = cls(username=admin.username or "", is_owner=admin.is_owner)
+        if admin.password:
+            model.password = admin.password
+        elif admin.hashed_password:
+            model.hashed_password = admin.hashed_password
+        if admin.id is not None:
+            model.id = admin.id
+        if admin.created_at is not None:
+            model.created_at = admin.created_at
+        if admin.updated_at is not None:
+            model.updated_at = admin.updated_at
+        return model
 
 
 class AdminTokenBaseModel(Base):
@@ -74,12 +121,16 @@ class AdminTokenBaseModel(Base):
     id: Mapped[INTEGER_PRIMARY_KEY]
     hashed_token: Mapped[STRING_64] = mapped_column(unique=True, index=True)
     expires_at: Mapped[TIMESTAMPTZ]
-    created_at: Mapped[TIMESTAMPTZ] = mapped_column(
-        server_default=func.now()
-    )
+    created_at: Mapped[TIMESTAMPTZ] = mapped_column(server_default=func.now())
     admin_id: Mapped[uuid.UUID] = mapped_column(
         UUID, ForeignKey("admins.id", ondelete="CASCADE"), index=True
     )
+
+    @validates("hashed_token")
+    def validate_hashed_token(self, key: str, value: str) -> str:
+        return (
+            TextValidator.validate_text(key, value, min_length=64, max_length=64) or ""
+        )
 
     @property
     def token(self) -> str:

@@ -10,11 +10,12 @@ from sqlalchemy import (
     Table,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import STRING_100, STRING_500, UUID_PRIMARY_KEY
 from domain.entities import Collection
+from domain.validators import TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.character import CharacterModel
@@ -69,6 +70,16 @@ class CollectionModel(TimestampMixin, Base):
         secondary=collection_characters,
         back_populates="collections",
     )
+
+    @validates("name")
+    def validate_name(self, key: str, value: str) -> str:
+        return TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+
+    @validates("description")
+    def validate_description(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, max_length=500, allow_none=True
+        )
 
     def to_entity(self) -> Collection:
         return Collection(

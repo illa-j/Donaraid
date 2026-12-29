@@ -2,12 +2,13 @@ import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import BIGINT, STRING_500, UUID_PRIMARY_KEY
 from domain.entities import Transaction
 from domain.enums import TransactionType
+from domain.validators import NumberValidator, TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.payment import PaymentModel
@@ -67,6 +68,20 @@ class TransactionModel(TimestampMixin, Base):
     payment: Mapped[PaymentModel | None] = relationship(
         "PaymentModel", back_populates="transactions"
     )
+
+    @validates("amount")
+    def validate_amount(self, key: str, value: int) -> int:
+        return int(NumberValidator.validate_number(key, value, ne=0))
+
+    @validates("balance_after")
+    def validate_balance_after(self, key: str, value: int) -> int:
+        return int(NumberValidator.validate_number(key, value, ge=0))
+
+    @validates("description")
+    def validate_description(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, max_length=500, allow_none=True
+        )
 
     def to_entity(self) -> Transaction:
         return Transaction(

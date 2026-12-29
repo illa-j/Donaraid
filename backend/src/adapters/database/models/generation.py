@@ -2,7 +2,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import (
@@ -15,6 +15,7 @@ from adapters.database.types import (
 )
 from domain.entities import Generation
 from domain.enums import GenerationStatus, GenerationType
+from domain.validators import NumberValidator, TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.animation import AnimationModel
@@ -90,6 +91,34 @@ class GenerationModel(TimestampMixin, Base):
     seed: Mapped[BIGINT | None] = mapped_column(nullable=True)
     error: Mapped[STRING_500 | None] = mapped_column(nullable=True)
     completed_at: Mapped[TIMESTAMPTZ | None] = mapped_column(nullable=True)
+
+    @validates("prompt")
+    def validate_prompt(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, max_length=1024, allow_none=True
+        )
+
+    @validates("input_image_url")
+    def validate_input_image_url(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_url(
+            value, field_name="Input image URL", max_length=1024, allow_none=True
+        )
+
+    @validates("credits_spent")
+    def validate_credits_spent(self, key: str, value: int) -> int:
+        return int(NumberValidator.validate_number(key, value, ge=0))
+
+    @validates("runpod_job_id", "runpod_endpoint_id")
+    def validate_runpod_text(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, min_length=1, max_length=255, allow_none=True
+        )
+
+    @validates("error")
+    def validate_error(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, max_length=500, allow_none=True
+        )
 
     def to_entity(self) -> Generation:
         return Generation(

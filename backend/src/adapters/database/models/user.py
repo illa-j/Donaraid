@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, Index, func, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import (
@@ -21,6 +21,7 @@ from adapters.database.types import (
 )
 from domain.entities import User, UserRefreshToken
 from domain.security import TokenManager
+from domain.validators import TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.character import CharacterModel
@@ -98,6 +99,32 @@ class UserModel(TimestampMixin, Base):
         cascade="all, delete-orphan",
     )
 
+    @validates("first_name")
+    def validate_first_name(self, key: str, value: str) -> str:
+        return TextValidator.validate_text(key, value, min_length=1, max_length=255) or ""
+
+    @validates("last_name", "username", "google_sub")
+    def validate_optional_text(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(key, value, max_length=255, allow_none=True)
+
+    @validates("google_email")
+    def validate_google_email(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_email(
+            value, field_name="Google email", allow_none=True
+        )
+
+    @validates("language_code")
+    def validate_language_code(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, min_length=2, max_length=10, allow_none=True
+        )
+
+    @validates("photo_url")
+    def validate_photo_url(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_url(
+            value, field_name="Photo URL", max_length=512, allow_none=True
+        )
+
     def to_entity(self) -> User:
         return User(
             id=self.id,
@@ -146,6 +173,12 @@ class UserTokenBaseModel(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
+
+    @validates("hashed_token")
+    def validate_hashed_token(self, key: str, value: str) -> str:
+        return (
+            TextValidator.validate_text(key, value, min_length=64, max_length=64) or ""
+        )
 
     @property
     def token(self) -> str:

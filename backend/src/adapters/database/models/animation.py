@@ -2,7 +2,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, Index
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import (
@@ -12,6 +12,7 @@ from adapters.database.types import (
     UUID_PRIMARY_KEY,
 )
 from domain.entities import Animation
+from domain.validators import NumberValidator, TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.character import CharacterModel
@@ -47,6 +48,29 @@ class AnimationModel(TimestampMixin, Base):
     description: Mapped[STRING_500 | None] = mapped_column(nullable=True)
     file_url: Mapped[STRING_1024]
     duration_ms: Mapped[int | None] = mapped_column(nullable=True)
+
+    @validates("name")
+    def validate_name(self, key: str, value: str) -> str:
+        return TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+
+    @validates("description")
+    def validate_description(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, max_length=500, allow_none=True
+        )
+
+    @validates("file_url")
+    def validate_file_url(self, key: str, value: str) -> str:
+        return (
+            TextValidator.validate_url(value, field_name="File URL", max_length=1024)
+            or ""
+        )
+
+    @validates("duration_ms")
+    def validate_duration_ms(self, key: str, value: int | None) -> int | None:
+        if value is None:
+            return None
+        return int(NumberValidator.validate_number(key, value, ge=0))
 
     def to_entity(self) -> Animation:
         return Animation(

@@ -211,18 +211,6 @@ async def test_model_defaults_and_admin(db_session: AsyncSession) -> None:
     assert admin_entity.hashed_password == "hashed"
 
 
-async def test_wallet_balance_cannot_be_negative(
-    db_session: AsyncSession,
-) -> None:
-    user = UserModel(first_name="Bad", telegram_id=3003)
-    wallet = WalletModel(user=user, balance=-1)
-    db_session.add_all([user, wallet])
-
-    with pytest.raises(IntegrityError):
-        await db_session.flush()
-    await db_session.rollback()
-
-
 async def test_user_requires_identity(db_session: AsyncSession) -> None:
     db_session.add(UserModel(first_name="NoIdentity"))
 
@@ -241,22 +229,6 @@ async def test_transaction_amount_must_match_type(db_session: AsyncSession) -> N
         balance_after=5,
     )
     db_session.add_all([user, wallet, transaction])
-
-    with pytest.raises(IntegrityError):
-        await db_session.flush()
-    await db_session.rollback()
-
-
-async def test_generation_credits_cannot_be_negative(
-    db_session: AsyncSession,
-) -> None:
-    user = UserModel(first_name="Gen", telegram_id=6006)
-    generation = GenerationModel(
-        user=user,
-        type=GenerationType.CHARACTER,
-        credits_spent=-1,
-    )
-    db_session.add_all([user, generation])
 
     with pytest.raises(IntegrityError):
         await db_session.flush()

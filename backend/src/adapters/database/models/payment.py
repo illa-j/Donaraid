@@ -2,7 +2,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import (
@@ -14,6 +14,7 @@ from adapters.database.types import (
 )
 from domain.entities import Payment
 from domain.enums import PaymentStatus
+from domain.validators import NumberValidator, TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.transaction import TransactionModel
@@ -79,6 +80,26 @@ class PaymentModel(TimestampMixin, Base):
     transactions: Mapped[list[TransactionModel]] = relationship(
         "TransactionModel", back_populates="payment"
     )
+
+    @validates("credits", "stars_amount")
+    def validate_positive_numbers(self, key: str, value: int) -> int:
+        return int(NumberValidator.validate_number(key, value, ge=1))
+
+    @validates("payload")
+    def validate_payload(self, key: str, value: str) -> str:
+        return TextValidator.validate_text(key, value, min_length=1, max_length=255) or ""
+
+    @validates("telegram_payment_charge_id", "provider_payment_charge_id")
+    def validate_charge_id(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, min_length=1, max_length=255, allow_none=True
+        )
+
+    @validates("payment_link")
+    def validate_payment_link(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_url(
+            value, field_name="Payment link", max_length=1024, allow_none=True
+        )
 
     def to_entity(self) -> Payment:
         return Payment(

@@ -2,11 +2,12 @@ import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.types import BIGINT, UUID_PRIMARY_KEY
 from domain.entities import Wallet
+from domain.validators import NumberValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.transaction import TransactionModel
@@ -37,6 +38,10 @@ class WalletModel(TimestampMixin, Base):
         back_populates="wallet",
         cascade="all, delete-orphan",
     )
+
+    @validates("balance")
+    def validate_balance(self, key: str, value: int) -> int:
+        return int(NumberValidator.validate_number(key, value, ge=0))
 
     def to_entity(self) -> Wallet:
         return Wallet(
