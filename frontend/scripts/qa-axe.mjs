@@ -52,8 +52,8 @@ for (const viewport of VIEWPORTS) {
   });
 
   await page.goto(`${BASE_URL}/`, { waitUntil: 'load' });
-  await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(400);
+  await page.waitForSelector('main');
+  await page.evaluate(() => document.fonts.ready);
 
   // Walk the full page once so lazy blocks mount before the audit.
   await page.evaluate(async () => {
@@ -64,7 +64,12 @@ for (const viewport of VIEWPORTS) {
     }
     window.scrollTo(0, 0);
   });
-  await page.waitForTimeout(900);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
+      ),
+  );
 
   await page.addScriptTag({ content: axeSource });
   const results = await page.evaluate(

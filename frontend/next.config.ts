@@ -2,19 +2,43 @@ import type { NextConfig } from 'next';
 
 // Emitted on every response. Next.js hashes hydration payloads inline, and the
 // Meshopt WASM decoder used by the 3D model needs 'wasm-unsafe-eval'.
+const wsOrigin = (process.env.NEXT_PUBLIC_WS_ORIGIN ?? '').trim();
+const wsSources = new Set<string>([
+  'http://localhost:8000',
+  'ws://localhost:8000',
+  'http://127.0.0.1:8000',
+  'ws://127.0.0.1:8000',
+]);
+if (wsOrigin) {
+  const normalized = wsOrigin.replace(/\/+$/, '');
+  wsSources.add(normalized);
+  if (normalized.startsWith('https://')) {
+    wsSources.add(`wss://${normalized.slice('https://'.length)}`);
+  } else if (normalized.startsWith('http://')) {
+    wsSources.add(`ws://${normalized.slice('http://'.length)}`);
+  } else if (normalized.startsWith('wss://')) {
+    wsSources.add(`https://${normalized.slice('wss://'.length)}`);
+  } else if (normalized.startsWith('ws://')) {
+    wsSources.add(`http://${normalized.slice('ws://'.length)}`);
+  }
+}
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'self'",
   "form-action 'self'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
+  // https: lets open scene presets use remote background images.
+  "img-src 'self' data: blob: https:",
+  // Uploaded/local videos use blob:, linked video backgrounds may be https:.
+  "media-src 'self' blob: https:",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
   // THREE's GLTFLoader fetches embedded WebP textures through blob: URLs.
-  "connect-src 'self' blob: data:",
+  // The public overlay WebSocket connects directly to the API origin.
+  `connect-src 'self' blob: data: ${[...wsSources].join(' ')}`,
   "worker-src 'self' blob:",
   "manifest-src 'self'",
 ].join('; ');

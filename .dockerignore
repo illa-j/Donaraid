@@ -1,0 +1,30 @@
+.git
+.gitignore
+.dockerignore
+**/.DS_Store
+
+# Local env files (injected at runtime via infra/.env)
+.env
+.env.*
+!.env.example
+infra/env/*.env
+
+# Backend
+backend/.env
+backend/.venv
+backend/.pytest_cache
+backend/.coverage
+backend/htmlcov
+**/__pycache__
+**/*.pyc
+
+# Frontend
+frontend/.env*
+frontend/.next
+frontend/node_modules
+frontend/coverage
+frontend/*.tsbuildinfo
+
+# Logs and docs
+*.log
+frontend/docs
