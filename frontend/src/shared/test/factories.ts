@@ -1,0 +1,272 @@
+import type {
+  AnimationDto,
+  CharacterDto,
+  CollectionDto,
+  GenerationDto,
+  LiveChannelDto,
+  LiveEventDto,
+  LiveTriggerDto,
+  OverlayDto,
+  PaymentDto,
+  PublicOverlayDto,
+  StreamSessionDto,
+  TransactionDto,
+  UserDto,
+  WalletDto,
+} from '@/app/(dashboard)/_lib/api/schemas';
+
+export const TEST_DATE = '2026-12-29T10:00:00.000Z';
+
+export function makeUser(overrides: Partial<UserDto> = {}): UserDto {
+  return {
+    id: 'user-1',
+    first_name: 'Dev',
+    last_name: 'Creator',
+    username: 'dev_creator',
+    language_code: 'en',
+    photo_url: null,
+    telegram_id: 900001,
+    google_sub: null,
+    google_email: null,
+    is_blocked: false,
+    last_active_at: TEST_DATE,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeWallet(overrides: Partial<WalletDto> = {}): WalletDto {
+  return {
+    id: 'wallet-1',
+    user_id: 'user-1',
+    balance: 100,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeCharacter(
+  overrides: Partial<CharacterDto> = {},
+): CharacterDto {
+  return {
+    id: 'char-1',
+    user_id: 'user-1',
+    name: 'Bolt',
+    description: 'Friendly studio robot',
+    model_url: 'https://cdn.donaraid.example/characters/bolt.glb',
+    preview_url: 'https://cdn.donaraid.example/characters/bolt-cutout.webp',
+    is_public: true,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeAnimation(
+  overrides: Partial<AnimationDto> = {},
+): AnimationDto {
+  return {
+    id: 'anim-1',
+    character_id: 'char-1',
+    name: 'Wave hello',
+    description: 'A friendly wave',
+    file_url: 'https://cdn.donaraid.example/characters/bolt.glb',
+    duration_ms: 3000,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeCollection(
+  overrides: Partial<CollectionDto> = {},
+): CollectionDto {
+  return {
+    id: 'col-1',
+    user_id: 'user-1',
+    name: 'Favorites',
+    description: 'Go-to characters',
+    is_public: false,
+    character_ids: ['char-1'],
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeGeneration(
+  overrides: Partial<GenerationDto> = {},
+): GenerationDto {
+  return {
+    id: 'gen-1',
+    user_id: 'user-1',
+    type: 'animation',
+    status: 'completed',
+    prompt: 'Wave hello',
+    input_image_url: null,
+    character_id: 'char-1',
+    animation_id: 'anim-1',
+    credits_spent: 10,
+    runpod_job_id: null,
+    runpod_endpoint_id: null,
+    seed: null,
+    error: null,
+    completed_at: TEST_DATE,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeTransaction(
+  overrides: Partial<TransactionDto> = {},
+): TransactionDto {
+  return {
+    id: 'txn-1',
+    wallet_id: 'wallet-1',
+    type: 'bonus',
+    amount: 100,
+    balance_after: 100,
+    description: 'Welcome credits',
+    payment_id: null,
+    generation_id: null,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makePayment(overrides: Partial<PaymentDto> = {}): PaymentDto {
+  return {
+    id: 'pay-1',
+    user_id: 'user-1',
+    credits: 100,
+    stars_amount: 100,
+    payload: '{"payment_id":"pay-1"}',
+    status: 'completed',
+    payment_link: 'https://t.me/invoice/1',
+    completed_at: TEST_DATE,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeLiveChannel(
+  overrides: Partial<LiveChannelDto> = {},
+): LiveChannelDto {
+  return {
+    id: 'chan-1',
+    user_id: 'user-1',
+    platform: 'tiktok_live',
+    external_channel_id: 'tt_demo_101',
+    handle: '@donaraid',
+    display_name: 'Donaraid Live',
+    avatar_url: null,
+    is_active: true,
+    connected_at: TEST_DATE,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeOverlay(overrides: Partial<OverlayDto> = {}): OverlayDto {
+  return {
+    id: 'ovl-1',
+    user_id: 'user-1',
+    character_id: 'char-1',
+    token: 'a'.repeat(64),
+    is_active: true,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeStreamSession(
+  overrides: Partial<StreamSessionDto> = {},
+): StreamSessionDto {
+  return {
+    id: 'sess-1',
+    user_id: 'user-1',
+    channel_id: 'chan-1',
+    overlay_id: 'ovl-1',
+    character_id: 'char-1',
+    platform: 'tiktok_live',
+    external_stream_id: 'demo_101',
+    title: 'Demo session',
+    status: 'ended',
+    started_at: TEST_DATE,
+    ended_at: TEST_DATE,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeLiveTrigger(
+  overrides: Partial<LiveTriggerDto> = {},
+): LiveTriggerDto {
+  return {
+    id: 'trg-1',
+    user_id: 'user-1',
+    character_id: 'char-1',
+    platform: 'tiktok_live',
+    event_type: 'gift',
+    event_key: 'rose',
+    event_name: 'Rose',
+    animation_id: 'anim-1',
+    line: 'Aww, a rose for me?',
+    cooldown_seconds: 0,
+    priority: 10,
+    is_enabled: true,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeLiveEvent(
+  overrides: Partial<LiveEventDto> = {},
+): LiveEventDto {
+  return {
+    id: 'evt-1',
+    session_id: 'sess-1',
+    platform: 'tiktok_live',
+    event_type: 'gift',
+    external_event_id: 'ext-1',
+    event_key: 'rose',
+    event_name: 'Rose',
+    actor_external_id: 'demo_mira',
+    actor_username: 'mira_tv',
+    actor_display_name: 'Mira',
+    quantity: 1,
+    coin_value: 1,
+    amount: null,
+    currency: null,
+    trigger_id: 'trg-1',
+    status: 'played',
+    occurred_at: TEST_DATE,
+    processed_at: TEST_DATE,
+    created_at: TEST_DATE,
+    updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makePublicOverlay(
+  overrides: Partial<PublicOverlayDto> = {},
+): PublicOverlayDto {
+  const character = makeCharacter();
+  return {
+    id: 'ovl-1',
+    character_id: character.id,
+    is_active: true,
+    character,
+    animations: [makeAnimation()],
+    ...overrides,
+  };
+}

@@ -1,19 +1,17 @@
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { AuthPanel } from './AuthPanel';
 
 describe('AuthPanel', () => {
-  it('renders only Telegram and Google as sign-in options', () => {
+  it('renders Telegram and Google OAuth links', () => {
     render(<AuthPanel mode="sign-in" />);
 
     expect(
-      screen.getByRole('button', { name: 'Continue with Google' }),
-    ).toBeInTheDocument();
+      screen.getByRole('link', { name: 'Continue with Google' }),
+    ).toHaveAttribute('href', '/api/v1/users/auth/google/start');
     expect(
-      screen.getByRole('button', { name: 'Continue with Telegram' }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole('button')).toHaveLength(2);
+      screen.getByRole('link', { name: 'Continue with Telegram' }),
+    ).toHaveAttribute('href', '/api/v1/users/auth/telegram/start');
     expect(
       screen.getByRole('link', { name: 'Create an account' }),
     ).toHaveAttribute('href', '/sign-up');
@@ -25,17 +23,9 @@ describe('AuthPanel', () => {
     ).toHaveAttribute('href', '/privacy');
   });
 
-  it('explains that an unconfigured provider is not connected yet', async () => {
-    const user = userEvent.setup();
+  it('links back to sign in from sign up', () => {
     render(<AuthPanel mode="sign-up" />);
 
-    await user.click(
-      screen.getByRole('button', { name: 'Continue with Telegram' }),
-    );
-
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Telegram sign-in is not connected yet',
-    );
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
       'href',
       '/sign-in',

@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, vi } from 'vitest';
+import { server } from './mocks/server';
+import { resetDemoGenerationsStoreForTests } from '@/app/(dashboard)/_lib/demo-generations-store';
+import { resetDemoLiveStoreForTests } from '@/app/(dashboard)/_lib/demo-live-store';
+import { resetOverlaySettingsStoreForTests } from '@/app/(dashboard)/_lib/overlay-settings-store';
 
 class MockIntersectionObserver {
   readonly root = null;
@@ -58,6 +62,27 @@ if (!Element.prototype.animate) {
   );
 }
 
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+});
+
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
+  vi.useRealTimers();
+  resetDemoGenerationsStoreForTests();
+  resetDemoLiveStoreForTests();
+  resetOverlaySettingsStoreForTests();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  for (const part of document.cookie.split(';')) {
+    const name = part.split('=')[0]?.trim();
+    if (name) {
+      document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+    }
+  }
+});
+
+afterAll(() => {
+  server.close();
 });

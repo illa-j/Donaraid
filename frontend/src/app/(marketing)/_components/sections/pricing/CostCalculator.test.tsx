@@ -29,6 +29,8 @@ describe('CostCalculator', () => {
     render(<CostCalculator />);
     const slider = screen.getByLabelText('Hours live per week');
 
+    // Range inputs have no userEvent equivalent for setting an arbitrary value.
+    // eslint-disable-next-line testing-library/prefer-user-event
     fireEvent.change(slider, { target: { value: '1' } });
 
     expect(screen.getByText('$23')).toBeInTheDocument();

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveDemoExperience } from './LiveDemoExperience';
 
@@ -28,11 +29,11 @@ describe('LiveDemoExperience', () => {
     vi.useRealTimers();
   });
 
-  it('plays the matching GIF clip, updates counters, chat and speech bubble', () => {
-    vi.useFakeTimers();
+  it('plays the matching GIF clip, updates counters, chat and speech bubble', async () => {
+    const user = userEvent.setup();
     render(<LiveDemoExperience />);
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', {
         name: /Send gift:\s?Rose Blows a kiss 1/,
       }),
@@ -51,7 +52,7 @@ describe('LiveDemoExperience', () => {
       }),
     ).toHaveClass('is-active');
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', {
         name: /Send gift:\s?Lollipop Happy dance 5/,
       }),
@@ -67,6 +68,8 @@ describe('LiveDemoExperience', () => {
     vi.useFakeTimers();
     render(<LiveDemoExperience />);
 
+    // fireEvent keeps the interaction synchronous while fake timers are active.
+    // eslint-disable-next-line testing-library/prefer-user-event
     fireEvent.click(
       screen.getByRole('button', {
         name: /Send gift:\s?Rocket Blast-off \+ remix 500/,
@@ -86,11 +89,12 @@ describe('LiveDemoExperience', () => {
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
-  it('toggles the 8-bit sound setting', () => {
+  it('toggles the 8-bit sound setting', async () => {
+    const user = userEvent.setup();
     render(<LiveDemoExperience />);
     const toggle = screen.getByRole('button', { name: 'SFX OFF' });
 
-    fireEvent.click(toggle);
+    await user.click(toggle);
 
     expect(screen.getByRole('button', { name: 'SFX ON' })).toHaveAttribute(
       'aria-pressed',
