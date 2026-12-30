@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import cast
 from uuid import uuid7
 
@@ -15,9 +16,9 @@ from adapters.database.repositories import (
     LiveChannelRepository,
     LiveEventRepository,
     LiveTriggerRepository,
+    OverlayActionRepository,
     OverlayRepository,
     PaymentRepository,
-    StreamSessionRepository,
     TransactionRepository,
     UserRefreshTokenRepository,
     UserRepository,
@@ -30,7 +31,6 @@ from domain.enums import (
     LiveEventType,
     LivePlatform,
     PaymentStatus,
-    StreamStatus,
 )
 from domain.exceptions import DatabaseError
 
@@ -139,9 +139,9 @@ async def test_live_repository_errors() -> None:
     character_id = uuid7()
     channel_id = uuid7()
     overlay_id = uuid7()
-    session_id = uuid7()
     event_id = uuid7()
     trigger_id = uuid7()
+    action_id = uuid7()
 
     channels = LiveChannelRepository(db)
     await _expect_db_error(
@@ -153,23 +153,15 @@ async def test_live_repository_errors() -> None:
 
     overlays = OverlayRepository(db)
     await _expect_db_error(overlays.find_by_token("token"))
+    await _expect_db_error(overlays.find_by_ingest_token_hash("hash"))
     await _expect_db_error(overlays.find_by_id_for_user(overlay_id, user_id))
     await _expect_db_error(overlays.count_by_user(user_id))
     await _expect_db_error(overlays.list_by_user(user_id))
 
-    sessions = StreamSessionRepository(db)
-    await _expect_db_error(sessions.list_by_user(user_id))
-    await _expect_db_error(sessions.find_by_id_for_user(session_id, user_id))
-    await _expect_db_error(sessions.count_by_user(user_id))
-    await _expect_db_error(sessions.find_active_for_overlay(overlay_id))
-    await _expect_db_error(
-        sessions.find_by_external_stream_id(LivePlatform.TIKTOK_LIVE, "stream-1")
-    )
-    await _expect_db_error(sessions.update_status(session_id, StreamStatus.LIVE))
-
     triggers = LiveTriggerRepository(db)
     await _expect_db_error(
-        triggers.find_matching(
+        triggers.find_all_matching(
+            user_id,
             character_id,
             LivePlatform.TIKTOK_LIVE,
             LiveEventType.GIFT,
@@ -182,8 +174,8 @@ async def test_live_repository_errors() -> None:
     await _expect_db_error(triggers.list_by_user(user_id))
 
     events = LiveEventRepository(db)
-    await _expect_db_error(events.find_by_external_event_id(session_id, "event-1"))
-    await _expect_db_error(events.list_by_session(session_id))
+    await _expect_db_error(events.find_by_external_event_id(overlay_id, "event-1"))
+    await _expect_db_error(events.list_by_overlay(overlay_id))
     await _expect_db_error(events.list_by_user(user_id))
     await _expect_db_error(events.count_by_user(user_id))
     await _expect_db_error(events.find_by_id_for_user(event_id, user_id))
@@ -191,10 +183,18 @@ async def test_live_repository_errors() -> None:
         events.transition_status(
             event_id,
             allowed_from=(LiveEventStatus.RECEIVED,),
-            to_status=LiveEventStatus.PLAYED,
+            to_status=LiveEventStatus.QUEUED,
         )
     )
-    await _expect_db_error(events.set_trigger(event_id, trigger_id))
+    await _expect_db_error(events.delete_older_than(datetime.now(UTC)))
+
+    actions = OverlayActionRepository(db)
+    await _expect_db_error(actions.expire_overdue(datetime.now(UTC)))
+    await _expect_db_error(actions.get_next_queued(overlay_id, datetime.now(UTC)))
+    await _expect_db_error(
+        actions.mark_played(action_id, overlay_id, datetime.now(UTC))
+    )
+    await _expect_db_error(actions.delete_terminal_before(datetime.now(UTC)))
 
 
 async def test_payment_wallet_user_and_token_repository_errors() -> None:
@@ -251,9 +251,11 @@ async def test_payment_wallet_user_and_token_repository_errors() -> None:
     await _expect_db_error(admin_tokens.find_by_token("token"))
     await _expect_db_error(admin_tokens.delete_by_token("token"))
     await _expect_db_error(admin_tokens.delete_by_admin_id(admin_id))
+    await _expect_db_error(admin_tokens.delete_expired(datetime.now(UTC)))
 
     user_tokens = UserRefreshTokenRepository(db)
     await _expect_db_error(user_tokens.save(user_id, "token", 7))
     await _expect_db_error(user_tokens.find_by_token("token"))
     await _expect_db_error(user_tokens.delete_by_token("token"))
     await _expect_db_error(user_tokens.delete_by_user_id(user_id))
+    await _expect_db_error(user_tokens.delete_expired(datetime.now(UTC)))

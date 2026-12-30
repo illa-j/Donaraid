@@ -8,13 +8,14 @@ from ports.repositories import UserOwnedRepositoryInterface
 
 class LiveTriggerRepositoryInterface(UserOwnedRepositoryInterface[LiveTrigger]):
     @abstractmethod
-    async def find_matching(
+    async def find_all_matching(
         self,
+        user_id: UUID,
         character_id: UUID,
         platform: LivePlatform,
         event_type: LiveEventType,
         event_key: str,
-    ) -> LiveTrigger | None: ...
+    ) -> list[LiveTrigger]: ...
 
     @abstractmethod
     async def list_by_character(

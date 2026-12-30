@@ -1,0 +1,248 @@
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid7
+
+from adapters.api.dependencies import live as live_dependencies
+from adapters.realtime import (
+    RedisOverlayActionNotifier,
+    overlay_notification_channel,
+)
+from adapters.worker import __main__ as worker_main
+from adapters.worker import tasks
+from adapters.worker.main import WorkerSettings
+
+
+def _session_scope(session: object):
+    @asynccontextmanager
+    async def scope():
+        yield session
+
+    return scope
+
+
+async def test_worker_maintenance_tasks_call_service(monkeypatch) -> None:
+    session = object()
+    monkeypatch.setattr(tasks, "session_scope", lambda: _session_scope(session)())
+    service = AsyncMock()
+    service.cleanup_refresh_tokens.return_value = 4
+    service.expire_and_cleanup_overlay_actions.return_value = (2, 3)
+    service.purge_old_live_events.return_value = 5
+    monkeypatch.setattr(tasks, "_maintenance_service", lambda _db: service)
+
+    assert await tasks.cleanup_expired_refresh_tokens_task({}) == 4
+    assert service.cleanup_refresh_tokens.await_count == 1
+
+    assert await tasks.expire_and_cleanup_overlay_actions_task({}) == (2, 3)
+    assert service.expire_and_cleanup_overlay_actions.await_count == 1
+
+    assert await tasks.purge_old_live_events_task({}) == 5
+    call = service.purge_old_live_events.call_args
+    assert call is not None
+    cutoff = call.args[0]
+    expected_days = tasks.settings.MAINTENANCE_SETTINGS.LIVE_EVENT_RETENTION_DAYS
+    assert abs(
+        (datetime.now(UTC) - cutoff) - timedelta(days=expected_days)
+    ) < timedelta(seconds=5)
+
+
+async def test_worker_payment_tasks_use_scopes(monkeypatch) -> None:
+    payment_service = MagicMock()
+    provider = MagicMock()
+    session = object()
+    monkeypatch.setattr(tasks, "session_scope", lambda: _session_scope(session)())
+    monkeypatch.setattr(
+        tasks, "build_payment_service", lambda db, provider_arg: payment_service
+    )
+    scope = tasks._payment_scope(provider)
+    async with scope() as scoped:
+        assert scoped is payment_service
+
+    process_mock = AsyncMock(return_value=2)
+    reconcile_mock = AsyncMock(return_value=1)
+    monkeypatch.setattr(tasks, "process_retry_queue_once", process_mock)
+    monkeypatch.setattr(tasks, "reconcile_payments_once", reconcile_mock)
+    queue = object()
+    ctx = {"payment_queue": queue, "payment_provider": provider}
+    assert await tasks.process_payment_retry_queue_task(ctx) == 2
+    process_mock.assert_awaited_once()
+    assert process_mock.call_args.args[0] is queue
+
+    assert await tasks.reconcile_stars_payments_task(ctx) == 1
+    reconcile_mock.assert_awaited_once()
+
+
+async def test_worker_startup_and_shutdown(monkeypatch) -> None:
+    fake_redis = MagicMock()
+    fake_redis.aclose = AsyncMock()
+    monkeypatch.setattr(
+        "redis.asyncio.Redis.from_url",
+        lambda url, **kwargs: fake_redis,
+    )
+    fake_provider = MagicMock()
+    fake_provider.close = AsyncMock()
+    monkeypatch.setattr(tasks, "TelegramStarsPayments", lambda: fake_provider)
+    fake_runpod = MagicMock()
+    fake_runpod.aclose = AsyncMock()
+    monkeypatch.setattr(tasks, "RunPodGenerationProvider", lambda: fake_runpod)
+    fake_tencent = MagicMock()
+    fake_tencent.aclose = AsyncMock()
+    monkeypatch.setattr(tasks, "TencentHy3D36Client", lambda: fake_tencent)
+    ctx: dict = {}
+
+    await tasks.on_startup(ctx)
+    assert ctx["redis"] is fake_redis
+    assert ctx["payment_provider"] is fake_provider
+    assert ctx["payment_queue"] is not None
+    assert ctx["generation_provider"] is fake_runpod
+    assert ctx["character_provider"] is fake_tencent
+    await tasks.on_shutdown(ctx)
+    fake_provider.close.assert_awaited_once()
+    fake_runpod.aclose.assert_awaited_once()
+    fake_tencent.aclose.assert_awaited_once()
+    fake_redis.aclose.assert_awaited_once()
+    await tasks.on_shutdown({})
+
+
+def test_worker_main_entrypoint(monkeypatch) -> None:
+    calls: list[str] = []
+
+    class FakeWorker:
+        async def async_run(self) -> None:
+            calls.append("run")
+
+    monkeypatch.setattr(worker_main, "run_worker", lambda settings: FakeWorker())
+    worker_main.main()
+    assert calls == ["run"]
+
+
+class FakePublishRedis:
+    def __init__(self) -> None:
+        self.published: list[tuple[str, str]] = []
+
+    async def publish(self, channel: str, message: str) -> int:
+        self.published.append((channel, message))
+        return 1
+
+
+async def test_overlay_notifier_publishes_and_dependency_closes() -> None:
+    redis = FakePublishRedis()
+    notifier = RedisOverlayActionNotifier(redis)  # type: ignore[arg-type]
+    overlay_id = uuid7()
+    await notifier.notify(overlay_id)
+    assert redis.published == [(overlay_notification_channel(overlay_id), "1")]
+
+    try:
+        notifier_instance = live_dependencies.get_overlay_notifier()
+        assert notifier_instance is live_dependencies.get_overlay_notifier()
+    finally:
+        await live_dependencies.close_overlay_notifier()
+    assert live_dependencies.get_overlay_notifier.cache_info().currsize == 0
+
+
+def test_worker_settings_structure() -> None:
+    assert len(WorkerSettings.functions) == 8
+    assert len(WorkerSettings.cron_jobs) == 8
+    assert WorkerSettings.queue_name == "donaraid:arq"
+
+
+async def test_generation_dispatch_task_filters_pending(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from domain.enums import GenerationStatus
+
+    session = object()
+    monkeypatch.setattr(tasks, "session_scope", lambda: _session_scope(session)())
+    pending_id = uuid7()
+    queued_id = uuid7()
+    generations = [
+        SimpleNamespace(id=pending_id, status=GenerationStatus.PENDING),
+        SimpleNamespace(id=queued_id, status=GenerationStatus.QUEUED),
+    ]
+
+    class FakeRepo:
+        def __init__(self, _db) -> None:
+            pass
+
+        async def list_active(self, limit: int = 100):
+            return generations
+
+    async def dispatch(gid):
+        assert gid == pending_id
+        return SimpleNamespace(runpod_job_id="job-1", status=GenerationStatus.QUEUED)
+
+    fake_service = SimpleNamespace(dispatch_generation=dispatch)
+    monkeypatch.setattr(tasks, "GenerationRepository", FakeRepo)
+    monkeypatch.setattr(tasks, "_pipeline_service", lambda db, ctx: fake_service)
+    ctx = {"generation_provider": object(), "character_provider": object()}
+    assert await tasks.dispatch_generations_task(ctx) == 1
+
+    async def no_submit(_gid):
+        return SimpleNamespace(runpod_job_id=None, status=GenerationStatus.FAILED)
+
+    fake_service.dispatch_generation = no_submit
+    assert await tasks.dispatch_generations_task(ctx) == 0
+
+
+async def test_generation_poll_task_handles_errors_and_reconcile(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from domain.enums import GenerationStatus
+
+    session = object()
+    monkeypatch.setattr(tasks, "session_scope", lambda: _session_scope(session)())
+    job_id = uuid7()
+    error_id = uuid7()
+    generations = [
+        SimpleNamespace(
+            id=job_id,
+            status=GenerationStatus.QUEUED,
+            runpod_job_id="job-1",
+        ),
+        SimpleNamespace(
+            id=error_id,
+            status=GenerationStatus.PROCESSING,
+            runpod_job_id="job-error",
+        ),
+        SimpleNamespace(
+            id=uuid7(),
+            status=GenerationStatus.PROCESSING,
+            runpod_job_id=None,
+        ),
+        SimpleNamespace(
+            id=uuid7(),
+            status=GenerationStatus.PENDING,
+            runpod_job_id=None,
+        ),
+    ]
+
+    class FakeRepo:
+        def __init__(self, _db) -> None:
+            pass
+
+        async def list_active(self, limit: int = 100):
+            return generations
+
+    class FakeProvider:
+        async def status(self, rid: str):
+            if rid == "job-error":
+                raise RuntimeError("provider down")
+            return SimpleNamespace(status="in_progress")
+
+    synced: list = []
+
+    async def sync(gid, remote):
+        synced.append((gid, remote))
+
+    fake_service = SimpleNamespace(sync_provider_status=sync)
+    monkeypatch.setattr(tasks, "GenerationRepository", FakeRepo)
+    monkeypatch.setattr(tasks, "_pipeline_service", lambda db, ctx: fake_service)
+    ctx = {"generation_provider": FakeProvider(), "character_provider": object()}
+    assert await tasks.poll_generations_task(ctx) == 1
+    assert synced == [(job_id, synced[0][1])]
+
+    dispatch_mock = AsyncMock(return_value=2)
+    poll_mock = AsyncMock(return_value=3)
+    monkeypatch.setattr(tasks, "_dispatch_pending", dispatch_mock)
+    monkeypatch.setattr(tasks, "_poll_active", poll_mock)
+    assert await tasks.reconcile_generations_task(ctx) == (2, 3)

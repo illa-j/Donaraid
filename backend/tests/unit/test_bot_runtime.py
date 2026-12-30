@@ -131,10 +131,6 @@ async def test_polling_runs_bot_setup_and_closes_container(monkeypatch) -> None:
             calls.append(("redis_lock_eval", args[1]))
             return 1
 
-        async def hgetall(self, key: str):
-            calls.append(("redis_hgetall", key))
-            return {}
-
         async def aclose(self) -> None:
             calls.append(("redis_close", None))
 
@@ -179,7 +175,6 @@ async def test_polling_runs_bot_setup_and_closes_container(monkeypatch) -> None:
     ) in calls
     assert ("redis_close", None) in calls
     assert ("payment_retry_queue", "RedisPaymentRetryQueue") in calls
-    assert ("redis_hgetall", "donaraid:bot:payment_retry") in calls
     assert any(item[0] == "redis_lock_eval" for item in calls)
 
 

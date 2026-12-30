@@ -19,9 +19,11 @@ from adapters.api.routes.collection import (
     user_router as collection_user_router,
 )
 from adapters.api.routes.generation import (
+    options_router as generation_options_router,
     router as generation_router,
     user_router as generation_user_router,
 )
+from adapters.api.routes.generation_webhook import router as webhook_router
 from adapters.api.routes.live_channel import (
     router as live_channel_router,
     user_router as live_channel_user_router,
@@ -30,6 +32,7 @@ from adapters.api.routes.live_event import (
     router as live_event_router,
     user_router as live_event_user_router,
 )
+from adapters.api.routes.live_ingest import router as live_ingest_router
 from adapters.api.routes.live_trigger import (
     router as live_trigger_router,
     user_router as live_trigger_user_router,
@@ -40,11 +43,8 @@ from adapters.api.routes.overlay import (
 )
 from adapters.api.routes.payment import router as payment_router
 from adapters.api.routes.public import router as public_router
-from adapters.api.routes.stream_session import (
-    router as stream_session_router,
-    user_router as stream_session_user_router,
-)
 from adapters.api.routes.transaction import router as transaction_router
+from adapters.api.routes.uploads import router as uploads_router
 from adapters.api.routes.user import router as user_router
 from adapters.api.routes.wallet import router as wallet_router
 
@@ -60,21 +60,23 @@ __all__ = [
     "create_read_only_crud_router",
     "create_user_crud_router",
     "domain_error_to_http",
+    "generation_options_router",
     "generation_router",
     "generation_user_router",
     "live_channel_router",
     "live_channel_user_router",
     "live_event_router",
     "live_event_user_router",
+    "live_ingest_router",
     "live_trigger_router",
     "live_trigger_user_router",
     "overlay_router",
     "overlay_user_router",
     "payment_router",
     "public_router",
-    "stream_session_router",
-    "stream_session_user_router",
     "transaction_router",
+    "uploads_router",
     "user_router",
     "wallet_router",
+    "webhook_router",
 ]

@@ -17,7 +17,7 @@ from adapters.database.types.enums import (
     LIVE_EVENT_STATUS,
     LIVE_EVENT_TYPE,
     LIVE_PLATFORM,
-    STREAM_STATUS,
+    OVERLAY_ACTION_STATUS,
 )
 
 __all__ = [
@@ -26,7 +26,7 @@ __all__ = [
     "LIVE_EVENT_STATUS",
     "LIVE_EVENT_TYPE",
     "LIVE_PLATFORM",
-    "STREAM_STATUS",
+    "OVERLAY_ACTION_STATUS",
     "STRING_8",
     "STRING_10",
     "STRING_64",

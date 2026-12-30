@@ -10,13 +10,11 @@ from domain.entities import (
     LiveChannel,
     LiveTrigger,
     Overlay,
-    StreamSession,
 )
 from domain.enums import (
     GenerationType,
     LiveEventType,
     LivePlatform,
-    StreamStatus,
 )
 from domain.exceptions import NotFoundError, ValidationError
 from domain.services import (
@@ -26,7 +24,6 @@ from domain.services import (
     GenerationService,
     LiveTriggerService,
     OverlayService,
-    StreamSessionService,
     WalletService,
 )
 
@@ -90,18 +87,36 @@ async def test_animation_and_overlay_validation_branches() -> None:
         await animation_service.validate_update(animation, {"character_id": uuid7()})
 
     overlay_repo = AsyncMock()
-    overlay_service = OverlayService(overlay_repo, character_repo, animation_repo, uow)
+    channel_repo = AsyncMock()
+    overlay_service = OverlayService(
+        overlay_repo, character_repo, animation_repo, channel_repo, uow
+    )
     user_id = uuid7()
+    channel_id = uuid7()
     overlay = Overlay(
         id=uuid7(),
         user_id=user_id,
         character_id=uuid7(),
+        channel_id=channel_id,
         token="a" * 32,
         is_active=True,
     )
     character_repo.find_by_id_for_user.return_value = None
     with pytest.raises(NotFoundError):
         await overlay_service.validate_update(overlay, {"character_id": uuid7()})
+    character_repo.find_by_id_for_user.return_value = Character(
+        id=overlay.character_id,
+        user_id=user_id,
+        name="Hero",
+        model_url="https://cdn.example/model.glb",
+    )
+    channel_repo.find_by_id_for_user.return_value = LiveChannel(
+        id=channel_id,
+        user_id=user_id,
+        platform=LivePlatform.TIKTOK_LIVE,
+        external_channel_id="channel-1",
+    )
+    await overlay_service.validate_update(overlay, {"channel_id": channel_id})
     overlay_repo.find_by_token.return_value = overlay
     character_repo.get_by_id.return_value = None
     with pytest.raises(NotFoundError):
@@ -145,41 +160,14 @@ async def test_generation_trigger_and_session_validation_branches() -> None:
         line="Aww",
     )
     await trigger_service.validate_update(trigger, {"priority": 5})
-
-    channel_repo = AsyncMock()
-    overlay_repo = AsyncMock()
-    session_repo = AsyncMock()
-    session_service = StreamSessionService(
-        session_repo, channel_repo, overlay_repo, char_repo, uow
-    )
-    channel_id = uuid7()
-    overlay_id = uuid7()
-    session = StreamSession(
-        id=uuid7(),
-        user_id=user_id,
-        channel_id=channel_id,
-        overlay_id=overlay_id,
-        character_id=character.id,
-        platform=LivePlatform.TIKTOK_LIVE,
-        status=StreamStatus.SCHEDULED,
-    )
-    channel_repo.find_by_id_for_user.return_value = LiveChannel(
-        id=channel_id,
-        user_id=user_id,
-        platform=LivePlatform.TIKTOK_LIVE,
-        external_channel_id="channel-1",
-    )
-    overlay_repo.find_by_id_for_user.return_value = Overlay(
-        id=overlay_id,
-        user_id=user_id,
-        character_id=character.id,
-        token="b" * 32,
-    )
-    char_repo.find_by_id_for_user.return_value = character
-    await session_service.validate_update(session, {"channel_id": channel_id})
+    fields: dict[str, object] = {"event_key": "  Rose  "}
+    await trigger_service.validate_update(trigger, fields)
+    assert fields["event_key"] == "rose"
+    with pytest.raises(ValidationError):
+        await trigger_service.validate_update(trigger, {"event_key": "   "})
     char_repo.find_by_id_for_user.return_value = None
     with pytest.raises(NotFoundError):
-        await session_service.validate_create(session)
+        await trigger_service.validate_create(trigger)
 
 
 async def test_wallet_adjustment_validation_and_rollback() -> None:

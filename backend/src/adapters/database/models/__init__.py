@@ -9,8 +9,8 @@ from adapters.database.models.live_channel import LiveChannelModel
 from adapters.database.models.live_event import LiveEventModel
 from adapters.database.models.live_trigger import LiveTriggerModel
 from adapters.database.models.overlay import OverlayModel
+from adapters.database.models.overlay_action import OverlayActionModel
 from adapters.database.models.payment import PaymentModel
-from adapters.database.models.stream_session import StreamSessionModel
 from adapters.database.models.transaction import TransactionModel
 from adapters.database.models.user import UserModel, UserRefreshTokenModel
 from adapters.database.models.wallet import WalletModel
@@ -26,9 +26,9 @@ __all__ = [
     "LiveChannelModel",
     "LiveEventModel",
     "LiveTriggerModel",
+    "OverlayActionModel",
     "OverlayModel",
     "PaymentModel",
-    "StreamSessionModel",
     "TimestampMixin",
     "TransactionModel",
     "UserModel",

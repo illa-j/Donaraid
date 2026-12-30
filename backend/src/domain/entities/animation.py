@@ -11,5 +11,8 @@ class Animation:
     file_url: str
     description: str | None = None
     duration_ms: int | None = None
+    clip_name: str | None = None
+    is_loop: bool = False
+    asset_meta: dict[str, object] | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

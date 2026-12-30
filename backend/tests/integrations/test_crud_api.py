@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID, uuid7
 
 import httpx
@@ -6,10 +7,12 @@ from fastapi import FastAPI
 from adapters.api.main import API_PREFIX
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
+    LiveEventRepository,
     PaymentRepository,
     WalletRepository,
 )
-from domain.entities import Payment
+from domain.entities import LiveEvent, Payment
+from domain.enums import LiveEventType, LivePlatform
 
 RESOURCE_PREFIXES = [
     "admins",
@@ -22,7 +25,6 @@ RESOURCE_PREFIXES = [
     "live-triggers",
     "overlays",
     "payments",
-    "stream-sessions",
     "transactions",
     "users",
     "wallets",
@@ -132,26 +134,18 @@ async def test_all_resource_routes_create_and_read(
     overlay_response = await client.post(
         f"{API_PREFIX}/overlays",
         cookies=admin_cookies,
-        json={"user_id": user_id, "character_id": character_id},
+        json={
+            "user_id": user_id,
+            "character_id": character_id,
+            "channel_id": channel_id,
+        },
     )
     assert overlay_response.status_code == 201
     overlay = overlay_response.json()
     overlay_id = overlay["id"]
     assert len(overlay["token"]) >= 32
-
-    session_response = await client.post(
-        f"{API_PREFIX}/stream-sessions",
-        cookies=admin_cookies,
-        json={
-            "user_id": user_id,
-            "channel_id": channel_id,
-            "overlay_id": overlay_id,
-            "character_id": character_id,
-            "platform": "tiktok_live",
-        },
-    )
-    assert session_response.status_code == 201
-    session_id = session_response.json()["id"]
+    assert overlay["ingest_token"]
+    assert overlay["channel_id"] == channel_id
 
     trigger_response = await client.post(
         f"{API_PREFIX}/live-triggers",
@@ -170,22 +164,21 @@ async def test_all_resource_routes_create_and_read(
     assert trigger_response.status_code == 201
     trigger_id = trigger_response.json()["id"]
 
-    event_response = await client.post(
-        f"{API_PREFIX}/live-events",
-        cookies=admin_cookies,
-        json={
-            "session_id": session_id,
-            "platform": "tiktok_live",
-            "event_type": "gift",
-            "event_key": "rose",
-            "event_name": "Rose",
-            "trigger_id": trigger_id,
-            "quantity": 1,
-            "coin_value": 1,
-        },
+    event = await LiveEventRepository(db).create(
+        LiveEvent(
+            id=uuid7(),
+            overlay_id=UUID(overlay_id),
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.GIFT,
+            external_event_id="event-1",
+            event_key="rose",
+            event_name="Rose",
+            occurred_at=datetime.now(UTC),
+            quantity=1,
+            coin_value=1,
+        )
     )
-    assert event_response.status_code == 201
-    event_id = event_response.json()["id"]
+    event_id = str(event.id)
 
     resources = {
         "admins": str(admin.id),
@@ -199,7 +192,6 @@ async def test_all_resource_routes_create_and_read(
         "generations": generation_id,
         "live-channels": channel_id,
         "overlays": overlay_id,
-        "stream-sessions": session_id,
         "live-triggers": trigger_id,
         "live-events": event_id,
     }
@@ -216,12 +208,16 @@ async def test_all_resource_routes_create_and_read(
         assert count_response.status_code == 200
         assert count_response.json() >= 1
 
-    deleted = await client.delete(
+    read_only_event_delete = await client.delete(
         f"{API_PREFIX}/live-events/{event_id}", cookies=admin_cookies
+    )
+    assert read_only_event_delete.status_code == 405
+    deleted = await client.delete(
+        f"{API_PREFIX}/live-triggers/{trigger_id}", cookies=admin_cookies
     )
     assert deleted.status_code == 204
     missing = await client.get(
-        f"{API_PREFIX}/live-events/{event_id}", cookies=admin_cookies
+        f"{API_PREFIX}/live-triggers/{trigger_id}", cookies=admin_cookies
     )
     assert missing.status_code == 404
 

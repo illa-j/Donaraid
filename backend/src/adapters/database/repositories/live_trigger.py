@@ -18,17 +18,19 @@ class LiveTriggerRepository(
     model_class = LiveTriggerModel
     entity_class = LiveTrigger
 
-    async def find_matching(
+    async def find_all_matching(
         self,
+        user_id: UUID,
         character_id: UUID,
         platform: LivePlatform,
         event_type: LiveEventType,
         event_key: str,
-    ) -> LiveTrigger | None:
+    ) -> list[LiveTrigger]:
         try:
-            model = await self.db.scalar(
+            result = await self.db.scalars(
                 select(LiveTriggerModel)
                 .where(
+                    LiveTriggerModel.user_id == user_id,
                     LiveTriggerModel.character_id == character_id,
                     LiveTriggerModel.platform == platform,
                     LiveTriggerModel.event_type == event_type,
@@ -38,12 +40,12 @@ class LiveTriggerRepository(
                 .order_by(
                     LiveTriggerModel.priority.desc(),
                     LiveTriggerModel.created_at.asc(),
+                    LiveTriggerModel.id.asc(),
                 )
-                .limit(1)
             )
-            return model.to_entity() if model else None
+            return [model.to_entity() for model in result.all()]
         except SQLAlchemyError as e:
-            raise DatabaseError("Failed to find matching live trigger", cause=e) from e
+            raise DatabaseError("Failed to find matching live triggers", cause=e) from e
 
     async def find_by_id_for_user(
         self, trigger_id: UUID, user_id: UUID

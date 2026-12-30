@@ -1,5 +1,5 @@
 from typing import Annotated
-from uuid import UUID, uuid7
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
@@ -9,34 +9,19 @@ from adapters.api.dependencies import (
     get_current_user,
     get_live_event_service,
 )
-from adapters.api.routes import create_crud_router
-from adapters.api.schemas import (
-    LiveEventCreateSchema,
-    LiveEventSchema,
-    LiveEventUpdateSchema,
-)
+from adapters.api.routes import create_read_only_crud_router
+from adapters.schemas.api import LiveEventSchema
 from domain.entities import LiveEvent, User
 from domain.enums import LiveEventStatus, LiveEventType
 from domain.exceptions import DomainError
 from ports.services import LiveEventServiceInterface
 
-
-def _build_live_event(payload: LiveEventCreateSchema) -> LiveEvent:
-    return LiveEvent(id=uuid7(), **payload.model_dump())
-
-
-router = create_crud_router(
+router = create_read_only_crud_router(
     prefix="/live-events",
     tag="live-events",
     service_dependency=get_live_event_service,
-    create_schema=LiveEventCreateSchema,
-    update_schema=LiveEventUpdateSchema,
     read_schema=LiveEventSchema,
     read_dependency=get_current_admin,
-    create_dependency=get_current_admin,
-    update_dependency=get_current_admin,
-    delete_dependency=get_current_admin,
-    build_entity=_build_live_event,
 )
 
 user_router = APIRouter(prefix="/users/me/live-events", tags=["live-events"])
@@ -48,7 +33,7 @@ async def list_my_live_events(
     service: Annotated[LiveEventServiceInterface, Depends(get_live_event_service)],
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    session_id: Annotated[UUID | None, Query()] = None,
+    overlay_id: Annotated[UUID | None, Query()] = None,
     event_status: Annotated[LiveEventStatus | None, Query(alias="status")] = None,
     event_type: Annotated[LiveEventType | None, Query()] = None,
 ) -> list[LiveEvent]:
@@ -57,7 +42,7 @@ async def list_my_live_events(
             current_user.id,
             skip=skip,
             limit=limit,
-            session_id=session_id,
+            overlay_id=overlay_id,
             status=event_status,
             event_type=event_type,
         )
@@ -69,14 +54,14 @@ async def list_my_live_events(
 async def count_my_live_events(
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[LiveEventServiceInterface, Depends(get_live_event_service)],
-    session_id: Annotated[UUID | None, Query()] = None,
+    overlay_id: Annotated[UUID | None, Query()] = None,
     event_status: Annotated[LiveEventStatus | None, Query(alias="status")] = None,
     event_type: Annotated[LiveEventType | None, Query()] = None,
 ) -> int:
     try:
         return await service.count_for_user(
             current_user.id,
-            session_id=session_id,
+            overlay_id=overlay_id,
             status=event_status,
             event_type=event_type,
         )

@@ -165,6 +165,8 @@ class GenerationRepository(
         error: str | None = None,
         character_id: UUID | None = None,
         animation_id: UUID | None = None,
+        result: dict[str, object] | None = None,
+        duration_ms: int | None = None,
         completed_at: datetime | None = None,
     ) -> bool:
         try:
@@ -177,6 +179,26 @@ class GenerationRepository(
                 fields["character_id"] = character_id
             if animation_id is not None:
                 fields["animation_id"] = animation_id
+            if result is not None:
+                fields["result"] = result
+            if duration_ms is not None:
+                fields["duration_ms"] = duration_ms
+            db_result = await self.db.execute(
+                update(GenerationModel)
+                .where(
+                    GenerationModel.id == generation_id,
+                    GenerationModel.status.in_(_ACTIVE_STATUSES),
+                )
+                .values(**fields)
+                .execution_options(synchronize_session=False)
+            )
+            await self.db.flush()
+            return int(db_result.rowcount or 0) == 1
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to finish generation", cause=e) from e
+
+    async def _update_active(self, generation_id: UUID, **fields: object) -> bool:
+        try:
             result = await self.db.execute(
                 update(GenerationModel)
                 .where(
@@ -189,7 +211,28 @@ class GenerationRepository(
             await self.db.flush()
             return int(result.rowcount or 0) == 1
         except SQLAlchemyError as e:
-            raise DatabaseError("Failed to finish generation", cause=e) from e
+            raise DatabaseError("Failed to update active generation", cause=e) from e
+
+    async def mark_stage(self, generation_id: UUID, stage: str) -> bool:
+        return await self._update_active(generation_id, stage=stage)
+
+    async def mark_queued_on_gpu(self, generation_id: UUID) -> bool:
+        return await self._update_active(
+            generation_id,
+            status=GenerationStatus.QUEUED,
+            stage="queued_on_gpu",
+        )
+
+    async def mark_processing(
+        self, generation_id: UUID, progress: int | None = None
+    ) -> bool:
+        fields: dict[str, object] = {
+            "status": GenerationStatus.PROCESSING,
+            "stage": "processing",
+        }
+        if progress is not None:
+            fields["progress"] = progress
+        return await self._update_active(generation_id, **fields)
 
     async def cancel_active_for_user(self, user_id: UUID) -> int:
         try:

@@ -120,7 +120,7 @@ class AdminTokenBaseModel(Base):
 
     id: Mapped[INTEGER_PRIMARY_KEY]
     hashed_token: Mapped[STRING_64] = mapped_column(unique=True, index=True)
-    expires_at: Mapped[TIMESTAMPTZ]
+    expires_at: Mapped[TIMESTAMPTZ] = mapped_column(index=True)
     created_at: Mapped[TIMESTAMPTZ] = mapped_column(server_default=func.now())
     admin_id: Mapped[uuid.UUID] = mapped_column(
         UUID, ForeignKey("admins.id", ondelete="CASCADE"), index=True

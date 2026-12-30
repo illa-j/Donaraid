@@ -1,3 +1,4 @@
+import re
 import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -25,34 +26,29 @@ from adapters.database.types import (
     TIMESTAMPTZ,
     UUID_PRIMARY_KEY,
 )
-from domain.entities import LiveEvent
+from domain.entities import LiveEvent, normalize_event_key
 from domain.enums import (
     LiveEventStatus,
     LiveEventType,
     LivePlatform,
 )
+from domain.exceptions import TextValidationError
 from domain.validators import NumberValidator, TextValidator
 
 if TYPE_CHECKING:
-    from adapters.database.models.live_trigger import LiveTriggerModel
-    from adapters.database.models.stream_session import StreamSessionModel
+    from adapters.database.models.overlay import OverlayModel
 
 
 class LiveEventModel(TimestampMixin, Base):
     __tablename__ = "live_events"
     __table_args__ = (
         UniqueConstraint(
-            "session_id",
+            "overlay_id",
             "external_event_id",
-            name="uq_live_events_session_external",
+            name="uq_live_events_overlay_external",
         ),
-        Index("ix_live_events_session_occurred", "session_id", "occurred_at"),
-        Index(
-            "ix_live_events_trigger_status_occurred",
-            "trigger_id",
-            "status",
-            "occurred_at",
-        ),
+        Index("ix_live_events_overlay_occurred", "overlay_id", "occurred_at"),
+        Index("ix_live_events_occurred_at", "occurred_at"),
         CheckConstraint(
             "length(event_key) > 0",
             name="ck_live_events_event_key_not_empty",
@@ -77,14 +73,18 @@ class LiveEventModel(TimestampMixin, Base):
             "currency IS NULL OR length(currency) > 0",
             name="ck_live_events_currency_not_empty",
         ),
+        CheckConstraint(
+            "(amount IS NULL) = (currency IS NULL)",
+            name="ck_live_events_amount_currency_pair",
+        ),
     )
 
     id: Mapped[UUID_PRIMARY_KEY]
-    session_id: Mapped[uuid.UUID] = mapped_column(
-        UUID, ForeignKey("stream_sessions.id", ondelete="CASCADE"), index=True
+    overlay_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, ForeignKey("overlays.id", ondelete="CASCADE"), index=True
     )
-    session: Mapped[StreamSessionModel] = relationship(
-        "StreamSessionModel", back_populates="events"
+    overlay: Mapped[OverlayModel] = relationship(
+        "OverlayModel", back_populates="events"
     )
 
     platform: Mapped[LivePlatform] = mapped_column(LIVE_PLATFORM)
@@ -102,15 +102,6 @@ class LiveEventModel(TimestampMixin, Base):
     amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     currency: Mapped[STRING_8 | None] = mapped_column(nullable=True)
 
-    trigger_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID,
-        ForeignKey("live_triggers.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-    trigger: Mapped[LiveTriggerModel | None] = relationship(
-        "LiveTriggerModel", back_populates="events"
-    )
-
     status: Mapped[LiveEventStatus] = mapped_column(
         LIVE_EVENT_STATUS,
         default=LiveEventStatus.RECEIVED,
@@ -119,8 +110,16 @@ class LiveEventModel(TimestampMixin, Base):
     occurred_at: Mapped[TIMESTAMPTZ] = mapped_column(server_default=func.now())
     processed_at: Mapped[TIMESTAMPTZ | None] = mapped_column(nullable=True)
 
-    @validates("event_key", "event_name")
-    def validate_event_text(self, key: str, value: str) -> str:
+    @validates("event_key")
+    def validate_event_key(self, key: str, value: str) -> str:
+        normalized = normalize_event_key(value)
+        return (
+            TextValidator.validate_text(key, normalized, min_length=1, max_length=100)
+            or ""
+        )
+
+    @validates("event_name")
+    def validate_event_name(self, key: str, value: str) -> str:
         return (
             TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
         )
@@ -140,13 +139,13 @@ class LiveEventModel(TimestampMixin, Base):
     def validate_quantity(self, key: str, value: int | None) -> int | None:
         if value is None:
             return None
-        return int(NumberValidator.validate_number(key, value, ge=1))
+        return int(NumberValidator.validate_number(key, value, ge=1, le=2**31 - 1))
 
     @validates("coin_value")
     def validate_coin_value(self, key: str, value: int | None) -> int | None:
         if value is None:
             return None
-        return int(NumberValidator.validate_number(key, value, ge=0))
+        return int(NumberValidator.validate_number(key, value, ge=0, le=2**63 - 1))
 
     @validates("amount")
     def validate_amount(self, key: str, value: Decimal | None) -> Decimal | None:
@@ -157,14 +156,22 @@ class LiveEventModel(TimestampMixin, Base):
 
     @validates("currency")
     def validate_currency(self, key: str, value: str | None) -> str | None:
-        return TextValidator.validate_text(
-            key, value, min_length=1, max_length=8, allow_none=True
+        if value is None:
+            return None
+        stripped = TextValidator.validate_text(
+            key, value, min_length=3, max_length=8, allow_none=True
         )
+        if stripped is None or not re.fullmatch(r"[A-Z0-9]{3,8}", stripped):
+            raise TextValidationError(
+                "Currency",
+                "must contain 3-8 uppercase letters or digits.",
+            )
+        return stripped
 
     def to_entity(self) -> LiveEvent:
         return LiveEvent(
             id=self.id,
-            session_id=self.session_id,
+            overlay_id=self.overlay_id,
             platform=self.platform,
             event_type=self.event_type,
             external_event_id=self.external_event_id,
@@ -177,7 +184,6 @@ class LiveEventModel(TimestampMixin, Base):
             coin_value=self.coin_value,
             amount=self.amount,
             currency=self.currency,
-            trigger_id=self.trigger_id,
             status=self.status,
             occurred_at=self.occurred_at,
             processed_at=self.processed_at,
@@ -189,7 +195,7 @@ class LiveEventModel(TimestampMixin, Base):
     def from_entity(cls, event: LiveEvent) -> LiveEventModel:
         return cls(
             id=event.id,
-            session_id=event.session_id,
+            overlay_id=event.overlay_id,
             platform=event.platform,
             event_type=event.event_type,
             external_event_id=event.external_event_id,
@@ -202,7 +208,6 @@ class LiveEventModel(TimestampMixin, Base):
             coin_value=event.coin_value,
             amount=event.amount,
             currency=event.currency,
-            trigger_id=event.trigger_id,
             status=event.status,
             occurred_at=event.occurred_at,
             processed_at=event.processed_at,

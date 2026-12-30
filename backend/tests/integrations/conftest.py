@@ -2,7 +2,7 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
-from uuid import uuid7
+from uuid import UUID, uuid7
 
 import httpx
 import pytest
@@ -15,11 +15,16 @@ from adapters.api.dependencies import (
     get_payment_provider,
     get_telegram_verifier,
 )
+from adapters.api.dependencies.live import get_overlay_notifier
 from adapters.api.main import API_PREFIX, create_app
 from adapters.api.security import CSRF_COOKIE
 from adapters.bot import BotContainer, BotServices, build_bot, build_dispatcher
 from adapters.database import DatabaseManager, get_async_db
-from adapters.database.repositories import AdminRepository
+from adapters.database.repositories import (
+    AdminRepository,
+    CharacterRepository,
+    WalletRepository,
+)
 from domain.entities import (
     Admin,
     GoogleAccountData,
@@ -62,6 +67,14 @@ class FakeGoogleVerifier(GoogleAuthVerifierInterface):
             family_name="User",
             picture="https://cdn.example/avatar.jpg",
         )
+
+
+class FakeOverlayNotifier:
+    def __init__(self) -> None:
+        self.overlay_ids: list = []
+
+    async def notify(self, overlay_id) -> None:
+        self.overlay_ids.append(overlay_id)
 
 
 class FakePaymentProvider(PaymentProviderInterface):
@@ -193,6 +206,7 @@ async def app(
     app.dependency_overrides[get_telegram_verifier] = lambda: FakeTelegramVerifier()
     app.dependency_overrides[get_google_verifier] = lambda: FakeGoogleVerifier()
     app.dependency_overrides[get_payment_provider] = lambda: payment_provider
+    app.dependency_overrides[get_overlay_notifier] = lambda: FakeOverlayNotifier()
     return app
 
 
@@ -277,12 +291,30 @@ async def admin_cookies(create_admin, login_admin) -> dict[str, str]:
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def create_character(client: httpx.AsyncClient):
+async def fund_user(db: DatabaseManager):
+    wallets = WalletRepository(db)
+
+    async def _fund(user_id: str, credits: int = 1000) -> None:
+        await wallets.credit(
+            UUID(user_id),
+            credits,
+            description="Test credits",
+        )
+        await db.commit()
+
+    return _fund
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def create_character(client: httpx.AsyncClient, db: DatabaseManager):
+    repository = CharacterRepository(db)
+
     async def _create_character(
         cookies: dict[str, str],
         *,
         name: str = "Hero",
         is_public: bool = False,
+        is_rigged: bool = False,
     ) -> dict:
         response = await client.post(
             f"{API_PREFIX}/users/me/characters",
@@ -294,7 +326,24 @@ async def create_character(client: httpx.AsyncClient):
             },
         )
         assert response.status_code == 201, response.text
-        return response.json()
+        created = response.json()
+        if is_rigged:
+            entity = await repository.get_by_id(UUID(created["id"]))
+            assert entity is not None
+            await repository.update(
+                entity,
+                is_rigged=True,
+                rigged_model_url="https://cdn.example/rigged.glb",
+                rig_fbx_url="https://cdn.example/rigged.fbx",
+            )
+            await db.commit()
+            refreshed = await client.get(
+                f"{API_PREFIX}/users/me/characters/{created['id']}",
+                cookies=cookies,
+            )
+            assert refreshed.status_code == 200, refreshed.text
+            return refreshed.json()
+        return created
 
     return _create_character
 
@@ -340,7 +389,10 @@ async def create_live_setup(client: httpx.AsyncClient):
         overlay_response = await client.post(
             f"{API_PREFIX}/users/me/overlays",
             cookies=cookies,
-            json={"character_id": character_id},
+            json={
+                "character_id": character_id,
+                "channel_id": channel_response.json()["id"],
+            },
         )
         assert overlay_response.status_code == 201, overlay_response.text
         trigger_response = await client.post(

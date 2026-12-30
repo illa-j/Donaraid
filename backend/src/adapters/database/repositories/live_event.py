@@ -1,10 +1,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from adapters.database.models import LiveEventModel, StreamSessionModel
+from adapters.database.models import LiveEventModel, OverlayModel
 from adapters.database.repositories import CrudRepository
 from domain.entities import LiveEvent
 from domain.enums import LiveEventStatus, LiveEventType
@@ -19,12 +19,12 @@ class LiveEventRepository(
     entity_class = LiveEvent
 
     async def find_by_external_event_id(
-        self, session_id: UUID, external_event_id: str
+        self, overlay_id: UUID, external_event_id: str
     ) -> LiveEvent | None:
         try:
             model = await self.db.scalar(
                 select(LiveEventModel).where(
-                    LiveEventModel.session_id == session_id,
+                    LiveEventModel.overlay_id == overlay_id,
                     LiveEventModel.external_event_id == external_event_id,
                 )
             )
@@ -32,9 +32,9 @@ class LiveEventRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to find live event", cause=e) from e
 
-    async def list_by_session(
+    async def list_by_overlay(
         self,
-        session_id: UUID,
+        overlay_id: UUID,
         skip: int = 0,
         limit: int = 100,
         status: LiveEventStatus | None = None,
@@ -42,7 +42,7 @@ class LiveEventRepository(
     ) -> list[LiveEvent]:
         try:
             statement = select(LiveEventModel).where(
-                LiveEventModel.session_id == session_id
+                LiveEventModel.overlay_id == overlay_id
             )
             if status is not None:
                 statement = statement.where(LiveEventModel.status == status)
@@ -59,26 +59,23 @@ class LiveEventRepository(
             result = await self.db.scalars(statement)
             return [model.to_entity() for model in result.all()]
         except SQLAlchemyError as e:
-            raise DatabaseError("Failed to list session live events", cause=e) from e
+            raise DatabaseError("Failed to list overlay live events", cause=e) from e
 
     def _user_statement(
         self,
         user_id: UUID,
         *,
-        session_id: UUID | None = None,
+        overlay_id: UUID | None = None,
         status: LiveEventStatus | None = None,
         event_type: LiveEventType | None = None,
     ):
         statement = (
             select(LiveEventModel)
-            .join(
-                StreamSessionModel,
-                LiveEventModel.session_id == StreamSessionModel.id,
-            )
-            .where(StreamSessionModel.user_id == user_id)
+            .join(OverlayModel, LiveEventModel.overlay_id == OverlayModel.id)
+            .where(OverlayModel.user_id == user_id)
         )
-        if session_id is not None:
-            statement = statement.where(LiveEventModel.session_id == session_id)
+        if overlay_id is not None:
+            statement = statement.where(LiveEventModel.overlay_id == overlay_id)
         if status is not None:
             statement = statement.where(LiveEventModel.status == status)
         if event_type is not None:
@@ -90,7 +87,7 @@ class LiveEventRepository(
         user_id: UUID,
         skip: int = 0,
         limit: int = 100,
-        session_id: UUID | None = None,
+        overlay_id: UUID | None = None,
         status: LiveEventStatus | None = None,
         event_type: LiveEventType | None = None,
     ) -> list[LiveEvent]:
@@ -98,7 +95,7 @@ class LiveEventRepository(
             result = await self.db.scalars(
                 self._user_statement(
                     user_id,
-                    session_id=session_id,
+                    overlay_id=overlay_id,
                     status=status,
                     event_type=event_type,
                 )
@@ -116,14 +113,14 @@ class LiveEventRepository(
     async def count_by_user(
         self,
         user_id: UUID,
-        session_id: UUID | None = None,
+        overlay_id: UUID | None = None,
         status: LiveEventStatus | None = None,
         event_type: LiveEventType | None = None,
     ) -> int:
         try:
             base = self._user_statement(
                 user_id,
-                session_id=session_id,
+                overlay_id=overlay_id,
                 status=status,
                 event_type=event_type,
             ).with_only_columns(func.count(LiveEventModel.id))
@@ -138,13 +135,10 @@ class LiveEventRepository(
         try:
             model = await self.db.scalar(
                 select(LiveEventModel)
-                .join(
-                    StreamSessionModel,
-                    LiveEventModel.session_id == StreamSessionModel.id,
-                )
+                .join(OverlayModel, LiveEventModel.overlay_id == OverlayModel.id)
                 .where(
                     LiveEventModel.id == event_id,
-                    StreamSessionModel.user_id == user_id,
+                    OverlayModel.user_id == user_id,
                 )
             )
             return model.to_entity() if model else None
@@ -179,15 +173,19 @@ class LiveEventRepository(
                 "Failed to transition live event status", cause=e
             ) from e
 
-    async def set_trigger(self, event_id: UUID, trigger_id: UUID | None) -> bool:
+    async def delete_older_than(self, cutoff: datetime, *, limit: int = 1000) -> int:
         try:
+            batch = (
+                select(LiveEventModel.id)
+                .where(LiveEventModel.occurred_at < cutoff)
+                .limit(limit)
+            )
             result = await self.db.execute(
-                update(LiveEventModel)
-                .where(LiveEventModel.id == event_id)
-                .values(trigger_id=trigger_id)
+                delete(LiveEventModel)
+                .where(LiveEventModel.id.in_(batch))
                 .execution_options(synchronize_session=False)
             )
             await self.db.flush()
-            return int(result.rowcount or 0) == 1
+            return int(result.rowcount or 0)
         except SQLAlchemyError as e:
-            raise DatabaseError("Failed to set live event trigger", cause=e) from e
+            raise DatabaseError("Failed to purge old live events", cause=e) from e

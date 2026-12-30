@@ -5,7 +5,6 @@ from sqlalchemy import (
     UUID,
     CheckConstraint,
     ForeignKey,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
@@ -18,27 +17,19 @@ from adapters.database.types import (
     STRING_500,
     UUID_PRIMARY_KEY,
 )
-from domain.entities import LiveTrigger
+from domain.entities import LiveTrigger, normalize_event_key
 from domain.enums import LiveEventType, LivePlatform
 from domain.validators import NumberValidator, TextValidator
 
 if TYPE_CHECKING:
     from adapters.database.models.animation import AnimationModel
     from adapters.database.models.character import CharacterModel
-    from adapters.database.models.live_event import LiveEventModel
     from adapters.database.models.user import UserModel
 
 
 class LiveTriggerModel(TimestampMixin, Base):
     __tablename__ = "live_triggers"
     __table_args__ = (
-        UniqueConstraint(
-            "character_id",
-            "platform",
-            "event_type",
-            "event_key",
-            name="uq_live_triggers_character_event",
-        ),
         CheckConstraint(
             "length(event_key) > 0",
             name="ck_live_triggers_event_key_not_empty",
@@ -48,8 +39,8 @@ class LiveTriggerModel(TimestampMixin, Base):
             name="ck_live_triggers_event_name_not_empty",
         ),
         CheckConstraint(
-            "cooldown_seconds >= 0",
-            name="ck_live_triggers_cooldown_non_negative",
+            "queue_ttl_seconds >= 0",
+            name="ck_live_triggers_queue_ttl_non_negative",
         ),
         CheckConstraint(
             "animation_id IS NOT NULL OR line IS NOT NULL",
@@ -85,9 +76,9 @@ class LiveTriggerModel(TimestampMixin, Base):
         "AnimationModel", back_populates="live_triggers"
     )
     line: Mapped[STRING_500 | None] = mapped_column(nullable=True)
-    cooldown_seconds: Mapped[int] = mapped_column(
-        default=0,
-        server_default=text("0"),
+    queue_ttl_seconds: Mapped[int] = mapped_column(
+        default=60,
+        server_default=text("60"),
     )
     priority: Mapped[int] = mapped_column(
         default=0,
@@ -99,13 +90,16 @@ class LiveTriggerModel(TimestampMixin, Base):
         index=True,
     )
 
-    events: Mapped[list[LiveEventModel]] = relationship(
-        "LiveEventModel",
-        back_populates="trigger",
-    )
+    @validates("event_key")
+    def validate_event_key(self, key: str, value: str) -> str:
+        normalized = normalize_event_key(value)
+        return (
+            TextValidator.validate_text(key, normalized, min_length=1, max_length=100)
+            or ""
+        )
 
-    @validates("event_key", "event_name")
-    def validate_event_text(self, key: str, value: str) -> str:
+    @validates("event_name")
+    def validate_event_name(self, key: str, value: str) -> str:
         return (
             TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
         )
@@ -116,9 +110,20 @@ class LiveTriggerModel(TimestampMixin, Base):
             key, value, min_length=1, max_length=500, allow_none=True
         )
 
-    @validates("cooldown_seconds")
-    def validate_cooldown_seconds(self, key: str, value: int) -> int:
-        return int(NumberValidator.validate_number(key, value, ge=0))
+    @validates("queue_ttl_seconds")
+    def validate_queue_ttl_seconds(self, key: str, value: int) -> int:
+        return int(NumberValidator.validate_number(key, value, ge=0, le=2**31 - 1))
+
+    @validates("priority")
+    def validate_priority(self, key: str, value: int) -> int:
+        return int(
+            NumberValidator.validate_number(
+                key,
+                value,
+                ge=-(2**31),
+                le=2**31 - 1,
+            )
+        )
 
     def to_entity(self) -> LiveTrigger:
         return LiveTrigger(
@@ -131,7 +136,7 @@ class LiveTriggerModel(TimestampMixin, Base):
             event_name=self.event_name,
             animation_id=self.animation_id,
             line=self.line,
-            cooldown_seconds=self.cooldown_seconds,
+            queue_ttl_seconds=self.queue_ttl_seconds,
             priority=self.priority,
             is_enabled=self.is_enabled,
             created_at=self.created_at,
@@ -150,7 +155,7 @@ class LiveTriggerModel(TimestampMixin, Base):
             event_name=trigger.event_name,
             animation_id=trigger.animation_id,
             line=trigger.line,
-            cooldown_seconds=trigger.cooldown_seconds,
+            queue_ttl_seconds=trigger.queue_ttl_seconds,
             priority=trigger.priority,
             is_enabled=trigger.is_enabled,
             created_at=trigger.created_at,

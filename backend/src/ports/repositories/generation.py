@@ -49,7 +49,20 @@ class GenerationRepositoryInterface(UserOwnedRepositoryInterface[Generation]):
         error: str | None = None,
         character_id: UUID | None = None,
         animation_id: UUID | None = None,
+        result: dict[str, object] | None = None,
+        duration_ms: int | None = None,
         completed_at: datetime | None = None,
+    ) -> bool: ...
+
+    @abstractmethod
+    async def mark_stage(self, generation_id: UUID, stage: str) -> bool: ...
+
+    @abstractmethod
+    async def mark_queued_on_gpu(self, generation_id: UUID) -> bool: ...
+
+    @abstractmethod
+    async def mark_processing(
+        self, generation_id: UUID, progress: int | None = None
     ) -> bool: ...
 
     @abstractmethod

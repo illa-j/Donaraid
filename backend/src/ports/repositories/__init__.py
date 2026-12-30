@@ -11,8 +11,8 @@ from ports.repositories.live_channel import LiveChannelRepositoryInterface
 from ports.repositories.live_event import LiveEventRepositoryInterface
 from ports.repositories.live_trigger import LiveTriggerRepositoryInterface
 from ports.repositories.overlay import OverlayRepositoryInterface
+from ports.repositories.overlay_action import OverlayActionRepositoryInterface
 from ports.repositories.payment import PaymentRepositoryInterface
-from ports.repositories.stream_session import StreamSessionRepositoryInterface
 from ports.repositories.transaction import TransactionRepositoryInterface
 from ports.repositories.unit_of_work import UnitOfWorkInterface
 from ports.repositories.user import UserRepositoryInterface
@@ -31,9 +31,9 @@ __all__ = [
     "LiveEventRepositoryInterface",
     "LiveTriggerRepositoryInterface",
     "OrmModel",
+    "OverlayActionRepositoryInterface",
     "OverlayRepositoryInterface",
     "PaymentRepositoryInterface",
-    "StreamSessionRepositoryInterface",
     "TransactionRepositoryInterface",
     "UnitOfWorkInterface",
     "UserOwnedRepositoryInterface",

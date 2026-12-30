@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from adapters.database.models.live_trigger import LiveTriggerModel
     from adapters.database.models.overlay import OverlayModel
     from adapters.database.models.payment import PaymentModel
-    from adapters.database.models.stream_session import StreamSessionModel
     from adapters.database.models.wallet import WalletModel
 
 
@@ -110,11 +109,6 @@ class UserModel(TimestampMixin, Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
-    stream_sessions: Mapped[list[StreamSessionModel]] = relationship(
-        "StreamSessionModel",
-        back_populates="user",
-        cascade="all, delete-orphan",
-    )
     live_triggers: Mapped[list[LiveTriggerModel]] = relationship(
         "LiveTriggerModel",
         back_populates="user",
@@ -190,7 +184,7 @@ class UserTokenBaseModel(Base):
 
     id: Mapped[INTEGER_PRIMARY_KEY]
     hashed_token: Mapped[STRING_64] = mapped_column(unique=True, index=True)
-    expires_at: Mapped[TIMESTAMPTZ]
+    expires_at: Mapped[TIMESTAMPTZ] = mapped_column(index=True)
     created_at: Mapped[TIMESTAMPTZ] = mapped_column(server_default=func.now())
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True

@@ -10,7 +10,7 @@ from adapters.api.dependencies import (
     get_current_user,
 )
 from adapters.api.routes import create_crud_router, create_user_crud_router
-from adapters.api.schemas import (
+from adapters.schemas.api import (
     CollectionCreateSchema,
     CollectionSchema,
     CollectionUpdateSchema,

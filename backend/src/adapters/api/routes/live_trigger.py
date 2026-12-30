@@ -2,7 +2,7 @@ from uuid import UUID, uuid7
 
 from adapters.api.dependencies import get_current_admin, get_live_trigger_service
 from adapters.api.routes import create_crud_router, create_user_crud_router
-from adapters.api.schemas import (
+from adapters.schemas.api import (
     LiveTriggerCreateSchema,
     LiveTriggerSchema,
     LiveTriggerUpdateSchema,

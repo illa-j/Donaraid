@@ -2,9 +2,11 @@
 from domain.exceptions.base import DomainError
 from domain.exceptions.business import (
     ConflictError,
+    GenerationProviderError,
     ForbiddenError,
     InsufficientBalanceError,
     NotFoundError,
+    StorageError,
     UnauthorizedError,
 )
 from domain.exceptions.auth import (
@@ -39,6 +41,7 @@ __all__ = [
     "DatabaseError",
     "DomainError",
     "ForbiddenError",
+    "GenerationProviderError",
     "GoogleAuthError",
     "InsufficientBalanceError",
     "InvalidCredentialsError",
@@ -52,6 +55,7 @@ __all__ = [
     "PaymentNotPendingError",
     "PaymentProviderError",
     "PendingInvoiceExistsError",
+    "StorageError",
     "TelegramAuthError",
     "TextValidationError",
     "TokenExpiredError",

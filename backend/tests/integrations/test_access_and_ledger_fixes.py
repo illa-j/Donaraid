@@ -22,9 +22,16 @@ from tests.integrations.conftest import FakePaymentProvider
 async def test_user_generation_fields_are_service_owned(
     client: httpx.AsyncClient,
     login_user,
+    fund_user,
 ) -> None:
     cookies, user_id = await login_user(8801, "Alice")
-    base_payload = {"type": "character", "prompt": "Hero"}
+    await fund_user(user_id, 1000)
+    base_payload = {
+        "type": "character",
+        "provider": "hunyuan",
+        "prompt": "Hero",
+        "input_image_url": "https://cdn.example/reference.png",
+    }
 
     created = await client.post(
         f"{API_PREFIX}/users/me/generations",
@@ -35,13 +42,19 @@ async def test_user_generation_fields_are_service_owned(
     generation = created.json()
     assert generation["user_id"] == user_id
     assert generation["status"] == "pending"
-    assert generation["credits_spent"] == 0
+    assert generation["credits_spent"] == 40
+    assert generation["provider"] == "hunyuan"
+    assert generation["input_image_url"] == "https://cdn.example/reference.png"
+    assert generation["progress"] == 0
     assert isinstance(generation["seed"], int)
     assert generation["seed"] >= 0
     assert generation["runpod_job_id"] is None
     assert generation["runpod_endpoint_id"] is None
     assert generation["error"] is None
     assert generation["completed_at"] is None
+
+    wallet = await client.get(f"{API_PREFIX}/users/me/wallet", cookies=cookies)
+    assert wallet.json()["balance"] == 960
 
     second = await client.post(
         f"{API_PREFIX}/users/me/generations",
@@ -60,6 +73,7 @@ async def test_user_generation_fields_are_service_owned(
         "error": "boom",
         "completed_at": "2026-01-01T00:00:00Z",
         "user_id": user_id,
+        "animation_id": "00000000-0000-0000-0000-000000000001",
     }
     for field, value in forbidden_fields.items():
         response = await client.post(
@@ -69,30 +83,29 @@ async def test_user_generation_fields_are_service_owned(
         )
         assert response.status_code == 422, (field, response.text)
 
-        patch = await client.patch(
-            f"{API_PREFIX}/users/me/generations/{generation['id']}",
-            cookies=cookies,
-            json={field: value},
-        )
-        assert patch.status_code == 422, (field, patch.text)
-
-    patch_type = await client.patch(
-        f"{API_PREFIX}/users/me/generations/{generation['id']}",
+    mixed = await client.post(
+        f"{API_PREFIX}/users/me/generations",
         cookies=cookies,
-        json={"type": "animation"},
+        json={**base_payload, "character_id": "00000000-0000-0000-0000-000000000001"},
     )
-    assert patch_type.status_code == 422
+    assert mixed.status_code == 422
 
-    updated = await client.patch(
+    patch = await client.patch(
         f"{API_PREFIX}/users/me/generations/{generation['id']}",
         cookies=cookies,
         json={"prompt": "Updated prompt"},
     )
-    assert updated.status_code == 200, updated.text
-    assert updated.json()["prompt"] == "Updated prompt"
-    assert updated.json()["status"] == "pending"
-    assert updated.json()["credits_spent"] == 0
-    assert updated.json()["seed"] == generation["seed"]
+    assert patch.status_code == 405
+
+    delete = await client.delete(
+        f"{API_PREFIX}/users/me/generations/{generation['id']}",
+        cookies=cookies,
+    )
+    assert delete.status_code == 405
+
+    listed = await client.get(f"{API_PREFIX}/users/me/generations", cookies=cookies)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 2
 
 
 async def test_user_routes_reject_internal_fields(
@@ -111,17 +124,18 @@ async def test_user_routes_reject_internal_fields(
     token_create = await client.post(
         f"{API_PREFIX}/users/me/overlays",
         cookies=cookies,
-        json={"character_id": character["id"], "token": "a" * 32},
+        json={
+            "character_id": character["id"],
+            "channel_id": channel["id"],
+            "token": "a" * 32,
+        },
     )
     assert token_create.status_code == 422
 
     checks = [
         ("overlays", overlay["id"], {"token": "b" * 32}),
         ("overlays", overlay["id"], {"character_id": other_character["id"]}),
-        ("stream-sessions", None, {"status": "live"}),
-        ("stream-sessions", None, {"external_stream_id": "stream-1"}),
-        ("stream-sessions", None, {"platform": "youtube_live"}),
-        ("stream-sessions", None, {"started_at": "2026-01-01T00:00:00Z"}),
+        ("overlays", overlay["id"], {"channel_id": None}),
         (
             "animations",
             animation["id"],
@@ -134,31 +148,6 @@ async def test_user_routes_reject_internal_fields(
         ("live-triggers", trigger["id"], {"user_id": user_id}),
     ]
 
-    session_create = await client.post(
-        f"{API_PREFIX}/users/me/stream-sessions",
-        cookies=cookies,
-        json={
-            "channel_id": channel["id"],
-            "overlay_id": overlay["id"],
-            "character_id": character["id"],
-            "platform": "tiktok_live",
-            "status": "live",
-        },
-    )
-    assert session_create.status_code == 422
-    session_response = await client.post(
-        f"{API_PREFIX}/users/me/stream-sessions",
-        cookies=cookies,
-        json={
-            "channel_id": channel["id"],
-            "overlay_id": overlay["id"],
-            "character_id": character["id"],
-            "platform": "tiktok_live",
-            "title": "Stream",
-        },
-    )
-    assert session_response.status_code == 201, session_response.text
-    session_id = session_response.json()["id"]
     collection_response = await client.post(
         f"{API_PREFIX}/users/me/collections",
         cookies=cookies,
@@ -168,8 +157,6 @@ async def test_user_routes_reject_internal_fields(
     collection_id = collection_response.json()["id"]
 
     for resource, record_id, payload in checks:
-        if resource == "stream-sessions" and record_id is None:
-            record_id = session_id
         if resource == "collections" and record_id is None:
             record_id = collection_id
         response = await client.patch(

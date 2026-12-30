@@ -9,7 +9,6 @@ USER_RESOURCES = [
     "generations",
     "live-channels",
     "overlays",
-    "stream-sessions",
     "live-triggers",
 ]
 

@@ -24,7 +24,7 @@ from domain.enums import LivePlatform
 from domain.validators import TextValidator
 
 if TYPE_CHECKING:
-    from adapters.database.models.stream_session import StreamSessionModel
+    from adapters.database.models.overlay import OverlayModel
     from adapters.database.models.user import UserModel
 
 
@@ -60,8 +60,8 @@ class LiveChannelModel(TimestampMixin, Base):
     )
     connected_at: Mapped[TIMESTAMPTZ] = mapped_column(server_default=func.now())
 
-    sessions: Mapped[list[StreamSessionModel]] = relationship(
-        "StreamSessionModel",
+    overlays: Mapped[list[OverlayModel]] = relationship(
+        "OverlayModel",
         back_populates="channel",
         cascade="all, delete-orphan",
     )

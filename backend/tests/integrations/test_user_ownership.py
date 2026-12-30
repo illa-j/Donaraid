@@ -12,9 +12,11 @@ async def test_user_crud_is_scoped_to_owner(
     create_character,
     create_animation,
     create_live_setup,
+    fund_user,
 ) -> None:
     alice_cookies, alice_id = await login_user(1201, "Alice")
     bob_cookies, bob_id = await login_user(1202, "Bob")
+    await fund_user(alice_id, 1000)
 
     spoofed = await client.post(
         f"{API_PREFIX}/users/me/characters",
@@ -42,8 +44,9 @@ async def test_user_crud_is_scoped_to_owner(
         cookies=alice_cookies,
         json={
             "type": "character",
-            "character_id": alice_character["id"],
-            "animation_id": alice_animation["id"],
+            "provider": "hunyuan",
+            "prompt": "Alice hero",
+            "input_image_url": "https://cdn.example/reference.png",
         },
     )
     assert alice_generation_response.status_code == 201
@@ -54,38 +57,23 @@ async def test_user_crud_is_scoped_to_owner(
         alice_overlay,
         alice_trigger,
     ) = await create_live_setup(alice_cookies, alice_character["id"])
-    alice_session_response = await client.post(
-        f"{API_PREFIX}/users/me/stream-sessions",
-        cookies=alice_cookies,
-        json={
-            "channel_id": alice_channel["id"],
-            "overlay_id": alice_overlay["id"],
-            "character_id": alice_character["id"],
-            "platform": "tiktok_live",
-        },
-    )
-    assert alice_session_response.status_code == 201
-    alice_session = alice_session_response.json()
-    assert alice_session["user_id"] == alice_id
+    assert alice_overlay["channel_id"] == alice_channel["id"]
+    assert alice_overlay["user_id"] == alice_id
 
     alice_resources = {
         "characters": alice_character,
         "animations": alice_animation,
         "collections": alice_collection,
-        "generations": alice_generation,
         "live-channels": alice_channel,
         "overlays": alice_overlay,
-        "stream-sessions": alice_session,
         "live-triggers": alice_trigger,
     }
     patch_payloads = {
         "characters": {"name": "Stolen"},
         "animations": {"name": "Stolen"},
         "collections": {"name": "Stolen"},
-        "generations": {"prompt": "Stolen"},
         "live-channels": {"is_active": False},
         "overlays": {"is_active": False},
-        "stream-sessions": {"title": "Stolen"},
         "live-triggers": {"line": "Stolen"},
     }
     for resource, record in alice_resources.items():
@@ -129,6 +117,25 @@ async def test_user_crud_is_scoped_to_owner(
                 cookies=bob_cookies,
             )
         ).status_code == 404
+
+    generation_id = alice_generation["id"]
+    assert (
+        await client.get(f"{API_PREFIX}/users/me/generations", cookies=alice_cookies)
+    ).json()[0]["id"] == generation_id
+    assert (
+        await client.get(
+            f"{API_PREFIX}/users/me/generations/count", cookies=alice_cookies
+        )
+    ).json() == 1
+    assert (
+        await client.get(f"{API_PREFIX}/users/me/generations", cookies=bob_cookies)
+    ).json() == []
+    assert (
+        await client.get(
+            f"{API_PREFIX}/users/me/generations/{generation_id}",
+            cookies=bob_cookies,
+        )
+    ).status_code == 404
 
     renamed = await client.patch(
         f"{API_PREFIX}/users/me/characters/{alice_character['id']}",
@@ -177,17 +184,35 @@ async def test_overlay_token_rotation_is_scoped(
     alice_character = await create_character(alice_cookies, name="Alice hero")
     bob_character = await create_character(bob_cookies, name="Bob hero")
 
+    alice_channel = await client.post(
+        f"{API_PREFIX}/users/me/live-channels",
+        cookies=alice_cookies,
+        json={"platform": "tiktok_live", "external_channel_id": "alice-channel"},
+    )
+    assert alice_channel.status_code == 201
+    bob_channel = await client.post(
+        f"{API_PREFIX}/users/me/live-channels",
+        cookies=bob_cookies,
+        json={"platform": "tiktok_live", "external_channel_id": "bob-channel"},
+    )
+    assert bob_channel.status_code == 201
     alice_overlay = await client.post(
         f"{API_PREFIX}/users/me/overlays",
         cookies=alice_cookies,
-        json={"character_id": alice_character["id"]},
+        json={
+            "character_id": alice_character["id"],
+            "channel_id": alice_channel.json()["id"],
+        },
     )
     assert alice_overlay.status_code == 201
     old_overlay = alice_overlay.json()
     bob_overlay = await client.post(
         f"{API_PREFIX}/users/me/overlays",
         cookies=bob_cookies,
-        json={"character_id": bob_character["id"]},
+        json={
+            "character_id": bob_character["id"],
+            "channel_id": bob_channel.json()["id"],
+        },
     )
     assert bob_overlay.status_code == 201
 

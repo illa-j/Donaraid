@@ -34,3 +34,17 @@ class InsufficientBalanceError(DomainError):
 
     def __init__(self, message: str = "Insufficient wallet balance") -> None:
         super().__init__(message)
+
+
+class GenerationProviderError(DomainError):
+    code = "generation_provider_error"
+
+    def __init__(self, message: str = "Generation provider error") -> None:
+        super().__init__(message)
+
+
+class StorageError(DomainError):
+    code = "storage_error"
+
+    def __init__(self, message: str = "Object storage error") -> None:
+        super().__init__(message)

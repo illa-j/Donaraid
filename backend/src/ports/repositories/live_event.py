@@ -10,13 +10,13 @@ from ports.repositories import CrudRepositoryInterface
 class LiveEventRepositoryInterface(CrudRepositoryInterface[LiveEvent]):
     @abstractmethod
     async def find_by_external_event_id(
-        self, session_id: UUID, external_event_id: str
+        self, overlay_id: UUID, external_event_id: str
     ) -> LiveEvent | None: ...
 
     @abstractmethod
-    async def list_by_session(
+    async def list_by_overlay(
         self,
-        session_id: UUID,
+        overlay_id: UUID,
         skip: int = 0,
         limit: int = 100,
         status: LiveEventStatus | None = None,
@@ -29,7 +29,7 @@ class LiveEventRepositoryInterface(CrudRepositoryInterface[LiveEvent]):
         user_id: UUID,
         skip: int = 0,
         limit: int = 100,
-        session_id: UUID | None = None,
+        overlay_id: UUID | None = None,
         status: LiveEventStatus | None = None,
         event_type: LiveEventType | None = None,
     ) -> list[LiveEvent]: ...
@@ -38,7 +38,7 @@ class LiveEventRepositoryInterface(CrudRepositoryInterface[LiveEvent]):
     async def count_by_user(
         self,
         user_id: UUID,
-        session_id: UUID | None = None,
+        overlay_id: UUID | None = None,
         status: LiveEventStatus | None = None,
         event_type: LiveEventType | None = None,
     ) -> int: ...
@@ -59,4 +59,6 @@ class LiveEventRepositoryInterface(CrudRepositoryInterface[LiveEvent]):
     ) -> bool: ...
 
     @abstractmethod
-    async def set_trigger(self, event_id: UUID, trigger_id: UUID | None) -> bool: ...
+    async def delete_older_than(
+        self, cutoff: datetime, *, limit: int = 1000
+    ) -> int: ...

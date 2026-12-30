@@ -1,39 +1,38 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid7
 
 import pytest
 from pydantic import ValidationError
 
-from adapters.api.schemas import (
+from adapters.schemas.api import (
     AdminCreateSchema,
     AdminUpdateSchema,
     AnimationCreateSchema,
+    AnimationGenerationCreateSchema,
     ChangePasswordSchema,
     CharacterCreateSchema,
+    CharacterGenerationCreateSchema,
     GenerationCreateSchema,
     GoogleAuthSchema,
-    LiveEventCreateSchema,
-    LiveEventUpdateSchema,
+    LiveEventIngestSchema,
+    LiveEventSchema,
     LiveTriggerCreateSchema,
     OverlayCreateSchema,
     PaymentSchema,
     PublicCollectionSchema,
     StarsInvoiceCreateSchema,
-    StreamSessionCreateSchema,
-    StreamSessionUpdateSchema,
     TelegramAuthSchema,
     TransactionSchema,
     UserAnimationCreateSchema,
     UserCharacterCreateSchema,
     UserCollectionCreateSchema,
     UserCreateSchema,
-    UserGenerationCreateSchema,
     UserLiveChannelCreateSchema,
     UserLiveTriggerCreateSchema,
     UserOverlayCreateSchema,
+    UserOverlayUpdateSchema,
     UserProfileUpdateSchema,
-    UserStreamSessionCreateSchema,
     UserUpdateSchema,
     WalletAdjustmentSchema,
 )
@@ -196,82 +195,79 @@ def test_live_trigger_and_event_schema_validation() -> None:
     }
     with pytest.raises(ValidationError):
         LiveTriggerCreateSchema.model_validate(base_trigger)
+    created_trigger = LiveTriggerCreateSchema.model_validate(
+        {**base_trigger, "line": "Hello"}
+    )
+    assert created_trigger.queue_ttl_seconds == 60
     with pytest.raises(ValidationError):
         LiveTriggerCreateSchema.model_validate(
-            {**base_trigger, "line": "Hello", "cooldown_seconds": -1}
+            {**base_trigger, "line": "Hello", "queue_ttl_seconds": -1}
         )
 
     now = datetime.now(UTC)
     base_event = {
-        "session_id": "00000000-0000-0000-0000-000000000003",
-        "platform": "tiktok_live",
-        "event_type": "gift",
+        "event_id": "event-1",
+        "type": "gift",
         "event_key": "rose",
         "event_name": "Rose",
         "occurred_at": now,
     }
+    ingest = LiveEventIngestSchema.model_validate(
+        {**base_event, "amount": "10.00", "currency": "USD"}
+    )
+    incoming = ingest.to_incoming()
+    assert incoming.external_event_id == "event-1"
+    assert incoming.event_type.value == "gift"
+    assert incoming.event_key == "rose"
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate({**base_event, "amount": "10.00"})
+        LiveEventIngestSchema.model_validate({**base_event, "amount": "10.00"})
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate(
-            {
-                **base_event,
-                "amount": "10.001",
-                "currency": "USD",
-            }
+        LiveEventIngestSchema.model_validate(
+            {**base_event, "amount": "10.001", "currency": "USD"}
         )
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate({**base_event, "currency": "USD"})
+        LiveEventIngestSchema.model_validate({**base_event, "currency": "USD"})
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate(
+        LiveEventIngestSchema.model_validate({**base_event, "type": "subscription"})
+    assert (
+        LiveEventSchema.model_validate(
             {
-                **base_event,
-                "amount": "10.00",
-                "currency": "USD",
-                "processed_at": now - timedelta(seconds=1),
+                "id": "00000000-0000-0000-0000-000000000003",
+                "overlay_id": "00000000-0000-0000-0000-000000000002",
+                "platform": "tiktok_live",
+                "event_type": "gift",
+                "event_key": "rose",
+                "event_name": "Rose",
+                "status": "queued",
+                "occurred_at": now,
             }
-        )
-    with pytest.raises(ValidationError):
-        LiveEventUpdateSchema.model_validate({"amount": "10.00", "currency": None})
+        ).status.value
+        == "queued"
+    )
 
 
-def test_overlay_and_session_schema_validation() -> None:
-    with pytest.raises(ValidationError):
-        OverlayCreateSchema.model_validate(
-            {
-                "user_id": "00000000-0000-0000-0000-000000000001",
-                "character_id": "00000000-0000-0000-0000-000000000002",
-                "token": "short",
-            }
-        )
-    with pytest.raises(ValidationError):
-        OverlayCreateSchema.model_validate(
-            {
-                "user_id": "00000000-0000-0000-0000-000000000001",
-                "character_id": "00000000-0000-0000-0000-000000000002",
-                "token": "a" * 31 + "!",
-            }
-        )
-    now = datetime.now(UTC)
-    base_session = {
+def test_overlay_schema_validation() -> None:
+    base = {
         "user_id": "00000000-0000-0000-0000-000000000001",
-        "channel_id": "00000000-0000-0000-0000-000000000002",
-        "overlay_id": "00000000-0000-0000-0000-000000000003",
-        "character_id": "00000000-0000-0000-0000-000000000004",
-        "platform": "tiktok_live",
+        "character_id": "00000000-0000-0000-0000-000000000002",
+        "channel_id": "00000000-0000-0000-0000-000000000003",
     }
     with pytest.raises(ValidationError):
-        StreamSessionCreateSchema.model_validate(
+        OverlayCreateSchema.model_validate({**base, "token": "short"})
+    with pytest.raises(ValidationError):
+        OverlayCreateSchema.model_validate({**base, "token": "a" * 31 + "!"})
+    with pytest.raises(ValidationError):
+        OverlayCreateSchema.model_validate(
             {
-                **base_session,
-                "started_at": now,
-                "ended_at": now - timedelta(minutes=1),
+                "user_id": base["user_id"],
+                "character_id": base["character_id"],
             }
         )
     with pytest.raises(ValidationError):
-        StreamSessionCreateSchema.model_validate(
-            {**base_session, "started_at": "2026-01-01T00:00:00"}
-        )
+        UserOverlayUpdateSchema.model_validate({"channel_id": None})
+    assert OverlayCreateSchema.model_validate(base).channel_id == UUID(
+        base["channel_id"]
+    )
 
 
 def test_payment_wallet_transaction_schema_validation() -> None:
@@ -500,18 +496,15 @@ def test_strict_text_formats_and_dates() -> None:
 
 def test_live_event_money_validation() -> None:
     now = datetime.now(UTC)
-    session_id = "00000000-0000-0000-0000-000000000003"
     base_event = {
-        "session_id": session_id,
-        "platform": "tiktok_live",
-        "event_type": "gift",
+        "type": "gift",
         "event_key": "rose",
         "event_name": "Rose",
         "occurred_at": now,
     }
     for currency in ("usd", "US", "USDT!"):
         with pytest.raises(ValidationError):
-            LiveEventCreateSchema.model_validate(
+            LiveEventIngestSchema.model_validate(
                 {
                     **base_event,
                     "amount": "10.00",
@@ -519,7 +512,7 @@ def test_live_event_money_validation() -> None:
                 }
             )
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate(
+        LiveEventIngestSchema.model_validate(
             {
                 **base_event,
                 "amount": Decimal("NaN"),
@@ -527,11 +520,11 @@ def test_live_event_money_validation() -> None:
             }
         )
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate({**base_event, "coin_value": -1})
+        LiveEventIngestSchema.model_validate({**base_event, "coin_value": -1})
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate({**base_event, "coin_value": 2**63})
+        LiveEventIngestSchema.model_validate({**base_event, "coin_value": 2**63})
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate({**base_event, "quantity": 2**31})
+        LiveEventIngestSchema.model_validate({**base_event, "quantity": 2**31})
 
 
 USER_ID = "00000000-0000-0000-0000-000000000001"
@@ -555,20 +548,33 @@ def test_user_create_schemas_have_no_user_id_field() -> None:
             },
         ),
         (UserCollectionCreateSchema, {"name": "Favorites"}),
-        (UserGenerationCreateSchema, {"type": "character"}),
+        (
+            CharacterGenerationCreateSchema,
+            {
+                "type": "character",
+                "provider": "hunyuan",
+                "prompt": "Hero",
+                "input_image_url": "https://cdn.example/ref.png",
+            },
+        ),
+        (
+            AnimationGenerationCreateSchema,
+            {
+                "type": "animation",
+                "prompt": "Wave",
+                "character_id": CHARACTER_ID,
+                "duration_seconds": 3,
+                "clip_name": "wave",
+                "is_loop": False,
+            },
+        ),
         (
             UserLiveChannelCreateSchema,
             {"platform": "tiktok_live", "external_channel_id": "channel-1"},
         ),
-        (UserOverlayCreateSchema, {"character_id": CHARACTER_ID}),
         (
-            UserStreamSessionCreateSchema,
-            {
-                "channel_id": CHANNEL_ID,
-                "overlay_id": OVERLAY_ID,
-                "character_id": CHARACTER_ID,
-                "platform": "tiktok_live",
-            },
+            UserOverlayCreateSchema,
+            {"character_id": CHARACTER_ID, "channel_id": CHANNEL_ID},
         ),
         (
             UserLiveTriggerCreateSchema,
@@ -635,32 +641,11 @@ def test_auth_and_update_schema_edges() -> None:
     with pytest.raises(ValidationError):
         UserProfileUpdateSchema.model_validate({"username": "bad name"})
 
-    now = datetime.now(UTC)
-    with pytest.raises(ValidationError):
-        StreamSessionUpdateSchema.model_validate(
-            {
-                "started_at": now,
-                "ended_at": now - timedelta(seconds=1),
-            }
-        )
     assert (
-        StreamSessionUpdateSchema.model_validate(
-            {"started_at": now, "ended_at": now + timedelta(seconds=1)}
-        ).started_at
-        == now
-    )
-    with pytest.raises(ValidationError):
-        LiveEventUpdateSchema.model_validate(
-            {
-                "occurred_at": now,
-                "processed_at": now - timedelta(seconds=1),
-            }
-        )
-    assert (
-        LiveEventUpdateSchema.model_validate(
-            {"occurred_at": now, "processed_at": now}
-        ).processed_at
-        == now
+        UserOverlayUpdateSchema.model_validate(
+            {"channel_id": str(uuid7()), "is_active": False}
+        ).is_active
+        is False
     )
 
 

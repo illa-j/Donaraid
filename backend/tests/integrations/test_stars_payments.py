@@ -4,7 +4,6 @@ from uuid import UUID
 import httpx
 
 from adapters.api.main import API_PREFIX
-from adapters.bot.runtime import PaymentRecoveryWorker
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
     PaymentRepository,
@@ -12,6 +11,7 @@ from adapters.database.repositories import (
     WalletRepository,
 )
 from adapters.settings import settings
+from adapters.worker.payment_recovery import process_retry_queue_once
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import DatabaseError
 from tests.integrations.conftest import FakePaymentProvider
@@ -226,16 +226,10 @@ async def test_bot_payment_failure_is_queued_and_recovered(
     services = bot_runtime.services
 
     @asynccontextmanager
-    async def services_scope():
-        yield services
+    async def payment_scope():
+        yield services.payment_service
 
-    worker = PaymentRecoveryWorker(
-        services_scope,
-        queue,
-        retry_interval_seconds=1,
-        reconcile_interval_seconds=60,
-    )
-    assert await worker.process_retry_queue() == 1
+    assert await process_retry_queue_once(queue, payment_scope) == 1
     assert queue.pending == {}
     assert queue.acknowledged == ["charge-recover"]
 
@@ -251,5 +245,5 @@ async def test_bot_payment_failure_is_queued_and_recovered(
     assert transactions[0].amount == 100
     assert transactions[0].balance_after == 100
 
-    assert await worker.process_retry_queue() == 0
+    assert await process_retry_queue_once(queue, payment_scope) == 0
     assert (await WalletRepository(db).get_by_user_id(UUID(user_id))).balance == 100  # type: ignore[union-attr]

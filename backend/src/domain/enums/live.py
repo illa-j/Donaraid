@@ -8,20 +8,19 @@ class LivePlatform(StrEnum):
 
 class LiveEventType(StrEnum):
     GIFT = "gift"
-    SUBSCRIPTION = "subscription"
-    PAID_SUBSCRIPTION = "paid_subscription"
+    FOLLOW = "follow"
+    PAID_FOLLOW = "paid_follow"
 
 
 class LiveEventStatus(StrEnum):
     RECEIVED = "received"
     QUEUED = "queued"
-    PLAYED = "played"
     IGNORED = "ignored"
     FAILED = "failed"
 
 
-class StreamStatus(StrEnum):
-    SCHEDULED = "scheduled"
-    LIVE = "live"
-    ENDED = "ended"
+class OverlayActionStatus(StrEnum):
+    QUEUED = "queued"
+    PLAYED = "played"
+    EXPIRED = "expired"
     FAILED = "failed"

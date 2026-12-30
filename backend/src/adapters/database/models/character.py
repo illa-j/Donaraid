@@ -1,7 +1,8 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import UUID, CheckConstraint, ForeignKey, Index, text
+from sqlalchemy import UUID, Boolean, CheckConstraint, ForeignKey, Index, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models import Base, TimestampMixin
@@ -19,7 +20,6 @@ if TYPE_CHECKING:
     from adapters.database.models.collection import CollectionModel
     from adapters.database.models.live_trigger import LiveTriggerModel
     from adapters.database.models.overlay import OverlayModel
-    from adapters.database.models.stream_session import StreamSessionModel
     from adapters.database.models.user import UserModel
 
 
@@ -39,6 +39,14 @@ class CharacterModel(TimestampMixin, Base):
             "preview_url IS NULL OR length(preview_url) > 0",
             name="ck_characters_preview_url_not_empty",
         ),
+        CheckConstraint(
+            "rig_fbx_url IS NULL OR length(rig_fbx_url) > 0",
+            name="ck_characters_rig_fbx_url_not_empty",
+        ),
+        CheckConstraint(
+            "rigged_model_url IS NULL OR length(rigged_model_url) > 0",
+            name="ck_characters_rigged_model_url_not_empty",
+        ),
     )
 
     id: Mapped[UUID_PRIMARY_KEY]
@@ -56,6 +64,14 @@ class CharacterModel(TimestampMixin, Base):
         server_default=text("false"),
         index=True,
     )
+    rig_fbx_url: Mapped[STRING_1024 | None] = mapped_column(nullable=True)
+    rigged_model_url: Mapped[STRING_1024 | None] = mapped_column(nullable=True)
+    is_rigged: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+    )
+    asset_meta: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
 
     animations: Mapped[list[AnimationModel]] = relationship(
         "AnimationModel",
@@ -69,11 +85,6 @@ class CharacterModel(TimestampMixin, Base):
     )
     overlays: Mapped[list[OverlayModel]] = relationship(
         "OverlayModel",
-        back_populates="character",
-        cascade="all, delete-orphan",
-    )
-    stream_sessions: Mapped[list[StreamSessionModel]] = relationship(
-        "StreamSessionModel",
         back_populates="character",
         cascade="all, delete-orphan",
     )
@@ -106,6 +117,12 @@ class CharacterModel(TimestampMixin, Base):
             value, field_name="Preview URL", max_length=1024, allow_none=True
         )
 
+    @validates("rig_fbx_url", "rigged_model_url")
+    def validate_rig_url(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_url(
+            value, field_name=key, max_length=1024, allow_none=True
+        )
+
     def to_entity(self) -> Character:
         return Character(
             id=self.id,
@@ -115,6 +132,10 @@ class CharacterModel(TimestampMixin, Base):
             model_url=self.model_url,
             preview_url=self.preview_url,
             is_public=self.is_public,
+            rig_fbx_url=self.rig_fbx_url,
+            rigged_model_url=self.rigged_model_url,
+            is_rigged=self.is_rigged,
+            asset_meta=self.asset_meta,
             created_at=self.created_at,
             updated_at=self.updated_at,
         )
@@ -129,6 +150,10 @@ class CharacterModel(TimestampMixin, Base):
             model_url=character.model_url,
             preview_url=character.preview_url,
             is_public=character.is_public,
+            rig_fbx_url=character.rig_fbx_url,
+            rigged_model_url=character.rigged_model_url,
+            is_rigged=character.is_rigged,
+            asset_meta=character.asset_meta,
             created_at=character.created_at,
             updated_at=character.updated_at,
         )

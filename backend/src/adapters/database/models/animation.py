@@ -1,7 +1,8 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import UUID, CheckConstraint, ForeignKey, Index
+from sqlalchemy import UUID, Boolean, CheckConstraint, ForeignKey, Index, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models import Base, TimestampMixin
@@ -13,6 +14,7 @@ from adapters.database.types import (
 )
 from domain.entities import Animation
 from domain.validators import NumberValidator, TextValidator
+from domain.validators.generation import validate_clip_name
 
 if TYPE_CHECKING:
     from adapters.database.models.character import CharacterModel
@@ -35,6 +37,10 @@ class AnimationModel(TimestampMixin, Base):
             "duration_ms IS NULL OR duration_ms >= 0",
             name="ck_animations_duration_non_negative",
         ),
+        CheckConstraint(
+            "clip_name IS NULL OR length(clip_name) > 0",
+            name="ck_animations_clip_name_not_empty",
+        ),
     )
 
     id: Mapped[UUID_PRIMARY_KEY]
@@ -52,6 +58,13 @@ class AnimationModel(TimestampMixin, Base):
     description: Mapped[STRING_500 | None] = mapped_column(nullable=True)
     file_url: Mapped[STRING_1024]
     duration_ms: Mapped[int | None] = mapped_column(nullable=True)
+    clip_name: Mapped[STRING_100 | None] = mapped_column(nullable=True)
+    is_loop: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+    )
+    asset_meta: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
 
     @validates("name")
     def validate_name(self, key: str, value: str) -> str:
@@ -76,6 +89,10 @@ class AnimationModel(TimestampMixin, Base):
             return None
         return int(NumberValidator.validate_number(key, value, ge=0))
 
+    @validates("clip_name")
+    def validate_clip_name(self, key: str, value: str | None) -> str | None:
+        return validate_clip_name(value, column=key)
+
     def to_entity(self) -> Animation:
         return Animation(
             id=self.id,
@@ -84,6 +101,9 @@ class AnimationModel(TimestampMixin, Base):
             description=self.description,
             file_url=self.file_url,
             duration_ms=self.duration_ms,
+            clip_name=self.clip_name,
+            is_loop=self.is_loop,
+            asset_meta=self.asset_meta,
             created_at=self.created_at,
             updated_at=self.updated_at,
         )
@@ -97,6 +117,9 @@ class AnimationModel(TimestampMixin, Base):
             description=animation.description,
             file_url=animation.file_url,
             duration_ms=animation.duration_ms,
+            clip_name=animation.clip_name,
+            is_loop=animation.is_loop,
+            asset_meta=animation.asset_meta,
             created_at=animation.created_at,
             updated_at=animation.updated_at,
         )

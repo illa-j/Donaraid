@@ -10,6 +10,7 @@ from adapters.database.models import (
     LiveChannelModel,
     LiveEventModel,
     LiveTriggerModel,
+    OverlayActionModel,
     OverlayModel,
 )
 from adapters.database.repositories import (
@@ -18,8 +19,8 @@ from adapters.database.repositories import (
     LiveChannelRepository,
     LiveEventRepository,
     LiveTriggerRepository,
+    OverlayActionRepository,
     OverlayRepository,
-    StreamSessionRepository,
     UserRepository,
 )
 from domain.entities import (
@@ -29,20 +30,21 @@ from domain.entities import (
     LiveEvent,
     LiveTrigger,
     Overlay,
-    StreamSession,
+    OverlayAction,
     User,
 )
 from domain.enums import (
     LiveEventStatus,
     LiveEventType,
     LivePlatform,
-    StreamStatus,
+    OverlayActionStatus,
 )
 from domain.exceptions import (
     NumberValidationError,
     TextValidationError,
     URLValidationError,
 )
+from domain.security import TokenManager
 
 
 async def _create_user(db: DatabaseManager) -> User:
@@ -84,37 +86,18 @@ async def _create_channel(
     )
 
 
-async def _create_overlay(db: DatabaseManager, user_id, character_id) -> Overlay:
+async def _create_overlay(
+    db: DatabaseManager, user_id, character_id, channel_id
+) -> Overlay:
+    raw_token = secrets.token_urlsafe(32)
     return await OverlayRepository(db).create(
         Overlay(
             id=uuid7(),
             user_id=user_id,
             character_id=character_id,
-            token=secrets.token_urlsafe(32),
-        )
-    )
-
-
-async def _create_session(
-    db: DatabaseManager,
-    user_id,
-    channel_id,
-    overlay_id,
-    character_id,
-    *,
-    platform: LivePlatform = LivePlatform.TIKTOK_LIVE,
-    external_stream_id: str = "stream-1",
-) -> StreamSession:
-    return await StreamSessionRepository(db).create(
-        StreamSession(
-            id=uuid7(),
-            user_id=user_id,
             channel_id=channel_id,
-            overlay_id=overlay_id,
-            character_id=character_id,
-            platform=platform,
-            external_stream_id=external_stream_id,
-            title="Live stream",
+            token=raw_token,
+            ingest_token_hash=TokenManager.hash_token("ingest-" + raw_token),
         )
     )
 
@@ -159,11 +142,17 @@ async def test_overlay_repository(db: DatabaseManager) -> None:
         User(id=uuid7(), first_name="Bob", telegram_id=2002)
     )
     character = await _create_character(db, user.id)
+    channel = await _create_channel(db, user.id)
     overlays = OverlayRepository(db)
-    overlay = await _create_overlay(db, user.id, character.id)
+    overlay = await _create_overlay(db, user.id, character.id, channel.id)
 
     assert await overlays.find_by_token(overlay.token) == overlay
     assert await overlays.find_by_token("missing-token") is None
+    assert overlay.ingest_token_hash is not None
+    assert (
+        await overlays.find_by_ingest_token_hash(overlay.ingest_token_hash) == overlay
+    )
+    assert await overlays.find_by_ingest_token_hash("missing-hash") is None
     assert await overlays.find_by_id_for_user(overlay.id, user.id) == overlay
     assert await overlays.find_by_id_for_user(overlay.id, other.id) is None
     assert [item.id for item in await overlays.list_by_user(user.id)] == [overlay.id]
@@ -173,51 +162,18 @@ async def test_overlay_repository(db: DatabaseManager) -> None:
             id=uuid7(),
             user_id=user.id,
             character_id=character.id,
+            channel_id=channel.id,
             token="too-short",
         )
-
-
-async def test_stream_session_repository(db: DatabaseManager) -> None:
-    user = await _create_user(db)
-    character = await _create_character(db, user.id)
-    channel = await _create_channel(db, user.id)
-    overlay = await _create_overlay(db, user.id, character.id)
-    sessions = StreamSessionRepository(db)
-    session = await _create_session(db, user.id, channel.id, overlay.id, character.id)
-
-    assert (
-        await sessions.find_by_external_stream_id(LivePlatform.TIKTOK_LIVE, "stream-1")
-        == session
-    )
-    assert (
-        await sessions.find_by_external_stream_id(LivePlatform.YOUTUBE, "stream-1")
-        is None
-    )
-    assert await sessions.find_active_for_overlay(overlay.id) is None
-    assert [item.id for item in await sessions.list_by_user(user.id)] == [session.id]
-    assert await sessions.list_by_user(user.id, status=StreamStatus.LIVE) == []
-
-    started_at = datetime.now(UTC)
-    live_session = await sessions.update_status(
-        session.id, StreamStatus.LIVE, started_at=started_at
-    )
-    assert live_session is not None
-    assert live_session.status is StreamStatus.LIVE
-    assert live_session.started_at == started_at
-    assert await sessions.find_active_for_overlay(overlay.id) == live_session
-
-    ended_at = started_at + timedelta(minutes=30)
-    ended_session = await sessions.update_status(
-        session.id, StreamStatus.ENDED, ended_at=ended_at
-    )
-    assert ended_session is not None
-    assert ended_session.status is StreamStatus.ENDED
-    assert await sessions.find_active_for_overlay(overlay.id) is None
-    assert [
-        item.id
-        for item in await sessions.list_by_user(user.id, status=StreamStatus.ENDED)
-    ] == [session.id]
-    assert await sessions.update_status(uuid7(), StreamStatus.LIVE) is None
+    with pytest.raises(TextValidationError):
+        OverlayModel(
+            id=uuid7(),
+            user_id=user.id,
+            character_id=character.id,
+            channel_id=channel.id,
+            token="a" * 32,
+            ingest_token_hash="short",
+        )
 
 
 async def test_live_trigger_repository(db: DatabaseManager) -> None:
@@ -236,7 +192,7 @@ async def test_live_trigger_repository(db: DatabaseManager) -> None:
     )
     triggers = LiveTriggerRepository(db)
 
-    gift_trigger = await triggers.create(
+    low_trigger = await triggers.create(
         LiveTrigger(
             id=uuid7(),
             user_id=user.id,
@@ -247,20 +203,34 @@ async def test_live_trigger_repository(db: DatabaseManager) -> None:
             event_name="Rose",
             animation_id=animation.id,
             line="Aww, a rose for me?",
-            cooldown_seconds=5,
-            priority=10,
+            queue_ttl_seconds=5,
+            priority=1,
         )
     )
-    subscription_trigger = await triggers.create(
+    high_trigger = await triggers.create(
         LiveTrigger(
             id=uuid7(),
             user_id=user.id,
             character_id=character.id,
-            platform=LivePlatform.YOUTUBE,
-            event_type=LiveEventType.SUBSCRIPTION,
-            event_key="default",
-            event_name="New subscriber",
-            line="Welcome to the stream!",
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.GIFT,
+            event_key="rose",
+            event_name="Rose high priority",
+            line="Big rose!",
+            queue_ttl_seconds=0,
+            priority=10,
+        )
+    )
+    follow_trigger = await triggers.create(
+        LiveTrigger(
+            id=uuid7(),
+            user_id=user.id,
+            character_id=character.id,
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.FOLLOW,
+            event_key="follow",
+            event_name="New follower",
+            line="Welcome!",
         )
     )
     paid_trigger = await triggers.create(
@@ -269,62 +239,78 @@ async def test_live_trigger_repository(db: DatabaseManager) -> None:
             user_id=user.id,
             character_id=character.id,
             platform=LivePlatform.YOUTUBE,
-            event_type=LiveEventType.PAID_SUBSCRIPTION,
-            event_key="tier-1",
-            event_name="Membership Tier 1",
+            event_type=LiveEventType.PAID_FOLLOW,
+            event_key="membership",
+            event_name="Membership",
             animation_id=animation.id,
         )
     )
 
-    assert (
-        await triggers.find_matching(
+    assert [
+        item.id
+        for item in await triggers.find_all_matching(
+            user.id,
             character.id,
             LivePlatform.TIKTOK_LIVE,
             LiveEventType.GIFT,
             "rose",
         )
-        == gift_trigger
-    )
+    ] == [high_trigger.id, low_trigger.id]
     assert (
-        await triggers.find_matching(
+        await triggers.find_all_matching(
+            user.id,
             character.id,
             LivePlatform.TIKTOK_LIVE,
             LiveEventType.GIFT,
             "unknown",
         )
-        is None
+        == []
     )
     assert (
-        await triggers.find_matching(
+        await triggers.find_all_matching(
+            other.id,
+            character.id,
+            LivePlatform.TIKTOK_LIVE,
+            LiveEventType.FOLLOW,
+            "follow",
+        )
+        == []
+    )
+    assert [
+        item.id
+        for item in await triggers.find_all_matching(
+            user.id,
+            character.id,
+            LivePlatform.TIKTOK_LIVE,
+            LiveEventType.FOLLOW,
+            "follow",
+        )
+    ] == [follow_trigger.id]
+    assert [
+        item.id
+        for item in await triggers.find_all_matching(
+            user.id,
             character.id,
             LivePlatform.YOUTUBE,
-            LiveEventType.SUBSCRIPTION,
-            "default",
+            LiveEventType.PAID_FOLLOW,
+            "membership",
         )
-        == subscription_trigger
-    )
-    assert (
-        await triggers.find_matching(
-            character.id,
-            LivePlatform.YOUTUBE,
-            LiveEventType.PAID_SUBSCRIPTION,
-            "tier-1",
-        )
-        == paid_trigger
-    )
+    ] == [paid_trigger.id]
 
     assert {item.id for item in await triggers.list_by_character(character.id)} == {
-        gift_trigger.id,
-        subscription_trigger.id,
+        low_trigger.id,
+        high_trigger.id,
+        follow_trigger.id,
         paid_trigger.id,
     }
     assert {item.id for item in await triggers.list_by_user(user.id)} == {
-        gift_trigger.id,
-        subscription_trigger.id,
+        low_trigger.id,
+        high_trigger.id,
+        follow_trigger.id,
         paid_trigger.id,
     }
-    assert await triggers.find_by_id_for_user(gift_trigger.id, user.id) == gift_trigger
-    assert await triggers.find_by_id_for_user(gift_trigger.id, other.id) is None
+    assert await triggers.find_by_id_for_user(low_trigger.id, user.id) == low_trigger
+    assert await triggers.find_by_id_for_user(low_trigger.id, other.id) is None
 
     with pytest.raises(NumberValidationError):
         LiveTriggerModel(
@@ -332,11 +318,11 @@ async def test_live_trigger_repository(db: DatabaseManager) -> None:
             user_id=user.id,
             character_id=character.id,
             platform=LivePlatform.YOUTUBE,
-            event_type=LiveEventType.SUBSCRIPTION,
-            event_key="default",
-            event_name="Bad cooldown",
+            event_type=LiveEventType.PAID_FOLLOW,
+            event_key="membership",
+            event_name="Bad ttl",
             line="Hello",
-            cooldown_seconds=-1,
+            queue_ttl_seconds=-1,
         )
     with pytest.raises(TextValidationError):
         LiveTriggerModel(
@@ -344,7 +330,7 @@ async def test_live_trigger_repository(db: DatabaseManager) -> None:
             user_id=user.id,
             character_id=character.id,
             platform=LivePlatform.YOUTUBE,
-            event_type=LiveEventType.SUBSCRIPTION,
+            event_type=LiveEventType.PAID_FOLLOW,
             event_key="   ",
             event_name="Empty key",
             line="Hello",
@@ -353,29 +339,19 @@ async def test_live_trigger_repository(db: DatabaseManager) -> None:
 
 async def test_live_event_repository(db: DatabaseManager) -> None:
     user = await _create_user(db)
+    other = await UserRepository(db).create(
+        User(id=uuid7(), first_name="Bob", telegram_id=2002)
+    )
     character = await _create_character(db, user.id)
     channel = await _create_channel(db, user.id)
-    overlay = await _create_overlay(db, user.id, character.id)
-    session = await _create_session(db, user.id, channel.id, overlay.id, character.id)
-    trigger = await LiveTriggerRepository(db).create(
-        LiveTrigger(
-            id=uuid7(),
-            user_id=user.id,
-            character_id=character.id,
-            platform=LivePlatform.TIKTOK_LIVE,
-            event_type=LiveEventType.GIFT,
-            event_key="rose",
-            event_name="Rose",
-            line="Aww, a rose for me?",
-        )
-    )
+    overlay = await _create_overlay(db, user.id, character.id, channel.id)
     events = LiveEventRepository(db)
     occurred_at = datetime.now(UTC)
 
     gift_event = await events.create(
         LiveEvent(
             id=uuid7(),
-            session_id=session.id,
+            overlay_id=overlay.id,
             platform=LivePlatform.TIKTOK_LIVE,
             event_type=LiveEventType.GIFT,
             external_event_id="event-1",
@@ -387,18 +363,17 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
             actor_display_name="Mia",
             quantity=3,
             coin_value=3,
-            trigger_id=trigger.id,
         )
     )
-    subscription_event = await events.create(
+    follow_event = await events.create(
         LiveEvent(
             id=uuid7(),
-            session_id=session.id,
-            platform=LivePlatform.YOUTUBE,
-            event_type=LiveEventType.SUBSCRIPTION,
+            overlay_id=overlay.id,
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.FOLLOW,
             external_event_id="event-2",
-            event_key="default",
-            event_name="New subscriber",
+            event_key="follow",
+            event_name="New follower",
             occurred_at=occurred_at + timedelta(seconds=1),
             actor_external_id="viewer-2",
             actor_username="leo",
@@ -407,12 +382,12 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
     paid_event = await events.create(
         LiveEvent(
             id=uuid7(),
-            session_id=session.id,
+            overlay_id=overlay.id,
             platform=LivePlatform.YOUTUBE,
-            event_type=LiveEventType.PAID_SUBSCRIPTION,
+            event_type=LiveEventType.PAID_FOLLOW,
             external_event_id="event-3",
-            event_key="tier-1",
-            event_name="Membership Tier 1",
+            event_key="membership",
+            event_name="Membership",
             occurred_at=occurred_at + timedelta(seconds=2),
             actor_external_id="viewer-3",
             actor_username="nova",
@@ -422,70 +397,78 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
     )
 
     assert await events.get_by_id(gift_event.id) == gift_event
-    assert await events.find_by_external_event_id(session.id, "event-1") == gift_event
-    assert await events.find_by_external_event_id(session.id, "missing") is None
+    assert await events.find_by_external_event_id(overlay.id, "event-1") == gift_event
+    assert await events.find_by_external_event_id(overlay.id, "missing") is None
 
-    session_events = await events.list_by_session(session.id)
-    assert {item.id for item in session_events} == {
+    overlay_events = await events.list_by_overlay(overlay.id)
+    assert {item.id for item in overlay_events} == {
         gift_event.id,
-        subscription_event.id,
+        follow_event.id,
         paid_event.id,
     }
     assert [
         item.id
-        for item in await events.list_by_session(
-            session.id, event_type=LiveEventType.PAID_SUBSCRIPTION
+        for item in await events.list_by_overlay(
+            overlay.id, event_type=LiveEventType.PAID_FOLLOW
         )
     ] == [paid_event.id]
-    assert await events.list_by_session(session.id, status=LiveEventStatus.PLAYED) == []
+    assert (
+        await events.list_by_overlay(overlay.id, status=LiveEventStatus.IGNORED) == []
+    )
+    assert [item.id for item in await events.list_by_user(user.id)] == [
+        paid_event.id,
+        follow_event.id,
+        gift_event.id,
+    ]
+    assert await events.count_by_user(user.id) == 3
+    assert await events.count_by_user(other.id) == 0
+    assert await events.find_by_id_for_user(gift_event.id, user.id) == gift_event
+    assert await events.find_by_id_for_user(gift_event.id, other.id) is None
 
     processed_at = datetime.now(UTC)
     assert (
         await events.transition_status(
             gift_event.id,
             allowed_from=(LiveEventStatus.RECEIVED, LiveEventStatus.QUEUED),
-            to_status=LiveEventStatus.PLAYED,
+            to_status=LiveEventStatus.QUEUED,
             processed_at=processed_at,
         )
         is True
     )
     updated = await events.get_by_id(gift_event.id)
     assert updated is not None
-    assert updated.status is LiveEventStatus.PLAYED
+    assert updated.status is LiveEventStatus.QUEUED
     assert updated.processed_at == processed_at
     assert (
         await events.transition_status(
             gift_event.id,
-            allowed_from=(LiveEventStatus.RECEIVED, LiveEventStatus.QUEUED),
-            to_status=LiveEventStatus.FAILED,
-        )
-        is False
-    )
-    still_played = await events.get_by_id(gift_event.id)
-    assert still_played is not None
-    assert still_played.status is LiveEventStatus.PLAYED
-    assert (
-        await events.transition_status(
-            uuid7(),
             allowed_from=(LiveEventStatus.RECEIVED,),
             to_status=LiveEventStatus.FAILED,
         )
         is False
     )
 
-    assert await events.set_trigger(subscription_event.id, trigger.id) is True
-    linked = await events.get_by_id(subscription_event.id)
-    assert linked is not None
-    assert linked.trigger_id == trigger.id
-    assert await events.set_trigger(subscription_event.id, None) is True
-    unlinked = await events.get_by_id(subscription_event.id)
-    assert unlinked is not None
-    assert unlinked.trigger_id is None
+    old_event = await events.create(
+        LiveEvent(
+            id=uuid7(),
+            overlay_id=overlay.id,
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.FOLLOW,
+            event_key="follow",
+            event_name="Old",
+            occurred_at=occurred_at - timedelta(days=10),
+        )
+    )
+    assert (
+        await events.delete_older_than(occurred_at - timedelta(days=7), limit=10) == 1
+    )
+    assert await events.get_by_id(old_event.id) is None
+    assert await events.get_by_id(gift_event.id) is not None
 
     with pytest.raises(NumberValidationError):
         LiveEventModel(
             id=uuid7(),
-            session_id=session.id,
+            overlay_id=overlay.id,
             platform=LivePlatform.TIKTOK_LIVE,
             event_type=LiveEventType.GIFT,
             event_key="rose",
@@ -496,21 +479,131 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
     with pytest.raises(NumberValidationError):
         LiveEventModel(
             id=uuid7(),
-            session_id=session.id,
+            overlay_id=overlay.id,
             platform=LivePlatform.YOUTUBE,
-            event_type=LiveEventType.PAID_SUBSCRIPTION,
-            event_key="tier-1",
-            event_name="Tier 1",
+            event_type=LiveEventType.PAID_FOLLOW,
+            event_key="membership",
+            event_name="Membership",
             occurred_at=occurred_at,
             amount=Decimal("-1"),
         )
     with pytest.raises(TextValidationError):
         LiveEventModel(
             id=uuid7(),
-            session_id=session.id,
-            platform=LivePlatform.YOUTUBE,
-            event_type=LiveEventType.SUBSCRIPTION,
+            overlay_id=overlay.id,
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.FOLLOW,
             event_key="   ",
-            event_name="New subscriber",
+            event_name="Follow",
             occurred_at=occurred_at,
+        )
+
+
+async def test_overlay_action_repository_queue_and_maintenance(
+    db: DatabaseManager,
+) -> None:
+    user = await _create_user(db)
+    character = await _create_character(db, user.id)
+    channel = await _create_channel(db, user.id)
+    overlay = await _create_overlay(db, user.id, character.id, channel.id)
+    animation = await AnimationRepository(db).create(
+        Animation(
+            id=uuid7(),
+            character_id=character.id,
+            name="Wave",
+            file_url="https://cdn.example/wave.glb",
+        )
+    )
+    trigger = await LiveTriggerRepository(db).create(
+        LiveTrigger(
+            id=uuid7(),
+            user_id=user.id,
+            character_id=character.id,
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.GIFT,
+            event_key="rose",
+            event_name="Rose",
+            line="Hi",
+        )
+    )
+    event = await LiveEventRepository(db).create(
+        LiveEvent(
+            id=uuid7(),
+            overlay_id=overlay.id,
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.GIFT,
+            event_key="rose",
+            event_name="Rose",
+            occurred_at=datetime.now(UTC),
+        )
+    )
+    actions = OverlayActionRepository(db)
+    now = datetime.now(UTC)
+    low = await actions.create(
+        OverlayAction(
+            id=uuid7(),
+            overlay_id=overlay.id,
+            event_id=event.id,
+            trigger_id=trigger.id,
+            animation_id=animation.id,
+            line=None,
+            priority=1,
+        )
+    )
+    high = await actions.create(
+        OverlayAction(
+            id=uuid7(),
+            overlay_id=overlay.id,
+            event_id=event.id,
+            trigger_id=trigger.id,
+            animation_id=None,
+            line="High",
+            priority=10,
+        )
+    )
+    expiring = await actions.create(
+        OverlayAction(
+            id=uuid7(),
+            overlay_id=overlay.id,
+            event_id=event.id,
+            trigger_id=trigger.id,
+            animation_id=None,
+            line="Expired",
+            priority=20,
+            created_at=now - timedelta(seconds=10),
+            expires_at=now - timedelta(seconds=1),
+        )
+    )
+
+    assert await actions.expire_overdue(now, overlay_id=overlay.id) == 1
+    expired = await actions.get_by_id(expiring.id)
+    assert expired is not None
+    assert expired.status is OverlayActionStatus.EXPIRED
+    next_action = await actions.get_next_queued(overlay.id, now)
+    assert next_action is not None
+    assert next_action.id == high.id
+
+    assert await actions.mark_played(high.id, overlay.id, now) is True
+    assert await actions.mark_played(high.id, overlay.id, now) is False
+    played = await actions.get_by_id(high.id)
+    assert played is not None
+    assert played.status is OverlayActionStatus.PLAYED
+    assert played.played_at == now
+    next_action = await actions.get_next_queued(overlay.id, now)
+    assert next_action is not None
+    assert next_action.id == low.id
+
+    assert await actions.delete_terminal_before(now + timedelta(hours=25)) == 2
+    assert await actions.get_by_id(high.id) is None
+    assert await actions.get_by_id(expiring.id) is None
+    assert await actions.get_by_id(low.id) is not None
+
+    with pytest.raises(TextValidationError):
+        OverlayActionModel(
+            id=uuid7(),
+            overlay_id=overlay.id,
+            event_id=event.id,
+            trigger_id=trigger.id,
+            animation_id=None,
+            line="x" * 501,
         )

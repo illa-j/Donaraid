@@ -57,9 +57,9 @@ def test_expected_tables_are_registered() -> None:
         "generations",
         "live_channels",
         "overlays",
-        "stream_sessions",
         "live_triggers",
         "live_events",
+        "overlay_actions",
     }.issubset(Base.metadata.tables)
 
 

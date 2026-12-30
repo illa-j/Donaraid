@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import delete, select
@@ -67,4 +68,23 @@ class UserRefreshTokenRepository(UserRefreshTokenRepositoryInterface):
         except SQLAlchemyError as e:
             raise DatabaseError(
                 "Failed to delete user refresh tokens by user id", cause=e
+            ) from e
+
+    async def delete_expired(self, before: datetime, *, limit: int = 1000) -> int:
+        try:
+            batch = (
+                select(self.model_class.id)
+                .where(self.model_class.expires_at < before)
+                .limit(limit)
+            )
+            result = await self.db.execute(
+                delete(self.model_class)
+                .where(self.model_class.id.in_(batch))
+                .execution_options(synchronize_session=False)
+            )
+            await self.db.flush()
+            return int(result.rowcount or 0)
+        except SQLAlchemyError as e:
+            raise DatabaseError(
+                "Failed to clean up expired refresh tokens", cause=e
             ) from e

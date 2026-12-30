@@ -25,6 +25,17 @@ class OverlayRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to find overlay by token", cause=e) from e
 
+    async def find_by_ingest_token_hash(self, token_hash: str) -> Overlay | None:
+        try:
+            model = await self.db.scalar(
+                select(OverlayModel).where(OverlayModel.ingest_token_hash == token_hash)
+            )
+            return model.to_entity() if model else None
+        except SQLAlchemyError as e:
+            raise DatabaseError(
+                "Failed to find overlay by ingest token", cause=e
+            ) from e
+
     async def find_by_id_for_user(
         self, overlay_id: UUID, user_id: UUID
     ) -> Overlay | None:

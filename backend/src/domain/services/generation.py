@@ -1,8 +1,6 @@
-import secrets
 from uuid import UUID
 
 from domain.entities import Generation
-from domain.enums import GenerationStatus
 from domain.exceptions import NotFoundError, ValidationError
 from domain.services import UserOwnedService
 from ports.repositories import (
@@ -56,17 +54,6 @@ class GenerationService(UserOwnedService[Generation], GenerationServiceInterface
         await self._validate_links(
             entity.user_id, entity.character_id, entity.animation_id
         )
-
-    async def validate_user_create(self, user_id: UUID, entity: Generation) -> None:
-        # These fields are owned by the service, never by the caller.
-        entity.status = GenerationStatus.PENDING
-        entity.credits_spent = 0
-        entity.runpod_job_id = None
-        entity.runpod_endpoint_id = None
-        entity.error = None
-        entity.completed_at = None
-        entity.seed = secrets.randbits(63)
-        await super().validate_user_create(user_id, entity)
 
     async def validate_update(
         self, entity: Generation, fields: dict[str, object]

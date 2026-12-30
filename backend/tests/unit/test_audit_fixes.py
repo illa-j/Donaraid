@@ -1,5 +1,6 @@
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import uuid7
 
 import pytest
@@ -13,9 +14,9 @@ from adapters.database.repositories import (
     LiveChannelRepository,
     LiveEventRepository,
     LiveTriggerRepository,
+    OverlayActionRepository,
     OverlayRepository,
     PaymentRepository,
-    StreamSessionRepository,
     TransactionRepository,
     UserRepository,
     WalletRepository,
@@ -28,8 +29,8 @@ from domain.entities import (
     LiveEvent,
     LiveTrigger,
     Overlay,
+    OverlayAction,
     Payment,
-    StreamSession,
     User,
     Wallet,
 )
@@ -135,7 +136,9 @@ async def test_unique_live_channel_constraint(db: DatabaseManager) -> None:
         )
 
 
-async def test_unique_live_trigger_constraint(db: DatabaseManager) -> None:
+async def test_multiple_live_triggers_can_match_same_event(
+    db: DatabaseManager,
+) -> None:
     user = await _user(db)
     character = await _character(db, user.id)
     triggers = LiveTriggerRepository(db)
@@ -148,10 +151,18 @@ async def test_unique_live_trigger_constraint(db: DatabaseManager) -> None:
         "event_name": "Rose",
         "line": "Aww!",
     }
-    await triggers.create(LiveTrigger(id=uuid7(), **trigger_data))
-
-    with pytest.raises(DatabaseError):
-        await triggers.create(LiveTrigger(id=uuid7(), **trigger_data))
+    first = await triggers.create(LiveTrigger(id=uuid7(), **trigger_data))
+    second = await triggers.create(
+        LiveTrigger(id=uuid7(), **{**trigger_data, "priority": 10})
+    )
+    matching = await triggers.find_all_matching(
+        user.id,
+        character.id,
+        LivePlatform.TIKTOK_LIVE,
+        LiveEventType.GIFT,
+        "rose",
+    )
+    assert [item.id for item in matching] == [second.id, first.id]
 
 
 async def test_unique_live_event_constraint(db: DatabaseManager) -> None:
@@ -170,22 +181,13 @@ async def test_unique_live_event_constraint(db: DatabaseManager) -> None:
             id=uuid7(),
             user_id=user.id,
             character_id=character.id,
-            token=secrets.token_urlsafe(32),
-        )
-    )
-    session = await StreamSessionRepository(db).create(
-        StreamSession(
-            id=uuid7(),
-            user_id=user.id,
             channel_id=channel.id,
-            overlay_id=overlay.id,
-            character_id=character.id,
-            platform=LivePlatform.TIKTOK_LIVE,
+            token=secrets.token_urlsafe(32),
         )
     )
     events = LiveEventRepository(db)
     event_data = {
-        "session_id": session.id,
+        "overlay_id": overlay.id,
         "platform": LivePlatform.TIKTOK_LIVE,
         "event_type": LiveEventType.GIFT,
         "external_event_id": "event-1",
@@ -223,17 +225,8 @@ async def test_delete_character_cascades_live_data(db: DatabaseManager) -> None:
             id=uuid7(),
             user_id=user.id,
             character_id=character.id,
-            token=secrets.token_urlsafe(32),
-        )
-    )
-    session = await StreamSessionRepository(db).create(
-        StreamSession(
-            id=uuid7(),
-            user_id=user.id,
             channel_id=channel.id,
-            overlay_id=overlay.id,
-            character_id=character.id,
-            platform=LivePlatform.TIKTOK_LIVE,
+            token=secrets.token_urlsafe(32),
         )
     )
     trigger = await LiveTriggerRepository(db).create(
@@ -252,21 +245,19 @@ async def test_delete_character_cascades_live_data(db: DatabaseManager) -> None:
     event = await LiveEventRepository(db).create(
         LiveEvent(
             id=uuid7(),
-            session_id=session.id,
+            overlay_id=overlay.id,
             platform=LivePlatform.TIKTOK_LIVE,
             event_type=LiveEventType.GIFT,
             external_event_id="event-1",
             event_key="rose",
             event_name="Rose",
             occurred_at=datetime.now(UTC),
-            trigger_id=trigger.id,
         )
     )
 
     assert await CharacterRepository(db).delete(character.id) is True
     assert await AnimationRepository(db).get_by_id(animation.id) is None
     assert await OverlayRepository(db).get_by_id(overlay.id) is None
-    assert await StreamSessionRepository(db).get_by_id(session.id) is None
     assert await LiveTriggerRepository(db).get_by_id(trigger.id) is None
     assert await LiveEventRepository(db).get_by_id(event.id) is None
     assert await LiveChannelRepository(db).get_by_id(channel.id) == channel
@@ -298,17 +289,8 @@ async def test_delete_animation_cascades_trigger_and_keeps_event(
             id=uuid7(),
             user_id=user.id,
             character_id=character.id,
-            token=secrets.token_urlsafe(32),
-        )
-    )
-    session = await StreamSessionRepository(db).create(
-        StreamSession(
-            id=uuid7(),
-            user_id=user.id,
             channel_id=channel.id,
-            overlay_id=overlay.id,
-            character_id=character.id,
-            platform=LivePlatform.TIKTOK_LIVE,
+            token=secrets.token_urlsafe(32),
         )
     )
     trigger = await LiveTriggerRepository(db).create(
@@ -326,14 +308,13 @@ async def test_delete_animation_cascades_trigger_and_keeps_event(
     event = await LiveEventRepository(db).create(
         LiveEvent(
             id=uuid7(),
-            session_id=session.id,
+            overlay_id=overlay.id,
             platform=LivePlatform.TIKTOK_LIVE,
             event_type=LiveEventType.GIFT,
             external_event_id="event-1",
             event_key="rose",
             event_name="Rose",
             occurred_at=datetime.now(UTC),
-            trigger_id=trigger.id,
         )
     )
 
@@ -341,7 +322,6 @@ async def test_delete_animation_cascades_trigger_and_keeps_event(
     assert await LiveTriggerRepository(db).get_by_id(trigger.id) is None
     surviving_event = await LiveEventRepository(db).get_by_id(event.id)
     assert surviving_event is not None
-    assert surviving_event.trigger_id is None
 
 
 async def test_only_one_pending_payment_per_user(
@@ -370,3 +350,78 @@ async def test_only_one_pending_payment_per_user(
             )
         )
     assert isinstance(exc_info.value.cause, IntegrityError)
+
+
+async def test_live_event_rejects_mismatched_amount_currency(
+    db: DatabaseManager,
+) -> None:
+    user = await _user(db, telegram_id=1003)
+    character = await _character(db, user.id)
+    channel = await LiveChannelRepository(db).create(
+        LiveChannel(
+            id=uuid7(),
+            user_id=user.id,
+            platform=LivePlatform.TIKTOK_LIVE,
+            external_channel_id="channel-amount",
+        )
+    )
+    overlay = await OverlayRepository(db).create(
+        Overlay(
+            id=uuid7(),
+            user_id=user.id,
+            character_id=character.id,
+            channel_id=channel.id,
+            token=secrets.token_urlsafe(32),
+        )
+    )
+    with pytest.raises(DatabaseError):
+        await LiveEventRepository(db).create(
+            LiveEvent(
+                id=uuid7(),
+                overlay_id=overlay.id,
+                platform=LivePlatform.TIKTOK_LIVE,
+                event_type=LiveEventType.GIFT,
+                event_key="rose",
+                event_name="Rose",
+                occurred_at=datetime.now(UTC),
+                amount=Decimal("1.00"),
+            )
+        )
+
+
+async def test_overlay_action_rejects_expired_before_created(
+    db: DatabaseManager,
+) -> None:
+    user = await _user(db, telegram_id=1004)
+    character = await _character(db, user.id)
+    channel = await LiveChannelRepository(db).create(
+        LiveChannel(
+            id=uuid7(),
+            user_id=user.id,
+            platform=LivePlatform.TIKTOK_LIVE,
+            external_channel_id="channel-action",
+        )
+    )
+    overlay = await OverlayRepository(db).create(
+        Overlay(
+            id=uuid7(),
+            user_id=user.id,
+            character_id=character.id,
+            channel_id=channel.id,
+            token=secrets.token_urlsafe(32),
+        )
+    )
+    now = datetime.now(UTC)
+    with pytest.raises(DatabaseError):
+        await OverlayActionRepository(db).create(
+            OverlayAction(
+                id=uuid7(),
+                overlay_id=overlay.id,
+                event_id=None,
+                trigger_id=None,
+                animation_id=None,
+                line="Oops",
+                created_at=now,
+                expires_at=now - timedelta(seconds=1),
+            )
+        )

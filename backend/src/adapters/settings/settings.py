@@ -4,11 +4,14 @@ from adapters.settings import (
     BaseAppSettings,
     CookieSettings,
     DatabaseSettings,
+    GenerationSettings,
     GoogleSettings,
     JwtTokenSettings,
+    MaintenanceSettings,
     RedisSettings,
     SecuritySettings,
     StarsSettings,
+    StorageSettings,
     TelegramBotSettings,
     TelegramSettings,
 )
@@ -28,8 +31,13 @@ class Settings(BaseAppSettings):
         default_factory=TelegramBotSettings
     )
     REDIS_SETTINGS: RedisSettings = Field(default_factory=RedisSettings)
+    MAINTENANCE_SETTINGS: MaintenanceSettings = Field(
+        default_factory=MaintenanceSettings
+    )
     SECURITY_SETTINGS: SecuritySettings = Field(default_factory=SecuritySettings)
     STARS_SETTINGS: StarsSettings = Field(default_factory=StarsSettings)
+    STORAGE_SETTINGS: StorageSettings = Field(default_factory=StorageSettings)
+    GENERATION_SETTINGS: GenerationSettings = Field(default_factory=GenerationSettings)
 
 
 settings = Settings()

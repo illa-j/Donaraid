@@ -7,6 +7,11 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from guard import SecurityConfig, SecurityMiddleware
 from guard.lifespan import make_lifespan
 
+from adapters.api.dependencies.live import (
+    close_overlay_notifier,
+    get_overlay_hub,
+)
+from adapters.api.dependencies.providers import close_generation_providers
 from adapters.api.routes import (
     admin_router,
     animation_router,
@@ -15,23 +20,25 @@ from adapters.api.routes import (
     character_user_router,
     collection_router,
     collection_user_router,
+    generation_options_router,
     generation_router,
     generation_user_router,
     live_channel_router,
     live_channel_user_router,
     live_event_router,
     live_event_user_router,
+    live_ingest_router,
     live_trigger_router,
     live_trigger_user_router,
     overlay_router,
     overlay_user_router,
     payment_router,
     public_router,
-    stream_session_router,
-    stream_session_user_router,
     transaction_router,
+    uploads_router,
     user_router,
     wallet_router,
+    webhook_router,
 )
 from adapters.api.security import CSRFMiddleware, build_security_config
 from adapters.payments import close_telegram_stars_payments
@@ -42,8 +49,13 @@ API_PREFIX = "/api/v1"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    yield
-    await close_telegram_stars_payments()
+    await get_overlay_hub().start()
+    try:
+        yield
+    finally:
+        await close_generation_providers()
+        await close_overlay_notifier()
+        await close_telegram_stars_payments()
 
 
 def create_app(*, security_config: SecurityConfig | None = None) -> FastAPI:
@@ -87,11 +99,12 @@ def create_app(*, security_config: SecurityConfig | None = None) -> FastAPI:
         animation_user_router,
         collection_user_router,
         generation_user_router,
+        generation_options_router,
         live_channel_user_router,
         overlay_user_router,
-        stream_session_user_router,
         live_trigger_user_router,
         live_event_user_router,
+        live_ingest_router,
         character_router,
         animation_router,
         collection_router,
@@ -99,11 +112,12 @@ def create_app(*, security_config: SecurityConfig | None = None) -> FastAPI:
         wallet_router,
         payment_router,
         transaction_router,
+        uploads_router,
         live_channel_router,
         overlay_router,
-        stream_session_router,
         live_trigger_router,
         live_event_router,
+        webhook_router,
     ]
     for router in routers:
         app.include_router(router, prefix=API_PREFIX)

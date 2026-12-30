@@ -26,7 +26,13 @@ from adapters.api.dependencies import (
     get_wallet_service,
 )
 from adapters.api.routes import domain_error_to_http
-from adapters.api.schemas import (
+from adapters.api.security import (
+    OAUTH_STATE_COOKIE,
+    USER_REFRESH_COOKIE,
+    AuthCookieManager,
+)
+from adapters.oauth import GoogleOAuthClient, TelegramOAuthClient
+from adapters.schemas.api import (
     GoogleAuthSchema,
     PaymentSchema,
     StarsInvoiceCreateSchema,
@@ -39,12 +45,6 @@ from adapters.api.schemas import (
     UserUpdateSchema,
     WalletSchema,
 )
-from adapters.api.security import (
-    OAUTH_STATE_COOKIE,
-    USER_REFRESH_COOKIE,
-    AuthCookieManager,
-)
-from adapters.oauth import GoogleOAuthClient, TelegramOAuthClient
 from adapters.settings import settings
 from domain.entities import Admin, Transaction, User, Wallet
 from domain.enums import PaymentStatus, TransactionType

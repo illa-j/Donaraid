@@ -10,6 +10,12 @@ from adapters.api.dependencies import (
     get_payment_provider,
     get_telegram_verifier,
 )
+from adapters.api.dependencies.live import get_overlay_notifier
+from adapters.api.dependencies.providers import (
+    get_character_model_provider,
+    get_generation_provider,
+)
+from adapters.api.dependencies.storage import get_object_storage
 from adapters.container import (
     build_payment_service,
     build_user_service,
@@ -27,10 +33,12 @@ from adapters.database.repositories import (
     LiveChannelRepository,
     LiveEventRepository,
     LiveTriggerRepository,
+    OverlayActionRepository,
     OverlayRepository,
-    StreamSessionRepository,
     TransactionRepository,
+    WalletRepository,
 )
+from adapters.settings import settings
 from domain.services import (
     AdminService,
     AnimationService,
@@ -40,27 +48,34 @@ from domain.services import (
     LiveChannelService,
     LiveEventService,
     LiveTriggerService,
+    OverlayActionService,
     OverlayService,
-    StreamSessionService,
     TransactionService,
 )
+from domain.services.generation_pipeline import GenerationPipelineService
+from domain.services.upload import UploadService
 from ports.security import PasswordHasherInterface
 from ports.services import (
     AdminServiceInterface,
     AnimationServiceInterface,
+    CharacterModelProviderInterface,
     CharacterServiceInterface,
     CollectionServiceInterface,
+    GenerationProviderInterface,
     GenerationServiceInterface,
     GoogleAuthVerifierInterface,
     LiveChannelServiceInterface,
     LiveEventServiceInterface,
     LiveTriggerServiceInterface,
+    ObjectStorageInterface,
+    OverlayActionNotifierInterface,
+    OverlayActionServiceInterface,
     OverlayServiceInterface,
     PaymentProviderInterface,
     PaymentServiceInterface,
-    StreamSessionServiceInterface,
     TelegramAuthVerifierInterface,
     TransactionServiceInterface,
+    UploadServiceInterface,
     UserServiceInterface,
     WalletServiceInterface,
 )
@@ -119,6 +134,27 @@ def get_generation_service(db: DbDep) -> GenerationServiceInterface:
     )
 
 
+def get_generation_pipeline_service(
+    db: DbDep,
+    generation_provider: Annotated[
+        GenerationProviderInterface, Depends(get_generation_provider)
+    ],
+    character_provider: Annotated[
+        CharacterModelProviderInterface, Depends(get_character_model_provider)
+    ],
+) -> GenerationPipelineService:
+    return GenerationPipelineService(
+        GenerationRepository(db),
+        CharacterRepository(db),
+        AnimationRepository(db),
+        WalletRepository(db),
+        generation_provider,
+        character_provider,
+        db,
+        policy=settings.GENERATION_SETTINGS.policy(),
+    )
+
+
 def get_wallet_service(db: DbDep) -> WalletServiceInterface:
     return build_wallet_service(db)
 
@@ -143,18 +179,13 @@ def get_overlay_service(db: DbDep) -> OverlayServiceInterface:
         OverlayRepository(db),
         CharacterRepository(db),
         AnimationRepository(db),
-        db,
-    )
-
-
-def get_stream_session_service(db: DbDep) -> StreamSessionServiceInterface:
-    return StreamSessionService(
-        StreamSessionRepository(db),
         LiveChannelRepository(db),
-        OverlayRepository(db),
-        CharacterRepository(db),
         db,
     )
+
+
+def get_overlay_action_service(db: DbDep) -> OverlayActionServiceInterface:
+    return OverlayActionService(OverlayActionRepository(db), db)
 
 
 def get_live_trigger_service(db: DbDep) -> LiveTriggerServiceInterface:
@@ -166,5 +197,25 @@ def get_live_trigger_service(db: DbDep) -> LiveTriggerServiceInterface:
     )
 
 
-def get_live_event_service(db: DbDep) -> LiveEventServiceInterface:
-    return LiveEventService(LiveEventRepository(db), db)
+def get_live_event_service(
+    db: DbDep,
+    notifier: Annotated[OverlayActionNotifierInterface, Depends(get_overlay_notifier)],
+) -> LiveEventServiceInterface:
+    return LiveEventService(
+        LiveEventRepository(db),
+        OverlayRepository(db),
+        LiveChannelRepository(db),
+        LiveTriggerRepository(db),
+        OverlayActionRepository(db),
+        db,
+        notifier,
+    )
+
+
+def get_upload_service(
+    storage: Annotated[ObjectStorageInterface, Depends(get_object_storage)],
+) -> UploadServiceInterface:
+    return UploadService(
+        storage,
+        max_bytes=settings.STORAGE_SETTINGS.S3_MAX_UPLOAD_BYTES,
+    )

@@ -1,4 +1,7 @@
-from typing import Annotated
+import asyncio
+import contextlib
+import json
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import (
@@ -15,22 +18,26 @@ from adapters.api.dependencies import (
     get_animation_service,
     get_character_service,
     get_collection_service,
+    get_overlay_action_service,
     get_overlay_service,
 )
-from adapters.api.schemas import (
+from adapters.api.dependencies.live import get_overlay_hub
+from adapters.api.security import optional_guard_websocket
+from adapters.realtime import OverlayRealtimeHub
+from adapters.schemas.api import (
     AnimationSchema,
     CharacterSchema,
     CollectionSchema,
     PublicCollectionSchema,
     PublicOverlaySchema,
 )
-from adapters.api.security import optional_guard_websocket
-from domain.entities import Animation, Character, Collection
+from domain.entities import Animation, Character, Collection, OverlayAction
 from domain.exceptions import DomainError
 from ports.services import (
     AnimationServiceInterface,
     CharacterServiceInterface,
     CollectionServiceInterface,
+    OverlayActionServiceInterface,
     OverlayServiceInterface,
 )
 
@@ -138,6 +145,7 @@ async def get_public_overlay(
     return PublicOverlaySchema(
         id=overlay.id,
         character_id=overlay.character_id,
+        channel_id=overlay.channel_id,
         is_active=overlay.is_active,
         character=CharacterSchema.model_validate(character),
         animations=[
@@ -146,11 +154,121 @@ async def get_public_overlay(
     )
 
 
+_active_overlay_sockets: dict[UUID, WebSocket] = {}
+_WS_POLL_INTERVAL_SECONDS = 1.0
+_MAX_WS_MESSAGE_LENGTH = 4096
+
+
+def _action_payload(
+    action: OverlayAction, animations: list[Animation]
+) -> dict[str, Any]:
+    animation = next(
+        (item for item in animations if item.id == action.animation_id),
+        None,
+    )
+    return {
+        "type": "action",
+        "action": {
+            "action_id": str(action.id),
+            "animation_id": (str(action.animation_id) if action.animation_id else None),
+            "line": action.line,
+            "duration_ms": animation.duration_ms if animation else None,
+            "priority": action.priority,
+            "expires_at": (
+                action.expires_at.isoformat() if action.expires_at else None
+            ),
+        },
+    }
+
+
+def _parse_ws_message(raw: str) -> dict[str, Any] | None:
+    if raw == "ping":
+        return {"type": "ping"}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+async def _handle_ws_message(
+    websocket: WebSocket,
+    overlay_id: UUID,
+    action_service: OverlayActionServiceInterface,
+    message: dict[str, Any] | None,
+) -> UUID | None:
+    if message is None:
+        return None
+    message_type = message.get("type")
+    if message_type == "ping":
+        await websocket.send_json({"type": "pong"})
+        return None
+    if message_type == "ack":
+        raw_action_id = message.get("action_id")
+        try:
+            action_id = UUID(str(raw_action_id))
+        except TypeError, ValueError:
+            await websocket.send_json({"type": "error", "code": "invalid_action_id"})
+            return None
+        await action_service.acknowledge(overlay_id, action_id)
+        return action_id
+    return None
+
+
+async def _websocket_reader(
+    websocket: WebSocket,
+    queue: asyncio.Queue[tuple[str, str | None]],
+) -> None:
+    try:
+        while True:
+            raw = await websocket.receive_text()
+            if len(raw) > _MAX_WS_MESSAGE_LENGTH:
+                with contextlib.suppress(Exception):
+                    await websocket.close(code=1009)
+                await queue.put(("disconnect", None))
+                return
+            await queue.put(("message", raw))
+    except WebSocketDisconnect:
+        await queue.put(("disconnect", None))
+    except Exception:
+        await queue.put(("disconnect", None))
+
+
+async def _wait_for_ws_activity(
+    incoming: asyncio.Queue[tuple[str, str | None]],
+    notified: asyncio.Event,
+    interval_seconds: float,
+) -> tuple[str, str | None]:
+    incoming_task = asyncio.create_task(incoming.get())
+    notification_task = asyncio.create_task(notified.wait())
+    try:
+        done, _pending = await asyncio.wait(
+            {incoming_task, notification_task},
+            timeout=interval_seconds,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+    finally:
+        for task in (incoming_task, notification_task):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(incoming_task, notification_task, return_exceptions=True)
+    if incoming_task in done:
+        return incoming_task.result()
+    if notification_task in done:
+        notified.clear()
+        return ("notified", None)
+    return ("timeout", None)
+
+
 @router.websocket("/overlays/{token}/ws")
 async def overlay_websocket(
     websocket: WebSocket,
     token: str,
     service: Annotated[OverlayServiceInterface, Depends(get_overlay_service)],
+    action_service: Annotated[
+        OverlayActionServiceInterface, Depends(get_overlay_action_service)
+    ],
+    hub: Annotated[OverlayRealtimeHub | None, Depends(get_overlay_hub)],
     _: Annotated[None, Depends(optional_guard_websocket)],
 ) -> None:
     try:
@@ -159,10 +277,19 @@ async def overlay_websocket(
         await websocket.close(code=1008)
         return
 
+    notified = hub.subscribe(overlay.id) if hub is not None else None
     await websocket.accept()
+    incoming: asyncio.Queue[tuple[str, str | None]] = asyncio.Queue()
+    reader_task = asyncio.create_task(_websocket_reader(websocket, incoming))
+    previous = _active_overlay_sockets.get(overlay.id)
+    _active_overlay_sockets[overlay.id] = websocket
+    if previous is not None and previous is not websocket:
+        with contextlib.suppress(Exception):
+            await previous.close(code=4001)
     snapshot = PublicOverlaySchema(
         id=overlay.id,
         character_id=overlay.character_id,
+        channel_id=overlay.channel_id,
         is_active=overlay.is_active,
         character=CharacterSchema.model_validate(character),
         animations=[
@@ -170,10 +297,59 @@ async def overlay_websocket(
         ],
     ).model_dump(mode="json")
     try:
-        await websocket.send_json({"type": "snapshot", "overlay": snapshot})
+        await websocket.send_json(
+            {
+                "type": "snapshot",
+                "protocol_version": 1,
+                "overlay": snapshot,
+            }
+        )
         while websocket.client_state is WebSocketState.CONNECTED:
-            message = await websocket.receive_text()
-            if message == "ping":
-                await websocket.send_json({"type": "pong"})
+            action = await action_service.next_action(overlay.id)
+            if action is not None:
+                await websocket.send_json(_action_payload(action, animations))
+                while websocket.client_state is WebSocketState.CONNECTED:
+                    kind, raw = await incoming.get()
+                    if kind == "disconnect":
+                        return
+                    message = _parse_ws_message(raw or "")
+                    acknowledged = await _handle_ws_message(
+                        websocket, overlay.id, action_service, message
+                    )
+                    if acknowledged == action.id:
+                        break
+                continue
+
+            if notified is not None:
+                kind, raw = await _wait_for_ws_activity(
+                    incoming, notified, _WS_POLL_INTERVAL_SECONDS
+                )
+            else:
+                try:
+                    kind, raw = await asyncio.wait_for(
+                        incoming.get(),
+                        timeout=_WS_POLL_INTERVAL_SECONDS,
+                    )
+                except TimeoutError:
+                    kind, raw = "timeout", None
+            if kind == "disconnect":
+                return
+            if kind == "message":
+                message = _parse_ws_message(raw or "")
+                await _handle_ws_message(websocket, overlay.id, action_service, message)
+                continue
+            try:
+                await service.get_public(token)
+            except DomainError:
+                await websocket.close(code=1008)
+                return
     except WebSocketDisconnect:
         return
+    finally:
+        reader_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await reader_task
+        if notified is not None and hub is not None:
+            hub.unsubscribe(overlay.id, notified)
+        if _active_overlay_sockets.get(overlay.id) is websocket:
+            _active_overlay_sockets.pop(overlay.id, None)

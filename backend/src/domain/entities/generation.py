@@ -18,8 +18,28 @@ class Generation:
     credits_spent: int = 0
     runpod_job_id: str | None = None
     runpod_endpoint_id: str | None = None
+    provider: str | None = None
+    stage: str | None = None
+    progress: int | None = None
+    duration_seconds: int | None = None
+    duration_ms: int | None = None
+    clip_name: str | None = None
+    is_loop: bool | None = None
+    result: dict[str, object] | None = None
     seed: int | None = None
     error: str | None = None
     completed_at: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+@dataclass
+class GenerationDraft:
+    type: GenerationType
+    provider: str | None = None
+    prompt: str | None = None
+    input_image_url: str | None = None
+    character_id: UUID | None = None
+    duration_seconds: int | None = None
+    clip_name: str | None = None
+    is_loop: bool | None = None

@@ -6,7 +6,7 @@ from domain.enums import (
     LiveEventStatus,
     LiveEventType,
     LivePlatform,
-    StreamStatus,
+    OverlayActionStatus,
 )
 
 
@@ -29,8 +29,8 @@ LIVE_EVENT_STATUS = Enum(
     values_callable=_values,
     name="live_event_status",
 )
-STREAM_STATUS = Enum(
-    StreamStatus,
+OVERLAY_ACTION_STATUS = Enum(
+    OverlayActionStatus,
     values_callable=_values,
-    name="stream_status",
+    name="overlay_action_status",
 )

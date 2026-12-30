@@ -1,14 +1,13 @@
-import asyncio
 import json
 from contextlib import asynccontextmanager
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid7
 
 import pytest
 
-from adapters.bot.runtime import PaymentRecoveryWorker
 from adapters.payments import PAYMENT_RETRY_QUEUE_KEY, RedisPaymentRetryQueue
+from adapters.worker import payment_recovery
+from adapters.worker.main import WorkerSettings
 from domain.entities import PaymentCompleted, StarsPaymentResult
 from domain.exceptions import DatabaseError
 from tests.support import FakePaymentRetryQueue
@@ -98,15 +97,22 @@ async def test_redis_payment_retry_queue_discards_malformed_entries() -> None:
     assert set(redis.hashes["custom:payments"]) == {"bytes"}
 
 
-def _scope(services: SimpleNamespace):
+def _scope(payment_service):
     @asynccontextmanager
-    async def services_scope():
-        yield services
+    async def payment_service_scope():
+        yield payment_service
 
-    return services_scope
+    return payment_service_scope
 
 
-async def test_recovery_worker_processes_queue_and_skips_failures() -> None:
+def test_worker_settings_registers_cron_jobs() -> None:
+    assert len(WorkerSettings.functions) == 8
+    assert len(WorkerSettings.cron_jobs) == 8
+    assert "on_startup" in WorkerSettings.__dict__
+    assert "on_shutdown" in WorkerSettings.__dict__
+
+
+async def test_payment_recovery_processes_queue_and_skips_failures() -> None:
     payment_service = AsyncMock()
     completed = PaymentCompleted(
         payment_id=uuid7(),
@@ -120,78 +126,29 @@ async def test_recovery_worker_processes_queue_and_skips_failures() -> None:
         completed,
         None,
     ]
-    services = SimpleNamespace(payment_service=payment_service)
     queue = FakePaymentRetryQueue()
     for charge_id in ("charge-fail", "charge-ok", "charge-replay"):
         await queue.enqueue(_result(charge_id))
-    worker = PaymentRecoveryWorker(
-        _scope(services),  # type: ignore[arg-type]
-        queue,
-        retry_interval_seconds=1,
-        reconcile_interval_seconds=60,
-    )
 
-    assert await worker.process_retry_queue() == 1
+    processed = await payment_recovery.process_retry_queue_once(
+        queue,
+        _scope(payment_service),
+        batch_size=10,
+    )
+    assert processed == 1
     assert payment_service.handle_successful_payment.await_count == 3
     assert list(queue.pending) == ["charge-fail"]
     assert queue.acknowledged == ["charge-ok", "charge-replay"]
 
 
-async def test_recovery_worker_reconcile_and_validation() -> None:
+async def test_payment_recovery_reconcile_payments() -> None:
     payment_service = AsyncMock()
     payment_service.reconcile_stars_payments.return_value = 2
-    services = SimpleNamespace(payment_service=payment_service)
-    queue = FakePaymentRetryQueue()
-    with pytest.raises(ValueError, match="intervals must be positive"):
-        PaymentRecoveryWorker(
-            _scope(services),  # type: ignore[arg-type]
-            queue,
-            retry_interval_seconds=0,
-            reconcile_interval_seconds=60,
-        )
-    with pytest.raises(ValueError, match="limits must be positive"):
-        PaymentRecoveryWorker(
-            _scope(services),  # type: ignore[arg-type]
-            queue,
-            retry_interval_seconds=1,
-            reconcile_interval_seconds=60,
-            reconcile_limit=0,
-        )
 
-    worker = PaymentRecoveryWorker(
-        _scope(services),  # type: ignore[arg-type]
-        queue,
-        retry_interval_seconds=1,
-        reconcile_interval_seconds=60,
-        reconcile_limit=25,
+    assert (
+        await payment_recovery.reconcile_payments_once(
+            _scope(payment_service), limit=25
+        )
+        == 2
     )
-    assert await worker.reconcile_payments() == 2
     payment_service.reconcile_stars_payments.assert_awaited_once_with(limit=25)
-
-
-async def test_recovery_worker_run_survives_errors_and_cancels() -> None:
-    payment_service = AsyncMock()
-    reached_reconcile = asyncio.Event()
-
-    async def reconcile(**_kwargs):
-        reached_reconcile.set()
-        return 0
-
-    payment_service.reconcile_stars_payments.side_effect = reconcile
-    services = SimpleNamespace(payment_service=payment_service)
-    queue = FakePaymentRetryQueue()
-    queue.pending_error = RuntimeError("redis down")
-    worker = PaymentRecoveryWorker(
-        _scope(services),  # type: ignore[arg-type]
-        queue,
-        retry_interval_seconds=3600,
-        reconcile_interval_seconds=3600,
-    )
-    task = asyncio.create_task(worker.run())
-    try:
-        await asyncio.wait_for(reached_reconcile.wait(), timeout=1)
-        await asyncio.sleep(0)
-    finally:
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
