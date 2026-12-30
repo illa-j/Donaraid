@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DashboardShell } from './DashboardShell';
 
@@ -100,5 +101,27 @@ describe('DashboardShell', () => {
       expect.any(Function),
     );
     removeListener.mockRestore();
+  });
+
+  it('does not re-render page content when the mobile drawer opens', async () => {
+    let childRenders = 0;
+    function ChildProbe() {
+      useEffect(() => {
+        childRenders += 1;
+      });
+      return <p>Dashboard content</p>;
+    }
+    const user = userEvent.setup();
+    render(
+      <DashboardShell>
+        <ChildProbe />
+      </DashboardShell>,
+    );
+    expect(childRenders).toBe(1);
+    await user.click(screen.getByRole('button', { name: 'Open mobile menu' }));
+    expect(
+      screen.getByRole('button', { name: 'Close mobile drawer' }),
+    ).toBeVisible();
+    expect(childRenders).toBe(1);
   });
 });

@@ -50,15 +50,16 @@ export function BoltFigure({
   bootDelayMs = 0,
   onReady,
 }: BoltFigureProps) {
-  const { containerRef, ready, failed, play, setFacing } = useBoltEngine({
-    variant,
-    greet,
-    tilt,
-    rootMargin,
-    canvasClassName: 'bolt-figure__canvas',
-    bootDelayMs,
-    onReady,
-  });
+  const { containerRef, ready, failed, play, setFacing } =
+    useBoltEngine<BoltClipId>({
+      variant,
+      greet,
+      tilt,
+      rootMargin,
+      canvasClassName: 'bolt-figure__canvas',
+      bootDelayMs,
+      onReady,
+    });
   const clickIndexRef = useRef(0);
 
   useEffect(() => {

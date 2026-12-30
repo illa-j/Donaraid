@@ -2,33 +2,70 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { makeOverlay } from '@/shared/test/factories';
+import { makeLiveChannel, makeOverlay } from '@/shared/test/factories';
 import { renderWithProviders } from '@/shared/test/render';
 import { server } from '@/shared/test/mocks/server';
 import { OverlayCard } from './OverlayCard';
 
 describe('OverlayCard', () => {
-  it('shows disabled target selector, copies URL and runs token actions', async () => {
+  it('shows read-only character, edits channel, copies URL and runs token actions', async () => {
     let active = true;
+    let channelId = 'chan-1';
     let token = 'a'.repeat(64);
     const overlayId = 'ovl-1';
     server.use(
+      http.get('*/api/v1/users/me/live-channels', () =>
+        HttpResponse.json([
+          makeLiveChannel(),
+          makeLiveChannel({
+            id: 'chan-2',
+            platform: 'youtube',
+            display_name: 'YouTube Live',
+          }),
+        ]),
+      ),
       http.get('*/api/v1/users/me/overlays', () =>
         HttpResponse.json([
-          makeOverlay({ id: overlayId, token, is_active: active }),
+          makeOverlay({
+            id: overlayId,
+            token,
+            channel_id: channelId,
+            is_active: active,
+          }),
         ]),
       ),
       http.patch('*/api/v1/users/me/overlays/:id', async ({ request }) => {
-        const body = (await request.json()) as { is_active?: boolean };
+        const body = (await request.json()) as {
+          is_active?: boolean;
+          channel_id?: string;
+        };
         active = body.is_active ?? active;
+        channelId = body.channel_id ?? channelId;
         return HttpResponse.json(
-          makeOverlay({ id: overlayId, token, is_active: active }),
+          makeOverlay({
+            id: overlayId,
+            token,
+            channel_id: channelId,
+            is_active: active,
+          }),
         );
       }),
       http.post('*/api/v1/users/me/overlays/:id/rotate-token', () => {
         token = 'b'.repeat(64);
-        return HttpResponse.json(makeOverlay({ id: overlayId, token }));
+        return HttpResponse.json(
+          makeOverlay({ id: overlayId, token, channel_id: channelId }),
+        );
       }),
+      http.post('*/api/v1/users/me/overlays/:id/rotate-ingest-token', () =>
+        HttpResponse.json(
+          makeOverlay({
+            id: overlayId,
+            token,
+            channel_id: channelId,
+            ingest_token: 'ingest-rotated',
+          }),
+        ),
+      ),
       http.delete(
         '*/api/v1/users/me/overlays/:id',
         () => new HttpResponse(null, { status: 204 }),
@@ -40,12 +77,26 @@ describe('OverlayCard', () => {
       value: { writeText },
       configurable: true,
     });
-    renderWithProviders(<OverlayCard overlayId={overlayId} onEdit={vi.fn()} />);
+    const onIngestToken = vi.fn();
+    renderWithProviders(
+      <OverlayCard
+        overlayId={overlayId}
+        onEdit={vi.fn()}
+        onIngestToken={onIngestToken}
+      />,
+    );
 
     expect(
       await screen.findByRole('button', { name: 'Customize' }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Target character')).toBeDisabled();
+    const channelSelect = screen.getByLabelText('Live channel');
+    expect(channelSelect).toHaveValue('chan-1');
+    await user.selectOptions(channelSelect, 'chan-2');
+    await waitFor(() => expect(channelSelect).toHaveValue('chan-2'));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Overlay channel updated.',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Copy URL' }));
     await waitFor(() =>
@@ -73,35 +124,32 @@ describe('OverlayCard', () => {
     expect(
       await screen.findByText(new RegExp('b'.repeat(64))),
     ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Rotate ingest token' }),
+    );
+    await user.click(
+      screen.getAllByRole('button', { name: 'Rotate ingest token' }).at(-1)!,
+    );
+    await waitFor(() =>
+      expect(onIngestToken).toHaveBeenCalledWith(overlayId, 'ingest-rotated'),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Ingest token rotated.',
+    );
+    expect(
+      screen.getByText('Send a test event', { selector: 'summary' }),
+    ).toBeInTheDocument();
   });
 
-  it('guards deactivation while live and deletes after confirm', async () => {
+  it('deletes immediately after confirm without a session guard', async () => {
     let deleted = false;
-    const overlayId = 'ovl-live';
+    const overlayId = 'ovl-delete';
     server.use(
       http.get('*/api/v1/users/me/overlays', () =>
         HttpResponse.json(
           deleted ? [] : [makeOverlay({ id: overlayId, is_active: true })],
         ),
-      ),
-      http.get('*/api/v1/users/me/stream-sessions', () =>
-        HttpResponse.json([
-          {
-            id: 'sess-live',
-            user_id: 'user-1',
-            channel_id: 'chan-1',
-            overlay_id: overlayId,
-            character_id: 'char-1',
-            platform: 'tiktok_live',
-            status: 'live',
-            external_stream_id: null,
-            title: 'Live',
-            started_at: null,
-            ended_at: null,
-            created_at: null,
-            updated_at: null,
-          },
-        ]),
       ),
       http.delete('*/api/v1/users/me/overlays/:id', () => {
         deleted = true;
@@ -109,18 +157,13 @@ describe('OverlayCard', () => {
       }),
     );
     const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(window.navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    });
     renderWithProviders(<OverlayCard overlayId={overlayId} onEdit={vi.fn()} />);
     await screen.findByRole('button', { name: 'Customize' });
-    expect(screen.getByText('On air')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Deactivate' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'End the active live session before changing its overlay.',
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete overlay' }));
+    await waitFor(() => expect(deleted).toBe(true));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Customize' })).toBeNull(),
     );
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 });

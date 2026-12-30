@@ -6,12 +6,10 @@ export function OverlayTargetCharacter({
   overlay,
   character,
   characters,
-  inLiveSession,
 }: {
   readonly overlay: Overlay;
   readonly character: Character | undefined;
   readonly characters: readonly Character[];
-  readonly inLiveSession: boolean;
 }) {
   return (
     <div className="mt-4 border-t-2 border-dashed border-ink/10 pt-4">
@@ -36,9 +34,8 @@ export function OverlayTargetCharacter({
           ))}
         </select>
         <p className="text-[12px] leading-relaxed font-medium text-ink/60">
-          {inLiveSession
-            ? 'End the live session to change the target character.'
-            : 'Changing the target character is not available in the API yet — create a new overlay for another character.'}
+          The target character cannot be changed on an existing overlay — create
+          a new overlay for a different character.
         </p>
       </div>
     </div>

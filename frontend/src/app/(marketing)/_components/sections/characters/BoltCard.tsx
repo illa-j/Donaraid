@@ -23,7 +23,7 @@ type StageStatus = 'loading' | 'ready' | 'error';
 export function BoltCard() {
   const [current, setCurrent] = useState<BoltClipId>('idle');
 
-  const { containerRef, ready, failed, play } = useBoltEngine({
+  const { containerRef, ready, failed, play } = useBoltEngine<BoltClipId>({
     variant: 'studio',
     greet: true,
     tilt: true,

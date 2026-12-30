@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
+const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME ?? 'admin';
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'Admin12345';
+
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = [
   'wcag2a',
@@ -105,4 +108,33 @@ test('dashboard pages have no axe violations on desktop and mobile', async ({
     await auditRoute(page, route, { width: 390, height: 844 });
   }
   expect(desktopRoutes.length + mobileRoutes.length).toBe(11);
+});
+
+test('admin pages have no axe violations on desktop and mobile', async ({
+  page,
+}) => {
+  await page.goto('/admin/login');
+  await page.locator('#admin-login-username').fill(ADMIN_USERNAME);
+  await page.locator('#admin-login-password').fill(ADMIN_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in to admin' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Platform overview' }),
+  ).toBeVisible();
+
+  const desktopRoutes = [
+    '/admin',
+    '/admin/users',
+    '/admin/admins',
+    '/admin/wallet',
+    '/admin/settings',
+    '/admin/content/characters',
+  ];
+  for (const route of desktopRoutes) {
+    await auditRoute(page, route, { width: 1440, height: 900 });
+  }
+  for (const route of ['/admin', '/admin/users', '/admin/admins']) {
+    await auditRoute(page, route, { width: 390, height: 844 });
+  }
+  expect(desktopRoutes.length + 3).toBe(9);
 });

@@ -1,10 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { toApiErrorMessage } from '@/shared/api/client';
 import { useDeleteAnimationMutation } from '../../../../_lib/api/mutations';
-import { useAnimations, useGenerations } from '../../../../_lib/selectors';
+import {
+  useAnimations,
+  useCharacterGenerationJobs,
+} from '../../../../_lib/selectors';
 import type { Character } from '../../../../_lib/types';
 import { DashIcon } from '../../../../_components/DashIcon';
 import { AnimationGeneratorInlineForm } from './character-animations/AnimationGeneratorInlineForm';
@@ -17,24 +20,23 @@ export function CharacterAnimationsCard({
   readonly character: Character;
 }) {
   const allAnimations = useAnimations();
-  const generations = useGenerations();
-  const deleteAnimation = useDeleteAnimationMutation();
+  const { mutateAsync: deleteAnimation } = useDeleteAnimationMutation();
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const animations = allAnimations.filter(
-    (item) => item.character_id === character.id,
+  const animations = useMemo(
+    () => allAnimations.filter((item) => item.character_id === character.id),
+    [allAnimations, character.id],
   );
-  const jobs = generations
-    .filter((item) => item.character_id === character.id)
-    .slice(0, 3);
+  const jobs = useCharacterGenerationJobs(character.id);
 
-  const handleDelete = async (animationId: string) => {
-    setDeleteError(null);
-    try {
-      await deleteAnimation.mutateAsync(animationId);
-    } catch (cause) {
-      setDeleteError(toApiErrorMessage(cause));
-    }
-  };
+  const handleDelete = useCallback(
+    (animationId: string) => {
+      setDeleteError(null);
+      void deleteAnimation(animationId).catch((cause: unknown) =>
+        setDeleteError(toApiErrorMessage(cause)),
+      );
+    },
+    [deleteAnimation],
+  );
 
   return (
     <section className="dash-card p-5">
@@ -62,11 +64,8 @@ export function CharacterAnimationsCard({
           {deleteError}
         </p>
       ) : null}
-      <CharacterAnimationList
-        animations={animations}
-        onDelete={(id) => void handleDelete(id)}
-      />
-      <AnimationGeneratorInlineForm characterId={character.id} />
+      <CharacterAnimationList animations={animations} onDelete={handleDelete} />
+      <AnimationGeneratorInlineForm character={character} />
       <CharacterGenerationJobs jobs={jobs} />
     </section>
   );

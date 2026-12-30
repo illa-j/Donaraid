@@ -8,7 +8,6 @@ import type {
   LiveEventType,
   LivePlatform,
   LiveTrigger,
-  StreamStatus,
 } from './types';
 
 export const PLATFORM_LABELS: Record<LivePlatform, string> = {
@@ -20,22 +19,15 @@ export const PLATFORMS: readonly LivePlatform[] = ['tiktok_live', 'youtube'];
 
 export const EVENT_TYPE_LABELS: Record<LiveEventType, string> = {
   gift: 'Gift',
-  subscription: 'Subscription',
-  paid_subscription: 'Paid subscription',
+  follow: 'Follow',
+  paid_follow: 'Paid follow',
 };
 
 export const EVENT_TYPES: readonly LiveEventType[] = [
   'gift',
-  'subscription',
-  'paid_subscription',
+  'follow',
+  'paid_follow',
 ];
-
-export const STREAM_STATUS_LABELS: Record<StreamStatus, string> = {
-  scheduled: 'Scheduled',
-  live: 'Live',
-  ended: 'Ended',
-  failed: 'Failed',
-};
 
 export interface EventPreset {
   readonly key: string;
@@ -72,14 +64,14 @@ export const EVENT_PRESETS: Record<LivePlatform, readonly EventPreset[]> = {
       coinValue: 1000,
     },
     {
-      key: 'default',
+      key: 'follow',
       name: 'New follower',
-      eventType: 'subscription',
+      eventType: 'follow',
     },
     {
-      key: 'paid_sub',
-      name: 'Paid subscription',
-      eventType: 'paid_subscription',
+      key: 'paid_follow',
+      name: 'Paid follow',
+      eventType: 'paid_follow',
     },
   ],
   youtube: [
@@ -98,21 +90,21 @@ export const EVENT_PRESETS: Record<LivePlatform, readonly EventPreset[]> = {
       currency: 'USD',
     },
     {
-      key: 'default',
+      key: 'follow',
       name: 'New subscriber',
-      eventType: 'subscription',
+      eventType: 'follow',
     },
     {
       key: 'tier_1',
-      name: 'Membership Tier 1',
-      eventType: 'paid_subscription',
+      name: 'Paid follow Tier 1',
+      eventType: 'paid_follow',
       amount: 4.99,
       currency: 'USD',
     },
     {
       key: 'tier_2',
-      name: 'Membership Tier 2',
-      eventType: 'paid_subscription',
+      name: 'Paid follow Tier 2',
+      eventType: 'paid_follow',
       amount: 9.99,
       currency: 'USD',
     },
@@ -123,9 +115,9 @@ export function eventKeyPlaceholder(
   platform: LivePlatform,
   eventType: LiveEventType,
 ): string {
-  if (eventType === 'subscription') return 'default';
-  if (eventType === 'paid_subscription') {
-    return platform === 'youtube' ? 'tier_1' : 'sub_plan_id';
+  if (eventType === 'follow') return 'follow';
+  if (eventType === 'paid_follow') {
+    return platform === 'youtube' ? 'tier_1' : 'paid_follow';
   }
   return platform === 'youtube' ? 'super_thanks' : 'rose';
 }
@@ -134,13 +126,13 @@ export function eventKeyHint(
   platform: LivePlatform,
   eventType: LiveEventType,
 ): string {
-  if (eventType === 'subscription') {
-    return 'Use "default" for new followers / subscribers unless you need separate rules.';
+  if (eventType === 'follow') {
+    return 'Event key sent by your ingest tool for a follow event, e.g. follow.';
   }
-  if (eventType === 'paid_subscription') {
+  if (eventType === 'paid_follow') {
     return platform === 'youtube'
-      ? 'YouTube membership tier id or name, e.g. tier_1.'
-      : 'TikTok paid subscription plan id or name.';
+      ? 'Paid follow tier id or name, e.g. tier_1.'
+      : 'Paid follow id or name, e.g. paid_follow.';
   }
   return platform === 'youtube'
     ? 'YouTube Super Chat / Super Thanks id or name, e.g. super_thanks.'
@@ -160,25 +152,6 @@ export function channelLabel(
     channel.handle?.trim() ||
     channel.external_channel_id
   );
-}
-
-export function formatSessionLength(
-  startedAt: string | null,
-  endedAt: string | null,
-): string {
-  if (!startedAt || !endedAt) return '—';
-  const start = Date.parse(startedAt);
-  const end = Date.parse(endedAt);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
-    return '—';
-  }
-  const totalSeconds = Math.round((end - start) / 1000);
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  if (minutes < 60) return `${minutes}m ${seconds}s`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
 }
 
 export function triggerSummary(trigger: LiveTrigger): string {

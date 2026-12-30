@@ -3,36 +3,38 @@
 import Image from 'next/image';
 import { memo, useEffect, useState, type RefObject } from 'react';
 import { useBoltEngine } from '@/app/(marketing)/_components/three/useBoltEngine';
-import type { BoltClipId } from '@/app/(marketing)/_components/three/bolt-types';
 import { localAssetUrl } from '@/shared/lib/assets';
 import { cx } from '@/shared/lib/cx';
 import type { Character } from '../../(dashboard)/_lib/types';
 
 export interface OverlayCharacterHandle {
-  readonly play: (clip: BoltClipId) => void;
+  readonly play: (clip: string) => void;
 }
 
 interface OverlayCharacterProps {
   readonly character: Character;
   readonly controllerRef: RefObject<OverlayCharacterHandle | null>;
+  readonly onClipFinished?: (clip: string) => void;
+  readonly onClipsChange?: (clips: readonly string[]) => void;
 }
 
 /**
- * Live 3D character for the overlay. Idles with the model's baked idle clip,
- * plays trigger animations / preview clips on demand, and falls back to the
- * static preview image while the GLB loads or when WebGL is unavailable.
+ * Live 3D character for the overlay. Loads whatever GLB model_url points to,
+ * discovers its animation clips and plays arbitrary clip names on demand.
  */
 function OverlayCharacterInner({
   character,
   controllerRef,
+  onClipFinished,
+  onClipsChange,
 }: OverlayCharacterProps) {
   const preview = localAssetUrl(
     character.preview_url,
     '/characters/bolt-cutout.webp',
   );
   const isPhoto = preview.startsWith('data:');
-  const [clip, setClip] = useState<BoltClipId>('idle');
-  const { containerRef, ready, failed, play } = useBoltEngine({
+  const [clip, setClip] = useState<string>('idle');
+  const { containerRef, ready, failed, clips, play } = useBoltEngine<string>({
     variant: 'studio',
     modelUrl: localAssetUrl(character.model_url, '/characters/bolt.glb'),
     greet: false,
@@ -41,6 +43,7 @@ function OverlayCharacterInner({
     eager: true,
     canvasClassName: 'obs-character-3d__canvas',
     onClipChange: setClip,
+    onClipFinished,
   });
 
   useEffect(() => {
@@ -49,6 +52,10 @@ function OverlayCharacterInner({
       controllerRef.current = null;
     };
   }, [controllerRef, play]);
+
+  useEffect(() => {
+    onClipsChange?.(clips);
+  }, [clips, onClipsChange]);
 
   return (
     <div

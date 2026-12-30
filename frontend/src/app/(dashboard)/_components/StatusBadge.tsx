@@ -5,7 +5,6 @@ import type {
   LiveEventType,
   LivePlatform,
   PaymentStatus,
-  StreamStatus,
   TransactionType,
 } from '../_lib/types';
 
@@ -102,7 +101,6 @@ export function TransactionTypeBadge({
 const LIVE_EVENT_TONE: Record<LiveEventStatus, BadgeTone> = {
   received: 'warning',
   queued: 'active',
-  played: 'success',
   ignored: 'neutral',
   failed: 'danger',
 };
@@ -110,15 +108,14 @@ const LIVE_EVENT_TONE: Record<LiveEventStatus, BadgeTone> = {
 const LIVE_EVENT_LABEL: Record<LiveEventStatus, string> = {
   received: 'Received',
   queued: 'Queued',
-  played: 'Played',
   ignored: 'Ignored',
   failed: 'Failed',
 };
 
 const EVENT_TYPE_TONE: Record<LiveEventType, BadgeTone> = {
   gift: 'warning',
-  subscription: 'success',
-  paid_subscription: 'active',
+  follow: 'success',
+  paid_follow: 'active',
 };
 
 export function LiveEventStatusBadge({
@@ -133,8 +130,8 @@ export function LiveEventStatusBadge({
 
 const EVENT_TYPE_LABEL: Record<LiveEventType, string> = {
   gift: 'Gift',
-  subscription: 'Subscription',
-  paid_subscription: 'Paid subscription',
+  follow: 'Follow',
+  paid_follow: 'Paid follow',
 };
 
 export function EventTypeBadge({
@@ -147,28 +144,6 @@ export function EventTypeBadge({
       {EVENT_TYPE_LABEL[eventType]}
     </Badge>
   );
-}
-
-const STREAM_TONE: Record<StreamStatus, BadgeTone> = {
-  scheduled: 'warning',
-  live: 'danger',
-  ended: 'neutral',
-  failed: 'danger',
-};
-
-const STREAM_LABEL: Record<StreamStatus, string> = {
-  scheduled: 'Scheduled',
-  live: 'Live',
-  ended: 'Ended',
-  failed: 'Failed',
-};
-
-export function StreamStatusBadge({
-  status,
-}: {
-  readonly status: StreamStatus;
-}) {
-  return <Badge tone={STREAM_TONE[status]}>{STREAM_LABEL[status]}</Badge>;
 }
 
 export function PlatformBadge({

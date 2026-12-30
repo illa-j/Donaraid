@@ -9,7 +9,7 @@ import { toLiveTrigger } from '../../../_lib/api/adapters';
 import { TriggerForm } from './TriggerForm';
 
 describe('TriggerForm', () => {
-  it('syncs subscription preset fields, validates actions and creates a trigger', async () => {
+  it('fills preset names from the event key, validates actions and creates a trigger', async () => {
     const posted: Record<string, unknown>[] = [];
     server.use(
       http.post('*/api/v1/users/me/live-triggers', async ({ request }) => {
@@ -17,8 +17,8 @@ describe('TriggerForm', () => {
         return HttpResponse.json(
           makeLiveTrigger({
             id: 'trg-new',
-            event_type: 'subscription',
-            event_key: 'default',
+            event_type: 'follow',
+            event_key: 'follow',
           }),
           { status: 201 },
         );
@@ -37,13 +37,10 @@ describe('TriggerForm', () => {
     );
 
     expect(await screen.findByLabelText(/Event type/)).toBeInTheDocument();
-    await user.selectOptions(
-      screen.getByLabelText(/Event type/),
-      'subscription',
-    );
-    const key = screen.getByLabelText(/Event key/);
-    expect(key).toHaveValue('default');
-    expect(key).toHaveAttribute('readonly');
+    expect(screen.getByLabelText(/Queue TTL/)).toHaveValue(60);
+    expect(screen.getByText(/0 = no expiry/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/Event type/), 'follow');
+    await user.type(screen.getByLabelText(/Event key/), 'follow');
     expect(screen.getByLabelText(/Event name/)).toHaveValue('New follower');
 
     await user.click(screen.getByRole('button', { name: 'Create trigger' }));
@@ -60,10 +57,11 @@ describe('TriggerForm', () => {
     expect(posted[0]).toMatchObject({
       character_id: 'char-1',
       platform: 'tiktok_live',
-      event_type: 'subscription',
-      event_key: 'default',
+      event_type: 'follow',
+      event_key: 'follow',
       event_name: 'New follower',
       line: 'Thanks for following!',
+      queue_ttl_seconds: 60,
       is_enabled: true,
     });
     expect(onCancel).not.toHaveBeenCalled();
@@ -88,7 +86,7 @@ describe('TriggerForm', () => {
         event_name: 'Rose',
         animation_id: 'anim-1',
         line: 'Aww, a rose for me?',
-        cooldown_seconds: 5,
+        queue_ttl_seconds: 5,
         priority: 3,
         is_enabled: false,
       }),
@@ -104,6 +102,7 @@ describe('TriggerForm', () => {
     expect(await screen.findByText('Edit trigger')).toBeInTheDocument();
     expect(screen.getByLabelText(/Event key/)).toHaveValue('rose');
     expect(screen.getByLabelText(/Event name/)).toHaveValue('Rose');
+    expect(screen.getByLabelText('Queue TTL (seconds)')).toHaveValue(5);
     expect(screen.getByLabelText('Line')).toHaveValue('Aww, a rose for me?');
     expect(
       screen.getByLabelText(

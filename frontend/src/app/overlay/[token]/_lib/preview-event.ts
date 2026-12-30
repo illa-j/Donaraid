@@ -120,8 +120,10 @@ export function parsePreviewTrigger(raw: unknown): LiveTrigger | null {
     event_name: record.event_name,
     animation_id: optionalString(record.animation_id),
     line: optionalString(record.line),
-    cooldown_seconds:
-      typeof record.cooldown_seconds === 'number' ? record.cooldown_seconds : 0,
+    queue_ttl_seconds:
+      typeof record.queue_ttl_seconds === 'number'
+        ? record.queue_ttl_seconds
+        : 60,
     priority: typeof record.priority === 'number' ? record.priority : 0,
     is_enabled: record.is_enabled !== false,
     created_at: typeof record.created_at === 'string' ? record.created_at : '',
@@ -148,6 +150,8 @@ export function parsePreviewAnimation(raw: unknown): Animation | null {
     file_url: record.file_url,
     duration_ms:
       typeof record.duration_ms === 'number' ? record.duration_ms : null,
+    clip_name: optionalString(record.clip_name),
+    is_loop: record.is_loop === true,
     created_at: typeof record.created_at === 'string' ? record.created_at : '',
     updated_at: typeof record.updated_at === 'string' ? record.updated_at : '',
   };

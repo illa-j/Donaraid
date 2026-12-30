@@ -5,13 +5,14 @@ import type {
   Collection,
   DashboardUser,
   Generation,
+  GenerationOptions,
+  GenerationResultData,
   GenerationStatus,
   LiveChannel,
   LiveEvent,
   LiveTrigger,
   Overlay,
   Payment,
-  StreamSession,
   Transaction,
   Wallet,
 } from '../types';
@@ -20,12 +21,12 @@ import type {
   CharacterDto,
   CollectionDto,
   GenerationDto,
+  GenerationOptionsDto,
   LiveChannelDto,
   LiveEventDto,
   LiveTriggerDto,
   OverlayDto,
   PaymentDto,
-  StreamSessionDto,
   TransactionDto,
   UserDto,
   WalletDto,
@@ -67,6 +68,9 @@ export function toCharacter(dto: CharacterDto): Character {
     description: dto.description ?? null,
     model_url: dto.model_url,
     preview_url: dto.preview_url ?? null,
+    rig_fbx_url: dto.rig_fbx_url ?? null,
+    rigged_model_url: dto.rigged_model_url ?? null,
+    is_rigged: dto.is_rigged ?? false,
     is_public: dto.is_public,
     created_at: dateOrEmpty(dto.created_at),
     updated_at: dateOrEmpty(dto.updated_at ?? dto.created_at),
@@ -81,6 +85,8 @@ export function toAnimation(dto: AnimationDto): Animation {
     description: dto.description ?? null,
     file_url: dto.file_url,
     duration_ms: dto.duration_ms ?? null,
+    clip_name: dto.clip_name ?? null,
+    is_loop: dto.is_loop ?? false,
     created_at: dateOrEmpty(dto.created_at),
     updated_at: dateOrEmpty(dto.updated_at ?? dto.created_at),
   };
@@ -111,11 +117,37 @@ export function toGeneration(dto: GenerationDto): Generation {
     animation_id: dto.animation_id ?? null,
     credits_spent: dto.credits_spent,
     runpod_job_id: dto.runpod_job_id ?? null,
+    runpod_endpoint_id: dto.runpod_endpoint_id ?? null,
+    provider: dto.provider ?? null,
+    stage: dto.stage ?? null,
+    progress: dto.progress ?? null,
+    duration_seconds: dto.duration_seconds ?? null,
+    duration_ms: dto.duration_ms ?? null,
+    clip_name: dto.clip_name ?? null,
+    is_loop: dto.is_loop ?? null,
+    result: (dto.result as GenerationResultData | null | undefined) ?? null,
     seed: dto.seed ?? null,
     error: dto.error ?? null,
     completed_at: dto.completed_at ?? null,
     created_at: dateOrEmpty(dto.created_at),
     updated_at: dateOrEmpty(dto.updated_at ?? dto.created_at),
+  };
+}
+
+export function toGenerationOptions(
+  dto: GenerationOptionsDto,
+): GenerationOptions {
+  return {
+    character_providers: dto.character_providers.map((provider) => ({
+      id: provider.id,
+      label: provider.label,
+      description: provider.description ?? null,
+      cost_credits: provider.cost_credits,
+    })),
+    animation_cost_credits: dto.animation_cost_credits,
+    animation_duration_seconds: { ...dto.animation_duration_seconds },
+    max_prompt_length: dto.max_prompt_length,
+    max_clip_name_length: dto.max_clip_name_length,
   };
 }
 
@@ -167,27 +199,11 @@ export function toOverlay(dto: OverlayDto): Overlay {
     id: dto.id,
     user_id: dto.user_id,
     character_id: dto.character_id,
+    channel_id: dto.channel_id,
     token: dto.token,
+    ingest_token: dto.ingest_token ?? null,
     is_active: dto.is_active,
     settings: getOverlaySettings(dto.id, dto.token),
-    created_at: dateOrEmpty(dto.created_at),
-    updated_at: dateOrEmpty(dto.updated_at ?? dto.created_at),
-  };
-}
-
-export function toStreamSession(dto: StreamSessionDto): StreamSession {
-  return {
-    id: dto.id,
-    user_id: dto.user_id,
-    channel_id: dto.channel_id,
-    overlay_id: dto.overlay_id,
-    character_id: dto.character_id,
-    platform: dto.platform,
-    external_stream_id: dto.external_stream_id ?? null,
-    title: dto.title ?? null,
-    status: dto.status,
-    started_at: dto.started_at ?? null,
-    ended_at: dto.ended_at ?? null,
     created_at: dateOrEmpty(dto.created_at),
     updated_at: dateOrEmpty(dto.updated_at ?? dto.created_at),
   };
@@ -204,7 +220,7 @@ export function toLiveTrigger(dto: LiveTriggerDto): LiveTrigger {
     event_name: dto.event_name,
     animation_id: dto.animation_id ?? null,
     line: dto.line ?? null,
-    cooldown_seconds: dto.cooldown_seconds,
+    queue_ttl_seconds: dto.queue_ttl_seconds,
     priority: dto.priority,
     is_enabled: dto.is_enabled,
     created_at: dateOrEmpty(dto.created_at),
@@ -221,7 +237,7 @@ function parseAmount(value: string | number | null | undefined): number | null {
 export function toLiveEvent(dto: LiveEventDto): LiveEvent {
   return {
     id: dto.id,
-    session_id: dto.session_id,
+    overlay_id: dto.overlay_id,
     platform: dto.platform,
     event_type: dto.event_type,
     external_event_id: dto.external_event_id ?? null,
@@ -234,7 +250,6 @@ export function toLiveEvent(dto: LiveEventDto): LiveEvent {
     coin_value: dto.coin_value ?? null,
     amount: parseAmount(dto.amount),
     currency: dto.currency ?? null,
-    trigger_id: dto.trigger_id ?? null,
     status: dto.status,
     occurred_at: dto.occurred_at,
     processed_at: dto.processed_at ?? null,

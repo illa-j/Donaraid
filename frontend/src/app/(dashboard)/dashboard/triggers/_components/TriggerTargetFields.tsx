@@ -123,12 +123,15 @@ export function TriggerTargetFields({
             onChange={(event) => {
               const next = event.target.value as LiveEventType;
               eventTypeField.onChange(event);
-              if (next === 'subscription') {
-                setValue('event_key', 'default', { shouldValidate: true });
-                applyPresetName('default', getValues('platform'), next);
-              } else if (getValues('event_key') === 'default') {
+              const matchingPreset = getValues('event_key');
+              if (!matchingPreset) {
                 setValue('event_key', '', { shouldValidate: true });
               }
+              applyPresetName(
+                getValues('event_key'),
+                getValues('platform'),
+                next,
+              );
               setServerError(null);
             }}
           >

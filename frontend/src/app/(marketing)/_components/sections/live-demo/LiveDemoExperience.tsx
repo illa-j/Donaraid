@@ -8,6 +8,7 @@ import {
   type ChatLine,
   type Gift,
 } from '../../data/gifts';
+import type { BoltClipId } from '../../three/bolt-types';
 import { useBoltEngine } from '../../three/useBoltEngine';
 import { Paint } from '../../ui/Paint';
 import { GiftMenu } from './GiftMenu';
@@ -46,7 +47,7 @@ export function LiveDemoExperience() {
   const lineId = useRef(INITIAL_LINES.length);
   const frameRef = useRef<HTMLDivElement | null>(null);
 
-  const { containerRef, ready, play } = useBoltEngine({
+  const { containerRef, ready, play } = useBoltEngine<BoltClipId>({
     variant: 'stream',
     greet: true,
     tilt: false,

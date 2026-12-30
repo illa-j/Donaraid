@@ -10,7 +10,10 @@ export function OverlaysHelpCard() {
         can open it, so keep it private and rotate the token if it leaks.
       </p>
       <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
-        <li>Create an overlay and choose which character performs on it.</li>
+        <li>
+          Connect a live channel, then create an overlay and choose both the
+          character and the channel it listens to.
+        </li>
         <li>
           Press <strong className="font-extrabold text-ink">Customize</strong>{' '}
           to open the scene editor: pick a theme or upload your own image /
@@ -21,12 +24,16 @@ export function OverlaysHelpCard() {
           e.g. 1080 × 1920 for vertical, 1920 × 1080 for horizontal).
         </li>
         <li>
-          Create triggers in Triggers so incoming gifts, subscriptions and
-          memberships know which animation and line to play.
+          Create triggers in Triggers so incoming gifts, follows and paid
+          follows know which animation and line to play.
         </li>
         <li>
-          Test everything from Live studio → Send a test event while the preview
-          or overlay is open in another tab.
+          Copy the ingest token once after creating/rotating it, post events to
+          <code className="font-mono text-[12px]">
+            /api/v1/live/ingest
+          </code>{' '}
+          with the <code className="font-mono text-[12px]">X-Ingest-Token</code>{' '}
+          header, or use a test event from Live studio or the overlay card.
         </li>
       </ol>
       <p className="mt-2">

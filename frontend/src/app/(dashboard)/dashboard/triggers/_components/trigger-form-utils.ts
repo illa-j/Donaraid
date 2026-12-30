@@ -19,7 +19,7 @@ export function initialTriggerValues(
     event_name: trigger?.event_name ?? '',
     animation_id: trigger?.animation_id ?? '',
     line: trigger?.line ?? '',
-    cooldown_seconds: trigger?.cooldown_seconds ?? 0,
+    queue_ttl_seconds: trigger?.queue_ttl_seconds ?? 60,
     priority: trigger?.priority ?? 0,
     is_enabled: trigger?.is_enabled ?? true,
   };
@@ -30,12 +30,11 @@ export function buildTriggerInput(values: TriggerFormValues): LiveTriggerInput {
     character_id: values.character_id,
     platform: values.platform,
     event_type: values.event_type,
-    event_key:
-      values.event_type === 'subscription' ? 'default' : values.event_key,
+    event_key: values.event_key,
     event_name: values.event_name,
     animation_id: values.animation_id || null,
     line: values.line,
-    cooldown_seconds: values.cooldown_seconds,
+    queue_ttl_seconds: values.queue_ttl_seconds,
     priority: values.priority,
     is_enabled: values.is_enabled,
   };
@@ -47,7 +46,7 @@ export function presetNameUpdate(
   platform: LivePlatform,
   eventType: LiveEventType,
 ): string | null {
-  const normalizedKey = eventType === 'subscription' ? 'default' : key.trim();
+  const normalizedKey = key.trim();
   const preset = EVENT_PRESETS[platform].find(
     (item) =>
       item.eventType === eventType &&

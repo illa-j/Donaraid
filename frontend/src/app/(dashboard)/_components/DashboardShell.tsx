@@ -1,7 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Logo } from '@/shared/components/layout/Logo';
 import { DashboardMobileDrawer } from './shell/DashboardMobileDrawer';
 import { DashboardTopbar } from './shell/DashboardTopbar';
@@ -12,6 +18,8 @@ export function DashboardShell({ children }: { readonly children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = useRef(false);
+  const handleOpenMenu = useCallback(() => setMobileOpen(true), []);
+  const handleCloseMenu = useCallback(() => setMobileOpen(false), []);
 
   useEffect(() => {
     if (wasOpenRef.current && !mobileOpen) {
@@ -53,13 +61,11 @@ export function DashboardShell({ children }: { readonly children: ReactNode }) {
         <SidebarNavigation />
         <SidebarProfile />
       </aside>
-      {mobileOpen ? (
-        <DashboardMobileDrawer onClose={() => setMobileOpen(false)} />
-      ) : null}
+      {mobileOpen ? <DashboardMobileDrawer onClose={handleCloseMenu} /> : null}
       <div className="flex min-h-svh flex-col lg:pl-[252px]">
         <DashboardTopbar
           mobileOpen={mobileOpen}
-          onOpenMenu={() => setMobileOpen(true)}
+          onOpenMenu={handleOpenMenu}
           menuButtonRef={menuButtonRef}
         />
         <main

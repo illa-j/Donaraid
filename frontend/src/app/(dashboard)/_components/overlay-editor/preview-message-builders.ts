@@ -41,8 +41,7 @@ export function buildPreviewEventMessage(params: {
   | { readonly ok: false; readonly notice: Message } {
   const { input, characterId, previewPlatform, liveTriggers, animations } =
     params;
-  const key =
-    input.eventType === 'subscription' ? 'default' : input.eventKey.trim();
+  const key = input.eventKey.trim();
   if (!key) {
     return {
       ok: false,

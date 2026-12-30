@@ -1,15 +1,10 @@
 'use client';
 
 import { memo, type CSSProperties } from 'react';
-import type {
-  Animation,
-  Character,
-  LiveEvent,
-  LiveTrigger,
-  StreamSession,
-} from '../../(dashboard)/_lib/types';
+import type { Character } from '../../(dashboard)/_lib/types';
 import { resolveAnimationClip } from '../_lib/animation-clips';
-import type { EventEffectId, OverlaySettings } from '../_lib/scene-config';
+import type { OverlaySceneCue } from '../_lib/cue';
+import type { OverlaySettings } from '../_lib/scene-config';
 import { AmbientEffects } from './AmbientEffects';
 import { EventEffects } from './EventEffects';
 import { OverlayBackgroundLayer } from './OverlayBackgroundLayer';
@@ -22,26 +17,23 @@ import { useOverlaySceneEffects } from './useOverlaySceneEffects';
 interface OverlaySceneProps {
   readonly settings: OverlaySettings;
   readonly character: Character;
-  readonly session: StreamSession | null;
-  readonly queued: LiveEvent | null | undefined;
-  readonly trigger: LiveTrigger | undefined;
-  readonly animation: Animation | undefined;
-  readonly eventEffect: EventEffectId;
+  readonly cue: OverlaySceneCue | null;
+  readonly onClipFinished?: (clip: string) => void;
+  readonly onClipsChange?: (clips: readonly string[]) => void;
 }
 
 function OverlaySceneInner({
   settings,
   character,
-  session,
-  queued,
-  trigger,
-  animation,
-  eventEffect,
+  cue,
+  onClipFinished,
+  onClipsChange,
 }: OverlaySceneProps) {
   const { background, layout, effects } = settings;
   const accent = effects.accent;
-  const queuedId = queued?.id ?? null;
-  const queuedClip = resolveAnimationClip(animation ?? null);
+  const queuedId = cue?.id ?? null;
+  const queuedClip = resolveAnimationClip(cue?.animation ?? null);
+  const eventEffect = cue?.effect ?? 'none';
   const { sceneRef, worldRef, characterRef } = useOverlaySceneEffects(
     queuedId,
     queuedClip,
@@ -65,9 +57,7 @@ function OverlaySceneInner({
     '--bg-blur': background.blur,
   } as CSSProperties;
 
-  const bubbleNode = queued ? (
-    <OverlayBubble queued={queued} trigger={trigger} animation={animation} />
-  ) : null;
+  const bubbleNode = cue ? <OverlayBubble cue={cue} /> : null;
 
   return (
     <div
@@ -84,7 +74,7 @@ function OverlaySceneInner({
         accent={accent}
       />
       <div ref={worldRef} className="obs-world">
-        {queued && layout.showBubble && layout.bubblePosition === 'above'
+        {cue && layout.showBubble && layout.bubblePosition === 'above'
           ? bubbleNode
           : null}
         {layout.showCharacter ? (
@@ -92,22 +82,24 @@ function OverlaySceneInner({
             <OverlayCharacter
               character={character}
               controllerRef={characterRef}
+              onClipFinished={onClipFinished}
+              onClipsChange={onClipsChange}
             />
           </div>
         ) : null}
-        {queued && layout.showBubble && layout.bubblePosition === 'below'
+        {cue && layout.showBubble && layout.bubblePosition === 'below'
           ? bubbleNode
           : null}
       </div>
-      {queued && eventEffect !== 'none' ? (
+      {cue && eventEffect !== 'none' ? (
         <EventEffects
-          key={queued.id}
+          key={cue.id}
           effect={eventEffect}
           accent={accent}
           intensity={effects.intensity}
         />
       ) : null}
-      {!queued ? <OverlayIdleChip session={session} /> : null}
+      {!cue ? <OverlayIdleChip /> : null}
     </div>
   );
 }

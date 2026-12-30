@@ -3,33 +3,33 @@ import { useLiveEventStats } from '../../../_lib/selectors';
 import { DashIcon } from '../../../_components/DashIcon';
 
 function EventStatsInner() {
-  const { total, played, ignored, failed, queued } = useLiveEventStats();
+  const { total, queued, ignored, failed } = useLiveEventStats();
   const stats = [
     {
       label: 'Total events',
       value: total,
-      hint: `${queued} in queue now`,
+      hint: `${queued} received or queued`,
       icon: 'events' as const,
       bg: 'bg-white',
     },
     {
-      label: 'Played',
-      value: played,
-      hint: 'Finished on the overlay',
+      label: 'Queued',
+      value: queued,
+      hint: 'Matched and queued for overlay actions',
       icon: 'check' as const,
       bg: 'bg-mint',
     },
     {
       label: 'Ignored',
       value: ignored,
-      hint: 'No trigger or on cooldown',
+      hint: 'No enabled trigger matched',
       icon: 'close' as const,
       bg: 'bg-coin',
     },
     {
       label: 'Failed',
       value: failed,
-      hint: 'Dropped before playback',
+      hint: 'Could not enqueue actions',
       icon: 'spark' as const,
       bg: 'bg-white',
     },

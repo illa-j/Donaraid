@@ -37,7 +37,9 @@ export interface BoltEngineOptions {
   readonly tilt?: boolean;
   readonly signal?: AbortSignal;
   readonly onReady: () => void;
-  readonly onClipChange: (clip: BoltClipId) => void;
+  readonly onClipChange: (clip: string) => void;
+  /** Fired when a one-shot clip finishes naturally (before returning to idle). */
+  readonly onClipFinished?: (clip: string) => void;
 }
 
 export interface BoltPlayOptions {
@@ -46,7 +48,8 @@ export interface BoltPlayOptions {
 }
 
 export interface BoltEngine {
-  readonly play: (clip: BoltClipId, options?: BoltPlayOptions) => void;
+  readonly clips: readonly string[];
+  readonly play: (clip: string, options?: BoltPlayOptions) => void;
   /** Rotate the character around Y (radians). 0 faces the camera. */
   readonly setFacing: (yaw: number, immediate?: boolean) => void;
   readonly dispose: () => void;

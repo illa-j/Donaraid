@@ -1,12 +1,7 @@
 import { z } from 'zod';
-import type { LivePlatform } from './types';
-
+import type { CharacterProviderId, GenerationOptions } from './types';
 const livePlatformSchema = z.enum(['tiktok_live', 'youtube']);
-const liveEventTypeSchema = z.enum([
-  'gift',
-  'subscription',
-  'paid_subscription',
-]);
+const liveEventTypeSchema = z.enum(['gift', 'follow', 'paid_follow']);
 
 const wholeNumber = (message: string) =>
   z
@@ -75,8 +70,8 @@ export const triggerFormSchema = z
       .max(100, 'Event name must be 100 characters or fewer.'),
     animation_id: z.string(),
     line: z.string().trim().max(500, 'Line must be 500 characters or fewer.'),
-    cooldown_seconds: wholeNumber(
-      'Cooldown must be a whole number of seconds (0 or more).',
+    queue_ttl_seconds: wholeNumber(
+      'Queue TTL must be a whole number of seconds (0 or more).',
     ),
     priority: wholeNumber('Priority must be a whole number (0 or more).'),
     is_enabled: z.boolean(),
@@ -122,62 +117,132 @@ export const collectionFormSchema = z.object({
 });
 export type CollectionFormValues = z.infer<typeof collectionFormSchema>;
 
-const promptSchema = z
-  .string()
-  .trim()
-  .min(1, 'Write a short prompt first.')
-  .max(1024, 'Prompt must be 1024 characters or fewer.');
+export interface AnimationFormLimits {
+  minDuration: number;
+  maxDuration: number;
+  maxPromptLength: number;
+  maxClipNameLength: number;
+}
 
-export const characterGenerationFormSchema = z.object({
-  prompt: promptSchema,
-  image: z
-    .string()
-    .nullable()
-    .refine(
-      (value) => Boolean(value),
-      'Upload a photo so the model knows what to build.',
-    ),
-});
-export type CharacterGenerationFormValues = z.infer<
-  typeof characterGenerationFormSchema
->;
+export const DEFAULT_ANIMATION_FORM_LIMITS: AnimationFormLimits = {
+  minDuration: 2,
+  maxDuration: 10,
+  maxPromptLength: 1024,
+  maxClipNameLength: 40,
+};
 
-export const animationGenerationFormSchema = z.object({
-  character_id: z.string().min(1, 'Choose a character for this animation.'),
-  prompt: promptSchema,
-});
+export function animationFormLimits(
+  options: GenerationOptions,
+): AnimationFormLimits {
+  return {
+    minDuration: options.animation_duration_seconds.min,
+    maxDuration: options.animation_duration_seconds.max,
+    maxPromptLength: options.max_prompt_length,
+    maxClipNameLength: options.max_clip_name_length,
+  };
+}
+
+const CLIP_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
+
+export function createCharacterGenerationFormSchema(maxPromptLength = 1024) {
+  return z.object({
+    provider: z.enum(['hunyuan', 'hy3d36'], {
+      error: 'Choose a character provider.',
+    }),
+    prompt: z
+      .string()
+      .trim()
+      .min(1, 'Write a short prompt first.')
+      .max(
+        maxPromptLength,
+        `Prompt must be ${maxPromptLength} characters or fewer.`,
+      ),
+    image: z
+      .string()
+      .nullable()
+      .refine(
+        (value) => Boolean(value),
+        'Upload a photo so the model knows what to build.',
+      ),
+  });
+}
+export const characterGenerationFormSchema =
+  createCharacterGenerationFormSchema();
+export interface CharacterGenerationFormValues {
+  provider: CharacterProviderId;
+  prompt: string;
+  image: string | null;
+}
+
+function animationFieldShape(limits: AnimationFormLimits) {
+  return {
+    prompt: z
+      .string()
+      .trim()
+      .min(1, 'Write a short prompt first.')
+      .max(
+        limits.maxPromptLength,
+        `Prompt must be ${limits.maxPromptLength} characters or fewer.`,
+      ),
+    duration_seconds: z
+      .number({ error: 'Duration must be a whole number of seconds.' })
+      .int('Duration must be a whole number of seconds.')
+      .min(
+        limits.minDuration,
+        `Duration must be at least ${limits.minDuration} seconds.`,
+      )
+      .max(
+        limits.maxDuration,
+        `Duration must be ${limits.maxDuration} seconds or fewer.`,
+      ),
+    clip_name: z
+      .string()
+      .trim()
+      .min(1, 'Clip name is required.')
+      .max(
+        limits.maxClipNameLength,
+        `Clip name must be ${limits.maxClipNameLength} characters or fewer.`,
+      )
+      .regex(
+        CLIP_NAME_PATTERN,
+        'Use lowercase letters, numbers, _ or - (starting with a letter or number).',
+      ),
+    is_loop: z.boolean(),
+  };
+}
+
+export function createAnimationGenerationFormSchema(
+  limits: AnimationFormLimits = DEFAULT_ANIMATION_FORM_LIMITS,
+) {
+  return z.object({
+    character_id: z.string().min(1, 'Choose a character for this animation.'),
+    ...animationFieldShape(limits),
+  });
+}
+export const animationGenerationFormSchema =
+  createAnimationGenerationFormSchema();
 export type AnimationGenerationFormValues = z.infer<
   typeof animationGenerationFormSchema
 >;
 
-export const animationPromptFormSchema = z.object({
-  prompt: promptSchema,
-});
+export function createAnimationPromptFormSchema(
+  limits: AnimationFormLimits = DEFAULT_ANIMATION_FORM_LIMITS,
+) {
+  return z.object(animationFieldShape(limits));
+}
+export const animationPromptFormSchema = createAnimationPromptFormSchema();
 export type AnimationPromptFormValues = z.infer<
   typeof animationPromptFormSchema
 >;
 
 export const overlayFormSchema = z.object({
   character_id: z.string().min(1, 'Choose a character for the overlay.'),
+  channel_id: z.string().min(1, 'Choose an active channel for the overlay.'),
 });
 export type OverlayFormValues = z.infer<typeof overlayFormSchema>;
 
-export const goLiveFormSchema = z.object({
-  channel_id: z
-    .string()
-    .min(1, 'Connect and activate a channel before going live.'),
-  overlay_id: z
-    .string()
-    .min(1, 'Create and activate an overlay before going live.'),
-  title: z
-    .string()
-    .trim()
-    .max(255, 'Stream title must be 255 characters or fewer.'),
-});
-export type GoLiveFormValues = z.infer<typeof goLiveFormSchema>;
-
-export function createTestEventFormSchema(platform: LivePlatform) {
-  return z
+export const createTestEventFormSchema = () =>
+  z
     .object({
       event_type: liveEventTypeSchema,
       event_key: z
@@ -206,9 +271,8 @@ export function createTestEventFormSchema(platform: LivePlatform) {
         .max(8, 'Currency must be 8 characters or fewer.'),
     })
     .superRefine((value, ctx) => {
-      if (value.event_type === 'gift') {
-        const parsed =
-          value.quantity === '' ? Number.NaN : Number(value.quantity);
+      if (value.event_type === 'gift' && value.quantity !== '') {
+        const parsed = Number(value.quantity);
         if (!Number.isInteger(parsed) || parsed < 1) {
           ctx.addIssue({
             code: 'custom',
@@ -217,9 +281,7 @@ export function createTestEventFormSchema(platform: LivePlatform) {
           });
         }
       }
-      const usesCoins =
-        platform === 'tiktok_live' && value.event_type === 'gift';
-      if (usesCoins && value.coin_value !== '') {
+      if (value.coin_value !== '') {
         const parsed = Number(value.coin_value);
         if (!Number.isInteger(parsed) || parsed < 0) {
           ctx.addIssue({
@@ -229,11 +291,16 @@ export function createTestEventFormSchema(platform: LivePlatform) {
           });
         }
       }
-      const usesAmount =
-        platform === 'youtube' &&
-        (value.event_type === 'gift' ||
-          value.event_type === 'paid_subscription');
-      if (usesAmount && value.amount !== '') {
+      const hasAmount = value.amount !== '';
+      const hasCurrency = value.currency !== '';
+      if (hasAmount !== hasCurrency) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [hasAmount ? 'currency' : 'amount'],
+          message: 'Amount and currency must be provided together.',
+        });
+      }
+      if (hasAmount) {
         const parsed = Number(value.amount);
         if (!Number.isFinite(parsed) || parsed <= 0) {
           ctx.addIssue({
@@ -243,8 +310,14 @@ export function createTestEventFormSchema(platform: LivePlatform) {
           });
         }
       }
+      if (hasCurrency && !/^[A-Za-z]{3,8}$/.test(value.currency)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['currency'],
+          message: 'Currency must be 3–8 letters, e.g. USD.',
+        });
+      }
     });
-}
 export type TestEventFormValues = z.infer<
   ReturnType<typeof createTestEventFormSchema>
 >;

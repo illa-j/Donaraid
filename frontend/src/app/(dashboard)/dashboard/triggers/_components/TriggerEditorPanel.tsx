@@ -1,10 +1,10 @@
 'use client';
 
-import type { RefObject } from 'react';
+import { memo, type RefObject } from 'react';
 import type { Character, LiveTrigger } from '../../../_lib/types';
 import { TriggerForm } from './TriggerForm';
 
-export function TriggerEditorPanel({
+function TriggerEditorPanelInner({
   formRef,
   editingTrigger,
   characters,
@@ -49,3 +49,5 @@ export function TriggerEditorPanel({
     </div>
   );
 }
+
+export const TriggerEditorPanel = memo(TriggerEditorPanelInner);

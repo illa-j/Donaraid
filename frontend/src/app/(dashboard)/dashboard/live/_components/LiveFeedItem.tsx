@@ -2,19 +2,13 @@
 
 import { memo } from 'react';
 import { formatDateTime } from '../../../_lib/format';
-import type { LiveEvent, LiveTrigger } from '../../../_lib/types';
+import type { LiveEvent } from '../../../_lib/types';
 import {
   EventTypeBadge,
   LiveEventStatusBadge,
 } from '../../../_components/StatusBadge';
 
-function LiveFeedItemInner({
-  event,
-  trigger,
-}: {
-  readonly event: LiveEvent;
-  readonly trigger: LiveTrigger | undefined;
-}) {
+function LiveFeedItemInner({ event }: { readonly event: LiveEvent }) {
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
@@ -31,9 +25,8 @@ function LiveFeedItemInner({
         </span>
       </p>
       <p className="mt-0.5 text-[12px] font-semibold break-words text-ink/65">
-        @{event.actor_username}
-        {trigger ? ` · ${trigger.event_name}` : ' · no trigger'}
-        {event.quantity ? ` · ×${event.quantity}` : ''}
+        @{event.actor_username ?? event.actor_display_name ?? 'unknown'}
+        {event.quantity !== null ? ` · ×${event.quantity}` : ''}
         {event.coin_value !== null ? ` · ${event.coin_value} coins` : ''}
         {event.amount !== null
           ? ` · ${event.currency ?? 'USD'} ${event.amount.toFixed(2)}`

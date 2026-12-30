@@ -2,8 +2,6 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { server } from './mocks/server';
-import { resetDemoGenerationsStoreForTests } from '@/app/(dashboard)/_lib/demo-generations-store';
-import { resetDemoLiveStoreForTests } from '@/app/(dashboard)/_lib/demo-live-store';
 import { resetOverlaySettingsStoreForTests } from '@/app/(dashboard)/_lib/overlay-settings-store';
 
 class MockIntersectionObserver {
@@ -70,8 +68,6 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   vi.useRealTimers();
-  resetDemoGenerationsStoreForTests();
-  resetDemoLiveStoreForTests();
   resetOverlaySettingsStoreForTests();
   window.localStorage.clear();
   window.sessionStorage.clear();

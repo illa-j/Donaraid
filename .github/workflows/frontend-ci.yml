@@ -52,6 +52,7 @@ jobs:
           docker compose -f infra/docker-compose.base.yml -f infra/docker-compose.dev.yml --env-file backend/.env logs
           exit 1
       - run: node ../infra/scripts/dev-seed.mjs
+      - run: node ../infra/scripts/seed-admin.mjs
       - run: npm run test:contract
         env:
           CONTRACT_API_URL: http://127.0.0.1:8000

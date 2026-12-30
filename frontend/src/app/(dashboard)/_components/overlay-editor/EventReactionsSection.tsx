@@ -50,11 +50,11 @@ function EventReactionsSectionInner({
       </div>
       <p className="mt-1 text-[13px] leading-relaxed text-ink/65">
         <strong className="font-extrabold text-ink">What it is:</strong> the
-        visual burst played when a trigger fires. A reaction is visual only — it
+        visual burst shown when a trigger fires. A reaction is visual only — it
         does not change the animation or line, those belong to the Trigger in
         Triggers. Pick one or more effects for each event type; several effects
-        cycle or shuffle so repeated subscriptions never feel identical. Then
-        override any individual gift, subscription or membership trigger below.
+        cycle or shuffle so repeated follows never feel identical. Then override
+        any individual gift, follow or paid follow trigger below.
       </p>
       <div className="mt-3 flex flex-col gap-3">
         {OVERLAY_EVENT_TYPES.map((type) => (
@@ -77,7 +77,7 @@ function EventReactionsSectionInner({
           </span>
         </div>
         <p className="mt-1 text-[13px] leading-relaxed text-ink/65">
-          Every gift, subscription or membership rule can have its own reaction
+          Every gift, follow or paid follow rule can have its own reaction
           playlist. Open a rule to edit it; custom overrides win over the
           event-type default.
         </p>
@@ -90,7 +90,7 @@ function EventReactionsSectionInner({
             >
               Create triggers
             </Link>{' '}
-            to assign reactions to each gift or subscription.
+            to assign reactions to each gift, follow or paid follow.
           </p>
         ) : (
           <ul className="mt-3 flex list-none flex-col gap-2">

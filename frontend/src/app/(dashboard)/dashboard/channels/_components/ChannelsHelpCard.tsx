@@ -28,15 +28,16 @@ export function ChannelsHelpCard() {
       </div>
       <p className="mt-2">
         <strong className="font-extrabold text-ink">Active</strong> means the
-        channel can be used to start a live session in Live studio. Inactive
-        channels stay saved but cannot go live. You cannot deactivate or delete
-        a channel while a session using it is live.
+        channel can be bound to an overlay and receive events from it. Inactive
+        channels stay saved, but overlays bound to them cannot ingest events
+        until the channel is activated again.
       </p>
       <p className="mt-2">
         <strong className="font-extrabold text-ink">How to start:</strong> 1)
-        connect the channel here → 2) create an overlay and customize its scene
-        → 3) add triggers for your character → 4) start a session in Live studio
-        and send a test event.
+        connect and activate the channel here → 2) create an overlay bound to it
+        and customize its scene → 3) add triggers for your character → 4) open
+        the overlay or copy its OBS URL and send a test event from Live studio
+        or the ingest API.
       </p>
     </HelpCard>
   );

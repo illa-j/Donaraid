@@ -1,25 +1,34 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import { channelLabel } from '../../../_lib/live';
 import {
-  useAnimations,
   useCharacters,
   useHydrated,
+  useLiveChannels,
   useLiveEvents,
-  useLiveTriggers,
-  useStreamSessions,
+  useOverlays,
 } from '../../../_lib/selectors';
 import { DashIcon } from '../../../_components/DashIcon';
 import { EmptyState } from '../../../_components/EmptyState';
 import { PageHeader } from '../../../_components/PageHeader';
 import { EventCard } from './EventCard';
-import { EventFilters, type EventFilterValues } from './EventFilters';
+import {
+  createEventSearchIndex,
+  filterAndSortEvents,
+} from './event-list-utils';
+import {
+  EventFilters,
+  type EventFilterValues,
+  type EventOverlayOption,
+} from './EventFilters';
 import { EventStats } from './EventStats';
 import { LiveEventsHelpCard } from './LiveEventsHelpCard';
 
 const INITIAL_FILTERS: EventFilterValues = {
   query: '',
+  overlayFilter: 'all',
   statusFilter: 'all',
   typeFilter: 'all',
   platformFilter: 'all',
@@ -28,37 +37,51 @@ const INITIAL_FILTERS: EventFilterValues = {
 export function LiveEventsView() {
   const hydrated = useHydrated();
   const allEvents = useLiveEvents();
-  const triggers = useLiveTriggers();
-  const sessions = useStreamSessions();
+  const overlays = useOverlays();
   const characters = useCharacters();
-  const animations = useAnimations();
+  const channels = useLiveChannels();
   const [filters, setFilters] = useState<EventFilterValues>(INITIAL_FILTERS);
-  const { query, statusFilter, typeFilter, platformFilter } = filters;
+  const deferredQuery = useDeferredValue(filters.query);
+  const { query, overlayFilter, statusFilter, typeFilter, platformFilter } =
+    filters;
 
-  const events = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return [...allEvents]
-      .filter((event) => {
-        if (statusFilter !== 'all' && event.status !== statusFilter)
-          return false;
-        if (typeFilter !== 'all' && event.event_type !== typeFilter)
-          return false;
-        if (platformFilter !== 'all' && event.platform !== platformFilter)
-          return false;
-        if (!needle) return true;
-        return (
-          event.event_name.toLowerCase().includes(needle) ||
-          event.event_key.toLowerCase().includes(needle) ||
-          (event.actor_username ?? '').toLowerCase().includes(needle) ||
-          (event.actor_display_name ?? '').toLowerCase().includes(needle)
+  const overlayOptions = useMemo<readonly EventOverlayOption[]>(
+    () =>
+      overlays.map((overlay) => {
+        const character = characters.find(
+          (item) => item.id === overlay.character_id,
         );
-      })
-      .sort(
-        (a, b) =>
-          b.occurred_at.localeCompare(a.occurred_at) ||
-          b.id.localeCompare(a.id),
-      );
-  }, [allEvents, query, statusFilter, typeFilter, platformFilter]);
+        const channel = channels.find((item) => item.id === overlay.channel_id);
+        return {
+          id: overlay.id,
+          label: `${character?.name ?? 'Overlay'} · ${
+            channel ? channelLabel(channel) : overlay.id.slice(0, 8)
+          }`,
+        };
+      }),
+    [channels, characters, overlays],
+  );
+
+  const eventIndex = useMemo(
+    () => createEventSearchIndex(allEvents),
+    [allEvents],
+  );
+  const events = useMemo(
+    () =>
+      filterAndSortEvents(
+        eventIndex,
+        { overlayFilter, statusFilter, typeFilter, platformFilter },
+        deferredQuery,
+      ),
+    [
+      deferredQuery,
+      eventIndex,
+      overlayFilter,
+      platformFilter,
+      statusFilter,
+      typeFilter,
+    ],
+  );
 
   if (!hydrated) {
     return (
@@ -70,17 +93,21 @@ export function LiveEventsView() {
 
   const hasFilters =
     query.trim() !== '' ||
+    overlayFilter !== 'all' ||
     statusFilter !== 'all' ||
     typeFilter !== 'all' ||
     platformFilter !== 'all';
   const clearFilters = () => setFilters(INITIAL_FILTERS);
+  const overlayLabels = new Map(
+    overlayOptions.map((option) => [option.id, option.label]),
+  );
 
   return (
     <div>
       <PageHeader
         eyebrow="Live"
         title="Live events"
-        description="Journal of every incoming TikTok Live and YouTube event: who sent it, which trigger matched, its queue status and what played. Duplicate external event IDs are ignored per session."
+        description="Journal of every incoming TikTok Live and YouTube event: which overlay received it, who sent it, its type and key, value and queue status. Duplicate event IDs are ignored per overlay."
         actions={
           <>
             <Link href="/dashboard/live" className="dash-btn dash-btn--primary">
@@ -101,6 +128,7 @@ export function LiveEventsView() {
       <EventStats />
       <EventFilters
         values={filters}
+        overlays={overlayOptions}
         shown={events.length}
         total={allEvents.length}
         hasFilters={hasFilters}
@@ -114,7 +142,7 @@ export function LiveEventsView() {
           <EmptyState
             icon="events"
             title="No live events yet"
-            description="Events land here when platforms send gifts, follows and memberships. Start a session in Live studio and send a test event to see the full pipeline."
+            description="Events land here when platforms or your ingest tool send gifts, follows and paid follows. Open Live studio and send a test event to see the full pipeline."
             action={
               <Link
                 href="/dashboard/live"
@@ -131,7 +159,7 @@ export function LiveEventsView() {
           <EmptyState
             icon="events"
             title="No events match these filters"
-            description="Try another search, status, event type or platform."
+            description="Try another search, overlay, status, event type or platform."
             action={
               <button
                 type="button"
@@ -145,30 +173,13 @@ export function LiveEventsView() {
         </div>
       ) : (
         <ul className="flex list-none flex-col gap-4">
-          {events.map((event) => {
-            const trigger = event.trigger_id
-              ? triggers.find((item) => item.id === event.trigger_id)
-              : undefined;
-            const session = sessions.find(
-              (item) => item.id === event.session_id,
-            );
-            const character = characters.find(
-              (item) => item.id === session?.character_id,
-            );
-            const animation = trigger?.animation_id
-              ? animations.find((item) => item.id === trigger.animation_id)
-              : undefined;
-            return (
-              <EventCard
-                key={event.id}
-                event={event}
-                trigger={trigger}
-                session={session}
-                character={character}
-                animation={animation}
-              />
-            );
-          })}
+          {events.map((event) => (
+            <EventCard
+              key={event.id}
+              event={event}
+              overlayLabel={overlayLabels.get(event.overlay_id)}
+            />
+          ))}
         </ul>
       )}
     </div>

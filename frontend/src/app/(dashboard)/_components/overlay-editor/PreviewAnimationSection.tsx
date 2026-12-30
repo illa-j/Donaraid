@@ -1,8 +1,6 @@
 'use client';
 
 import { memo } from 'react';
-import type { BoltClipId } from '@/app/(marketing)/_components/three/bolt-types';
-import { OVERLAY_ANIMATION_CLIPS } from '@/app/overlay/_lib/animation-clips';
 import { DashIcon } from '../DashIcon';
 import type { PreviewController } from './usePreviewController';
 
@@ -13,7 +11,8 @@ function PreviewAnimationSectionInner({
   readonly overlayId: string;
   readonly preview: PreviewController;
 }) {
-  const { previewClip, setPreviewClip, sendPreviewClip } = preview;
+  const { previewClip, setPreviewClip, sendPreviewClip, previewClips } =
+    preview;
   return (
     <section
       aria-labelledby="overlay-preview-animation-heading"
@@ -27,14 +26,14 @@ function PreviewAnimationSectionInner({
           Preview animation
         </h3>
         <span className="dash-badge dash-badge--neutral">
-          {OVERLAY_ANIMATION_CLIPS.length} 3D clips
+          {previewClips.length} 3D clip{previewClips.length === 1 ? '' : 's'}
         </span>
       </div>
       <p className="mt-1 text-[13px] leading-relaxed text-ink/65">
         <strong className="font-extrabold text-ink">What it is:</strong> plays a
-        baked 3D clip directly on the character in the preview — handy for
-        checking animations before assigning them to a trigger. Triggers choose
-        their clip through the Animation field.
+        clip by name directly on the character in the preview. Clips come from
+        this character&apos;s generated animations; the built-in Bolt clip list
+        is only a fallback when there are none.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label
@@ -48,12 +47,12 @@ function PreviewAnimationSectionInner({
           className="dash-select min-w-0 flex-1"
           value={previewClip}
           onChange={(event) => {
-            const clip = event.target.value as BoltClipId;
+            const clip = event.target.value;
             setPreviewClip(clip);
             sendPreviewClip(clip);
           }}
         >
-          {OVERLAY_ANIMATION_CLIPS.map((clip) => (
+          {previewClips.map((clip) => (
             <option key={clip.id} value={clip.id}>
               {clip.label}
             </option>

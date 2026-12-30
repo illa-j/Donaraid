@@ -8,15 +8,15 @@ import { DashIcon } from '../../../../_components/DashIcon';
 const STEPS = [
   {
     title: 'Queued & processing',
-    text: 'The demo job moves through the studio pipeline in this browser until RunPod is connected.',
+    text: 'The job is queued and runs on the backend. Follow its stage, progress and status in Generations.',
   },
   {
     title: 'Character created',
-    text: 'When processing finishes, a private character appears in your cast with your photo as its preview.',
+    text: 'When it finishes, a private character appears in your cast with its generated 3D model and preview.',
   },
   {
     title: 'Animate & publish',
-    text: 'Open the character to add animations, edit its profile or make it public.',
+    text: 'If the character is rigged, generate custom clips, then edit its profile or make it public.',
   },
 ];
 

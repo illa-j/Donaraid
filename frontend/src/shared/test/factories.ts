@@ -3,14 +3,16 @@ import type {
   CharacterDto,
   CollectionDto,
   GenerationDto,
+  GenerationOptionsDto,
   LiveChannelDto,
   LiveEventDto,
   LiveTriggerDto,
+  OverlayActionDto,
   OverlayDto,
   PaymentDto,
   PublicOverlayDto,
-  StreamSessionDto,
   TransactionDto,
+  UploadPresignResponseDto,
   UserDto,
   WalletDto,
 } from '@/app/(dashboard)/_lib/api/schemas';
@@ -57,6 +59,9 @@ export function makeCharacter(
     description: 'Friendly studio robot',
     model_url: 'https://cdn.donaraid.example/characters/bolt.glb',
     preview_url: 'https://cdn.donaraid.example/characters/bolt-cutout.webp',
+    rig_fbx_url: 'https://cdn.donaraid.example/characters/bolt.fbx',
+    rigged_model_url: 'https://cdn.donaraid.example/characters/bolt-rigged.glb',
+    is_rigged: true,
     is_public: true,
     created_at: TEST_DATE,
     updated_at: TEST_DATE,
@@ -74,6 +79,8 @@ export function makeAnimation(
     description: 'A friendly wave',
     file_url: 'https://cdn.donaraid.example/characters/bolt.glb',
     duration_ms: 3000,
+    clip_name: 'wave',
+    is_loop: false,
     created_at: TEST_DATE,
     updated_at: TEST_DATE,
     ...overrides,
@@ -108,9 +115,17 @@ export function makeGeneration(
     input_image_url: null,
     character_id: 'char-1',
     animation_id: 'anim-1',
-    credits_spent: 10,
+    credits_spent: 25,
     runpod_job_id: null,
     runpod_endpoint_id: null,
+    provider: 'hymotion',
+    stage: null,
+    progress: 100,
+    duration_seconds: 3,
+    duration_ms: 3000,
+    clip_name: 'wave',
+    is_loop: false,
+    result: null,
     seed: null,
     error: null,
     completed_at: TEST_DATE,
@@ -178,7 +193,9 @@ export function makeOverlay(overrides: Partial<OverlayDto> = {}): OverlayDto {
     id: 'ovl-1',
     user_id: 'user-1',
     character_id: 'char-1',
+    channel_id: 'chan-1',
     token: 'a'.repeat(64),
+    ingest_token: null,
     is_active: true,
     created_at: TEST_DATE,
     updated_at: TEST_DATE,
@@ -186,23 +203,16 @@ export function makeOverlay(overrides: Partial<OverlayDto> = {}): OverlayDto {
   };
 }
 
-export function makeStreamSession(
-  overrides: Partial<StreamSessionDto> = {},
-): StreamSessionDto {
+export function makeOverlayAction(
+  overrides: Partial<OverlayActionDto> = {},
+): OverlayActionDto {
   return {
-    id: 'sess-1',
-    user_id: 'user-1',
-    channel_id: 'chan-1',
-    overlay_id: 'ovl-1',
-    character_id: 'char-1',
-    platform: 'tiktok_live',
-    external_stream_id: 'demo_101',
-    title: 'Demo session',
-    status: 'ended',
-    started_at: TEST_DATE,
-    ended_at: TEST_DATE,
-    created_at: TEST_DATE,
-    updated_at: TEST_DATE,
+    action_id: 'act-1',
+    animation_id: 'anim-1',
+    line: 'Aww, a rose for me?',
+    duration_ms: 3000,
+    priority: 10,
+    expires_at: null,
     ...overrides,
   };
 }
@@ -220,7 +230,7 @@ export function makeLiveTrigger(
     event_name: 'Rose',
     animation_id: 'anim-1',
     line: 'Aww, a rose for me?',
-    cooldown_seconds: 0,
+    queue_ttl_seconds: 60,
     priority: 10,
     is_enabled: true,
     created_at: TEST_DATE,
@@ -234,7 +244,7 @@ export function makeLiveEvent(
 ): LiveEventDto {
   return {
     id: 'evt-1',
-    session_id: 'sess-1',
+    overlay_id: 'ovl-1',
     platform: 'tiktok_live',
     event_type: 'gift',
     external_event_id: 'ext-1',
@@ -247,8 +257,7 @@ export function makeLiveEvent(
     coin_value: 1,
     amount: null,
     currency: null,
-    trigger_id: 'trg-1',
-    status: 'played',
+    status: 'queued',
     occurred_at: TEST_DATE,
     processed_at: TEST_DATE,
     created_at: TEST_DATE,
@@ -264,9 +273,50 @@ export function makePublicOverlay(
   return {
     id: 'ovl-1',
     character_id: character.id,
+    channel_id: 'chan-1',
     is_active: true,
     character,
     animations: [makeAnimation()],
+    ...overrides,
+  };
+}
+
+export function makeGenerationOptions(
+  overrides: Partial<GenerationOptionsDto> = {},
+): GenerationOptionsDto {
+  return {
+    character_providers: [
+      {
+        id: 'hunyuan',
+        label: 'Hunyuan 2.1',
+        description: 'Local studio model — balanced quality and cost.',
+        cost_credits: 40,
+      },
+      {
+        id: 'hy3d36',
+        label: 'Hy3D 3.6',
+        description: 'Tencent API — higher detail for complex references.',
+        cost_credits: 600,
+      },
+    ],
+    animation_cost_credits: 25,
+    animation_duration_seconds: { min: 2, max: 10, default: 3 },
+    max_prompt_length: 1024,
+    max_clip_name_length: 40,
+    ...overrides,
+  };
+}
+
+export function makeUploadPresign(
+  overrides: Partial<UploadPresignResponseDto> = {},
+): UploadPresignResponseDto {
+  return {
+    upload_url: 'https://uploads.example/upload',
+    method: 'PUT',
+    headers: { 'Content-Type': 'image/png' },
+    key: 'users/user-1/uploads/upload.png',
+    public_url: 'https://cdn.donaraid.example/users/user-1/uploads/upload.png',
+    expires_at: TEST_DATE,
     ...overrides,
   };
 }

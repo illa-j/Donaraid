@@ -2,6 +2,41 @@ import type { OverlaySettings } from '../../overlay/_lib/scene-config';
 
 export type GenerationType = 'character' | 'animation';
 
+export type GenerationProvider = 'hunyuan' | 'hy3d36' | 'hymotion';
+export type CharacterProviderId = 'hunyuan' | 'hy3d36';
+
+export interface GenerationProviderOption {
+  id: CharacterProviderId;
+  label: string;
+  description: string | null;
+  cost_credits: number;
+}
+
+export interface GenerationDurationLimits {
+  min: number;
+  max: number;
+  default: number;
+}
+
+export interface GenerationOptions {
+  character_providers: GenerationProviderOption[];
+  animation_cost_credits: number;
+  animation_duration_seconds: GenerationDurationLimits;
+  max_prompt_length: number;
+  max_clip_name_length: number;
+}
+
+export interface GenerationRigResult {
+  ok: boolean;
+  seed: number | null;
+  error: string | null;
+}
+
+export interface GenerationResultData {
+  readonly rig?: GenerationRigResult | null;
+  readonly [key: string]: unknown;
+}
+
 export type GenerationStatus =
   | 'pending'
   | 'queued'
@@ -44,6 +79,9 @@ export interface Character {
   description: string | null;
   model_url: string;
   preview_url: string | null;
+  rig_fbx_url: string | null;
+  rigged_model_url: string | null;
+  is_rigged: boolean;
   is_public: boolean;
   created_at: string;
   updated_at: string;
@@ -56,6 +94,8 @@ export interface Animation {
   description: string | null;
   file_url: string;
   duration_ms: number | null;
+  clip_name: string | null;
+  is_loop: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -82,12 +122,26 @@ export interface Generation {
   animation_id: string | null;
   credits_spent: number;
   runpod_job_id: string | null;
+  runpod_endpoint_id: string | null;
+  provider: GenerationProvider | null;
+  stage: string | null;
+  progress: number | null;
+  duration_seconds: number | null;
+  duration_ms: number | null;
+  clip_name: string | null;
+  is_loop: boolean | null;
+  result: GenerationResultData | null;
   seed: number | null;
   error: string | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;
 }
+
+export type CharacterGenerationJob = Pick<
+  Generation,
+  'id' | 'prompt' | 'status'
+>;
 
 export interface Transaction {
   id: string;
@@ -114,12 +168,9 @@ export interface Payment {
 
 export type LivePlatform = 'tiktok_live' | 'youtube';
 
-export type LiveEventType = 'gift' | 'subscription' | 'paid_subscription';
+export type LiveEventType = 'gift' | 'follow' | 'paid_follow';
 
-export type StreamStatus = 'scheduled' | 'live' | 'ended' | 'failed';
-
-export type LiveEventStatus =
-  'received' | 'queued' | 'played' | 'ignored' | 'failed';
+export type LiveEventStatus = 'received' | 'queued' | 'ignored' | 'failed';
 
 export interface LiveChannel {
   id: string;
@@ -139,26 +190,13 @@ export interface Overlay {
   id: string;
   user_id: string;
   character_id: string;
+  channel_id: string;
   token: string;
+  /** Only returned by create/rotate responses; null on list/GET. */
+  ingest_token: string | null;
   is_active: boolean;
   /** Local-only scene configuration (browser storage, no backend coupling). */
   settings: OverlaySettings;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface StreamSession {
-  id: string;
-  user_id: string;
-  channel_id: string;
-  overlay_id: string;
-  character_id: string;
-  platform: LivePlatform;
-  external_stream_id: string | null;
-  title: string | null;
-  status: StreamStatus;
-  started_at: string | null;
-  ended_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -173,7 +211,7 @@ export interface LiveTrigger {
   event_name: string;
   animation_id: string | null;
   line: string | null;
-  cooldown_seconds: number;
+  queue_ttl_seconds: number;
   priority: number;
   is_enabled: boolean;
   created_at: string;
@@ -182,7 +220,7 @@ export interface LiveTrigger {
 
 export interface LiveEvent {
   id: string;
-  session_id: string;
+  overlay_id: string;
   platform: LivePlatform;
   event_type: LiveEventType;
   external_event_id: string | null;
@@ -195,7 +233,6 @@ export interface LiveEvent {
   coin_value: number | null;
   amount: number | null;
   currency: string | null;
-  trigger_id: string | null;
   status: LiveEventStatus;
   occurred_at: string;
   processed_at: string | null;
@@ -203,13 +240,12 @@ export interface LiveEvent {
   updated_at: string;
 }
 
-export interface LiveIncomingEventInput {
-  session_id?: string;
-  platform: LivePlatform;
-  event_type: LiveEventType;
+export interface LiveEventIngestInput {
+  event_id?: string | null;
+  type: LiveEventType;
   event_key: string;
-  event_name?: string;
-  external_event_id?: string | null;
+  event_name?: string | null;
+  occurred_at?: string | null;
   actor_external_id?: string | null;
   actor_username?: string | null;
   actor_display_name?: string | null;
@@ -217,6 +253,22 @@ export interface LiveIncomingEventInput {
   coin_value?: number | null;
   amount?: number | null;
   currency?: string | null;
+}
+
+export interface LiveEventIngestResponse {
+  event_id: string;
+  status: LiveEventStatus;
+  duplicate: boolean;
+  actions_created: number;
+}
+
+export interface OverlayAction {
+  action_id: string;
+  animation_id: string | null;
+  line: string | null;
+  duration_ms: number | null;
+  priority: number;
+  expires_at: string | null;
 }
 
 export interface LiveTriggerInput {
@@ -227,54 +279,26 @@ export interface LiveTriggerInput {
   event_name: string;
   animation_id?: string | null;
   line?: string | null;
-  cooldown_seconds: number;
+  queue_ttl_seconds: number;
   priority: number;
   is_enabled: boolean;
 }
 
-export interface DashboardState {
-  version: 1;
-  user: DashboardUser;
-  wallet: Wallet;
-  characters: Character[];
-  animations: Animation[];
-  collections: Collection[];
-  generations: Generation[];
-  transactions: Transaction[];
-  payments: Payment[];
-  live_channels: LiveChannel[];
-  overlays: Overlay[];
-  stream_sessions: StreamSession[];
-  live_triggers: LiveTrigger[];
-  live_events: LiveEvent[];
-}
-
-export interface LiveEventResult {
-  ok: boolean;
-  error?: string;
-  state?: DashboardState;
-  event?: LiveEvent;
-  matched?: boolean;
-  duplicate?: boolean;
-}
-
-export interface GenerationInput {
-  type: GenerationType;
+export interface CharacterGenerationInput {
+  type: 'character';
+  provider: CharacterProviderId;
   prompt: string;
-  input_image_url?: string | null;
-  character_id?: string | null;
-  seed?: number | null;
+  input_image_url: string;
 }
 
-export interface GenerationResult {
-  ok: boolean;
-  error?: string;
-  state?: DashboardState;
-  generation?: Generation;
+export interface AnimationGenerationInput {
+  type: 'animation';
+  prompt: string;
+  character_id: string;
+  duration_seconds: number;
+  clip_name: string;
+  is_loop: boolean;
 }
 
-export interface SimpleResult {
-  ok: boolean;
-  error?: string;
-  state?: DashboardState;
-}
+export type GenerationInput =
+  CharacterGenerationInput | AnimationGenerationInput;

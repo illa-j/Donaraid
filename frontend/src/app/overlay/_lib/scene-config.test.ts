@@ -31,10 +31,10 @@ describe('overlay scene config', () => {
       expect(theme.eventReactions.gift.effects.length).toBeGreaterThanOrEqual(
         1,
       );
-      // Themes deliberately give subscriptions a varied playlist.
-      expect(
-        theme.eventReactions.subscription.effects.length,
-      ).toBeGreaterThanOrEqual(2);
+      // Themes deliberately give follows a varied playlist.
+      expect(theme.eventReactions.follow.effects.length).toBeGreaterThanOrEqual(
+        2,
+      );
     }
   });
 
@@ -49,7 +49,7 @@ describe('overlay scene config', () => {
       mode: 'single',
       effects: ['confetti'],
     });
-    expect(defaults.effects.eventReactions.subscription.effects.length).toBe(3);
+    expect(defaults.effects.eventReactions.follow.effects.length).toBe(3);
     expect(defaults.effects.triggerReactions).toEqual({});
     expect(defaults.layout).toMatchObject({
       showCharacter: true,
@@ -62,7 +62,7 @@ describe('overlay scene config', () => {
     expect(cyber.background.mode).toBe('preset');
     expect(cyber.background.presetId).toBe('cyberpunk');
     expect(cyber.effects.ambient).toEqual(['scanlines', 'light-rays']);
-    expect(cyber.effects.eventReactions.paid_subscription).toEqual({
+    expect(cyber.effects.eventReactions.paid_follow).toEqual({
       mode: 'cycle',
       effects: ['shake', 'flash', 'ring'],
     });
@@ -117,7 +117,7 @@ describe('overlay scene config', () => {
         accent: 'blue',
         eventReactions: {
           gift: { mode: 'shuffle', effects: ['flash', 'flash', 'nope'] },
-          subscription: { effects: [] },
+          follow: { effects: [] },
         },
         triggerReactions: {
           trg_ok: { mode: 'cycle', effects: ['hearts', 'sparks'] },
@@ -151,8 +151,8 @@ describe('overlay scene config', () => {
     expect(settings.effects.accent).toBe('#3ef2c8');
     expect(settings.effects.eventReactions).toEqual({
       gift: { mode: 'single', effects: ['flash'] },
-      subscription: { mode: 'single', effects: [] },
-      paid_subscription: { mode: 'cycle', effects: ['flash', 'spotlight'] },
+      follow: { mode: 'single', effects: [] },
+      paid_follow: { mode: 'cycle', effects: ['flash', 'spotlight'] },
     });
     expect(settings.effects.triggerReactions).toEqual({
       trg_ok: { mode: 'cycle', effects: ['hearts', 'sparks'] },
@@ -177,8 +177,8 @@ describe('overlay scene config', () => {
       effects: {
         eventEffects: {
           gift: 'flash',
-          subscription: 'nope',
-          paid_subscription: 'none',
+          follow: 'nope',
+          paid_follow: 'none',
         },
       },
     };
@@ -188,11 +188,11 @@ describe('overlay scene config', () => {
       effects: ['flash'],
     });
     // Unknown legacy values fall back to the default playlist.
-    expect(settings.effects.eventReactions.subscription).toEqual(
-      createDefaultOverlaySettings().effects.eventReactions.subscription,
+    expect(settings.effects.eventReactions.follow).toEqual(
+      createDefaultOverlaySettings().effects.eventReactions.follow,
     );
     // Explicit "none" stays disabled.
-    expect(settings.effects.eventReactions.paid_subscription).toEqual({
+    expect(settings.effects.eventReactions.paid_follow).toEqual({
       mode: 'single',
       effects: [],
     });
@@ -227,16 +227,10 @@ describe('overlay scene config', () => {
       resolveEventReaction(effects, 'gift', null, 'evt_3', ['evt_1', 'evt_2']),
     ).toBe('sparks');
     expect(
-      resolveEventReaction(effects, 'subscription', 'trg_sub', 'evt_1', []),
+      resolveEventReaction(effects, 'follow', 'trg_sub', 'evt_1', []),
     ).toBe('sparks');
     expect(
-      resolveEventReaction(
-        effects,
-        'paid_subscription',
-        'trg_paid',
-        'evt_1',
-        [],
-      ),
+      resolveEventReaction(effects, 'paid_follow', 'trg_paid', 'evt_1', []),
     ).toBe('flash');
   });
 

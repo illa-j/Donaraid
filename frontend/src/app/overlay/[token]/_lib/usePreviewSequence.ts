@@ -1,14 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type {
-  Animation,
-  LiveEvent,
-  LiveTrigger,
-} from '@/app/(dashboard)/_lib/types';
+import type { Animation } from '@/app/(dashboard)/_lib/types';
+import type { OverlaySceneCue } from '../../_lib/cue';
 import {
   resolveEventReaction,
-  type EventEffectId,
   type OverlayEffectsSettings,
 } from '../../_lib/scene-config';
 import {
@@ -16,20 +12,12 @@ import {
   parsePreviewPayload,
   parsePreviewTrigger,
 } from './preview-event';
-import { buildPreviewEvent } from './overlay-live-utils';
-
-export interface PreviewSequence {
-  readonly event: LiveEvent;
-  readonly trigger: LiveTrigger;
-  readonly animation: Animation | undefined;
-  readonly effect: EventEffectId;
-}
 
 export function usePreviewSequence(
   animations: readonly Animation[],
   effects: OverlayEffectsSettings,
-): PreviewSequence | null {
-  const [preview, setPreview] = useState<PreviewSequence | null>(null);
+): OverlaySceneCue | null {
+  const [preview, setPreview] = useState<OverlaySceneCue | null>(null);
   const previewTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -60,20 +48,14 @@ export function usePreviewSequence(
         payload.eventId,
         [],
       );
-      const event = buildPreviewEvent(
-        payload.eventId,
-        payload.platform,
-        payload.eventType,
-        payload.eventKey,
-        payload.eventName ?? trigger.event_name,
-        payload.actorUsername,
-        payload.quantity,
-        payload.coinValue,
-        payload.amount,
-        payload.currency,
-        trigger.id,
-      );
-      setPreview({ event, trigger, animation, effect });
+      const eventName = payload.eventName ?? trigger.event_name;
+      setPreview({
+        id: payload.eventId,
+        meta: `${eventName} · ${payload.actorUsername}`,
+        line: trigger.line,
+        animation,
+        effect,
+      });
       if (previewTimer.current) window.clearTimeout(previewTimer.current);
       previewTimer.current = window.setTimeout(() => {
         setPreview(null);

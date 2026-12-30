@@ -1,7 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BoltClipId } from '@/app/(marketing)/_components/three/bolt-types';
 import type { EventEffectId } from '../_lib/scene-config';
 import { useOverlaySceneEffects } from './useOverlaySceneEffects';
 
@@ -25,7 +24,7 @@ function Harness({
   eventEffect,
 }: {
   readonly queuedId: string | null;
-  readonly queuedClip: BoltClipId | null;
+  readonly queuedClip: string | null;
   readonly eventEffect: EventEffectId;
 }) {
   const { sceneRef, worldRef, characterRef } = useOverlaySceneEffects(
@@ -168,15 +167,19 @@ describe('useOverlaySceneEffects', () => {
     });
     dispatch(window.location.origin, {
       type: 'donaraid:preview-clip',
-      clip: 'not-a-clip',
+      clip: '   ',
+    });
+    dispatch(window.location.origin, {
+      type: 'donaraid:preview-clip',
+      clip: 42,
     });
     expect(play).not.toHaveBeenCalled();
 
     dispatch(window.location.origin, {
       type: 'donaraid:preview-clip',
-      clip: 'wave',
+      clip: 'spin_kick',
     });
-    expect(play).toHaveBeenCalledWith('wave');
+    expect(play).toHaveBeenCalledWith('spin_kick');
     unmount();
     dispatch(window.location.origin, {
       type: 'donaraid:preview-clip',

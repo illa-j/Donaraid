@@ -2,8 +2,17 @@
 
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
-import { useCharacters, useGenerations } from '../../_lib/selectors';
-import { useDemoGenerationActions } from '../../_lib/use-demo-generations';
+import { toApiErrorMessage } from '@/shared/api/client';
+import {
+  useCancelGenerationMutation,
+  useRetryGenerationMutation,
+} from '../../_lib/api/mutations';
+import { generationProviderLabel } from '../../_lib/generations';
+import {
+  useCharacters,
+  useGenerationOptions,
+  useGenerations,
+} from '../../_lib/selectors';
 import type { GenerationStatus } from '../../_lib/types';
 import { DashIcon } from '../../_components/DashIcon';
 import { EmptyState } from '../../_components/EmptyState';
@@ -18,12 +27,15 @@ const FILTERS: readonly { value: 'all' | GenerationStatus; label: string }[] = [
   { value: 'completed', label: 'Completed' },
   { value: 'failed', label: 'Failed' },
   { value: 'cancelled', label: 'Cancelled' },
+  { value: 'timed_out', label: 'Timed out' },
 ];
 
 export default function GenerationsPage() {
   const allGenerations = useGenerations();
   const characters = useCharacters();
-  const { cancelGeneration, retryGeneration } = useDemoGenerationActions();
+  const options = useGenerationOptions();
+  const cancelGeneration = useCancelGenerationMutation();
+  const retryGeneration = useRetryGenerationMutation();
   const [filter, setFilter] = useState<'all' | GenerationStatus>('all');
   const [message, setMessage] = useState<{
     tone: 'ok' | 'error';
@@ -41,36 +53,31 @@ export default function GenerationsPage() {
 
   const handleCancel = useCallback(
     (id: string) => {
-      const result = cancelGeneration(id);
-      if (!result.ok) {
-        setMessage({
-          tone: 'error',
-          text: result.error ?? 'Could not cancel.',
-        });
-        return;
-      }
-      setMessage({
-        tone: 'ok',
-        text: 'Generation cancelled.',
-      });
+      setMessage(null);
+      void cancelGeneration
+        .mutateAsync(id)
+        .then(() => setMessage({ tone: 'ok', text: 'Generation cancelled.' }))
+        .catch((cause: unknown) =>
+          setMessage({ tone: 'error', text: toApiErrorMessage(cause) }),
+        );
     },
     [cancelGeneration],
   );
 
   const handleRetry = useCallback(
     (id: string) => {
-      const result = retryGeneration(id);
-      if (!result.ok) {
-        setMessage({
-          tone: 'error',
-          text: result.error ?? 'Could not retry generation.',
-        });
-        return;
-      }
-      setMessage({
-        tone: 'ok',
-        text: 'New generation started — the copy is at the top of the list.',
-      });
+      setMessage(null);
+      void retryGeneration
+        .mutateAsync(id)
+        .then(() =>
+          setMessage({
+            tone: 'ok',
+            text: 'New generation started — the copy is at the top of the list.',
+          }),
+        )
+        .catch((cause: unknown) =>
+          setMessage({ tone: 'error', text: toApiErrorMessage(cause) }),
+        );
     },
     [retryGeneration],
   );
@@ -80,7 +87,7 @@ export default function GenerationsPage() {
       <PageHeader
         eyebrow="Studio jobs"
         title="Generations"
-        description="Character and animation jobs created from photos and prompts. Demo jobs advance in this browser until the RunPod worker is connected."
+        description="Character and animation jobs created from photos and prompts. Active jobs update automatically with progress and stage."
         actions={
           <>
             <Link
@@ -177,6 +184,10 @@ export default function GenerationsPage() {
               key={generation.id}
               generation={generation}
               targetName={characterName(generation.character_id)}
+              providerLabel={generationProviderLabel(
+                generation.provider,
+                options,
+              )}
               onCancel={handleCancel}
               onRetry={handleRetry}
             />

@@ -1,7 +1,7 @@
 'use client';
 
 import { formatDate, formatNumber } from '../../../../_lib/format';
-import { useAnimations } from '../../../../_lib/selectors';
+import { useCharacterAnimationCount } from '../../../../_lib/selectors';
 import type { Character } from '../../../../_lib/types';
 import { CharacterModelPreview } from '../../../../_components/CharacterModelPreview';
 
@@ -10,10 +10,7 @@ export function CharacterMediaCard({
 }: {
   readonly character: Character;
 }) {
-  const animations = useAnimations();
-  const animationCount = animations.filter(
-    (animation) => animation.character_id === character.id,
-  ).length;
+  const animationCount = useCharacterAnimationCount(character.id);
 
   return (
     <section className="dash-card overflow-hidden">
@@ -28,15 +25,26 @@ export function CharacterMediaCard({
           priority
           className="h-full w-full"
         />
-        <span
-          className={
-            character.is_public
-              ? 'dash-badge dash-badge--success absolute top-3 right-3'
-              : 'dash-badge dash-badge--neutral absolute top-3 right-3'
-          }
-        >
-          {character.is_public ? 'Public' : 'Private'}
-        </span>
+        <div className="absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
+          <span
+            className={
+              character.is_rigged
+                ? 'dash-badge dash-badge--success'
+                : 'dash-badge dash-badge--warning'
+            }
+          >
+            {character.is_rigged ? 'Rigged' : 'Not rigged'}
+          </span>
+          <span
+            className={
+              character.is_public
+                ? 'dash-badge dash-badge--success'
+                : 'dash-badge dash-badge--neutral'
+            }
+          >
+            {character.is_public ? 'Public' : 'Private'}
+          </span>
+        </div>
       </div>
       <dl className="grid gap-3 p-4 text-[12px] sm:grid-cols-2">
         <div>

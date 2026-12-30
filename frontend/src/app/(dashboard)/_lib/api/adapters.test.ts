@@ -5,12 +5,12 @@ import {
   makeCharacter,
   makeCollection,
   makeGeneration,
+  makeGenerationOptions,
   makeLiveChannel,
   makeLiveEvent,
   makeLiveTrigger,
   makeOverlay,
   makePayment,
-  makeStreamSession,
   makeTransaction,
   makeUser,
   makeWallet,
@@ -24,12 +24,12 @@ import {
   toCharacter,
   toCollection,
   toGeneration,
+  toGenerationOptions,
   toLiveChannel,
   toLiveEvent,
   toLiveTrigger,
   toOverlay,
   toPayment,
-  toStreamSession,
   toTransaction,
   toUser,
   toWallet,
@@ -59,9 +59,25 @@ describe('DTO adapters', () => {
       description: null,
       updated_at: makeCharacter().updated_at,
     });
+    expect(toCharacter(makeCharacter())).toMatchObject({
+      rig_fbx_url: 'https://cdn.donaraid.example/characters/bolt.fbx',
+      rigged_model_url:
+        'https://cdn.donaraid.example/characters/bolt-rigged.glb',
+      is_rigged: true,
+    });
     expect(
-      toAnimation(makeAnimation({ duration_ms: null })).duration_ms,
-    ).toBeNull();
+      toAnimation(
+        makeAnimation({
+          duration_ms: null,
+          clip_name: 'spin_kick',
+          is_loop: true,
+        }),
+      ),
+    ).toMatchObject({
+      duration_ms: null,
+      clip_name: 'spin_kick',
+      is_loop: true,
+    });
   });
 
   it('maps collections, generations, transactions and payments', () => {
@@ -70,9 +86,34 @@ describe('DTO adapters', () => {
     ).toMatchObject({ character_ids: ['a', 'b'] });
     expect(
       toGeneration(
-        makeGeneration({ prompt: null, status: 'queued', completed_at: null }),
+        makeGeneration({
+          prompt: null,
+          status: 'queued',
+          completed_at: null,
+          progress: 42,
+          stage: 'rigging',
+          clip_name: 'dance_loop',
+          is_loop: true,
+          duration_seconds: 5,
+          result: { rig: { ok: false, seed: 7, error: 'No hands' } },
+        }),
       ),
-    ).toMatchObject({ prompt: '', status: 'queued', completed_at: null });
+    ).toMatchObject({
+      prompt: '',
+      status: 'queued',
+      completed_at: null,
+      progress: 42,
+      stage: 'rigging',
+      clip_name: 'dance_loop',
+      is_loop: true,
+      duration_seconds: 5,
+      result: { rig: { ok: false, seed: 7, error: 'No hands' } },
+    });
+    expect(toGenerationOptions(makeGenerationOptions())).toMatchObject({
+      animation_cost_credits: 25,
+      animation_duration_seconds: { min: 2, max: 10, default: 3 },
+      max_clip_name_length: 40,
+    });
     expect(toTransaction(makeTransaction({ amount: -10 }))).toMatchObject({
       amount: -10,
       type: 'bonus',
@@ -87,17 +128,19 @@ describe('DTO adapters', () => {
       platform: 'tiktok_live',
       is_active: true,
     });
-    expect(toStreamSession(makeStreamSession())).toMatchObject({
-      status: 'ended',
-      started_at: makeStreamSession().started_at,
+    expect(
+      toOverlay(makeOverlay({ ingest_token: 'secret-token' })),
+    ).toMatchObject({
+      channel_id: 'chan-1',
+      ingest_token: 'secret-token',
     });
     expect(toLiveTrigger(makeLiveTrigger({ line: null }))).toMatchObject({
       line: null,
-      cooldown_seconds: 0,
+      queue_ttl_seconds: 60,
     });
     expect(
       toLiveEvent(makeLiveEvent({ amount: '12.50', currency: 'USD' })),
-    ).toMatchObject({ amount: 12.5, currency: 'USD' });
+    ).toMatchObject({ amount: 12.5, currency: 'USD', overlay_id: 'ovl-1' });
     expect(
       toLiveEvent(makeLiveEvent({ amount: 'not-a-number' })).amount,
     ).toBeNull();

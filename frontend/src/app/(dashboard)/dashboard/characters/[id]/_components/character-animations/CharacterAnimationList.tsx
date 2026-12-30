@@ -1,11 +1,12 @@
 'use client';
 
+import { memo } from 'react';
 import { formatDuration } from '../../../../../_lib/format';
 import type { Animation } from '../../../../../_lib/types';
 import { EmptyState } from '../../../../../_components/EmptyState';
 import { InlineConfirm } from '../../../../../_components/InlineConfirm';
 
-export function CharacterAnimationList({
+function CharacterAnimationListInner({
   animations,
   onDelete,
 }: {
@@ -37,6 +38,8 @@ export function CharacterAnimationList({
             <p className="mt-1 text-[12px] leading-relaxed text-ink/60">
               {animation.description ?? 'No description'} ·{' '}
               {formatDuration(animation.duration_ms)}
+              {animation.clip_name ? ` · clip ${animation.clip_name}` : ''}
+              {animation.is_loop ? ' · loop' : ''}
             </p>
           </div>
           <InlineConfirm
@@ -49,3 +52,5 @@ export function CharacterAnimationList({
     </ul>
   );
 }
+
+export const CharacterAnimationList = memo(CharacterAnimationListInner);

@@ -1,11 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { memo } from 'react';
 import { useUser } from '../../_lib/selectors';
 import { useLogoutMutation } from '../../_lib/api/mutations';
 import { DashIcon } from '../DashIcon';
 
-export function SidebarProfile({
+function SidebarProfileInner({
   onNavigate,
 }: {
   readonly onNavigate?: () => void;
@@ -55,3 +56,5 @@ export function SidebarProfile({
     </div>
   );
 }
+
+export const SidebarProfile = memo(SidebarProfileInner);

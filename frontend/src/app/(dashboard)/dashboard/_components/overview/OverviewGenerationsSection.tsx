@@ -2,14 +2,13 @@
 
 import Link from 'next/link';
 import { formatNumber } from '../../../_lib/format';
-import { useGenerations } from '../../../_lib/selectors';
+import { useRecentGenerations } from '../../../_lib/selectors';
 import { DashIcon } from '../../../_components/DashIcon';
 import { EmptyState } from '../../../_components/EmptyState';
 import { GenerationStatusBadge } from '../../../_components/StatusBadge';
 
 export function OverviewGenerationsSection() {
-  const generations = useGenerations();
-  const recentGenerations = generations.slice(0, 4);
+  const recentGenerations = useRecentGenerations(4);
   return (
     <section className="dash-card p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -52,7 +51,7 @@ export function OverviewGenerationsSection() {
                 </p>
               </div>
               <span className="text-[12px] font-bold text-ink/65">
-                −{formatNumber(generation.credits_spent)} credits
+                −{formatNumber(generation.creditsSpent)} credits
               </span>
             </li>
           ))}

@@ -4,21 +4,32 @@ import Link from 'next/link';
 import type { LiveEventType, LiveTrigger } from '../../../_lib/types';
 
 export function TestEventMatchPreview({
-  matchedTrigger,
+  matchedTriggers,
   eventType,
   lookupKey,
 }: {
-  readonly matchedTrigger: LiveTrigger | null;
+  readonly matchedTriggers: readonly LiveTrigger[];
   readonly eventType: LiveEventType;
   readonly lookupKey: string;
 }) {
   return (
     <div className="mt-4 border-2 border-dashed border-ink/25 bg-mist px-3 py-2.5 text-[13px] leading-relaxed">
-      {matchedTrigger ? (
+      {matchedTriggers.length > 0 ? (
         <p className="font-semibold text-ink">
           <span className="font-extrabold">Match preview:</span>{' '}
-          {matchedTrigger.event_name} · priority {matchedTrigger.priority} ·
-          cooldown {matchedTrigger.cooldown_seconds}s
+          {matchedTriggers.length} trigger
+          {matchedTriggers.length === 1 ? '' : 's'} will queue in priority
+          order:{' '}
+          {matchedTriggers
+            .map(
+              (trigger) =>
+                `${trigger.event_name} (priority ${trigger.priority}, ${
+                  trigger.queue_ttl_seconds === 0
+                    ? 'no expiry'
+                    : `TTL ${trigger.queue_ttl_seconds}s`
+                })`,
+            )
+            .join(' → ')}
         </p>
       ) : (
         <p className="font-semibold text-ink/70">

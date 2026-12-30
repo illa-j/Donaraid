@@ -108,7 +108,8 @@ function TriggerFormInner({
       </h2>
       <p className="mt-1 text-[13px] leading-relaxed text-ink/60">
         Choose what event to listen for and what your character should do. Add
-        at least one action: an animation, a line, or both.
+        at least one action: an animation, a line, or both. All matching
+        triggers run sequentially by priority (highest first), then FIFO.
       </p>
       <div className="mt-5 flex flex-col gap-4">
         <TriggerTargetFields

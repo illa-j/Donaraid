@@ -14,10 +14,10 @@ export function ObsSetupSection() {
         </li>
       </ol>
       <p className="mt-3 text-[12px] leading-relaxed text-ink/65">
-        Scene settings, presets and effects live in this browser only — no
-        backend is needed. Keep the preview or overlay open while sending test
-        events from Live studio. The WebSocket gateway will drive real OBS
-        sources when the live runtime is connected.
+        Scene settings, presets and effects live in this browser only. The
+        overlay page connects to the realtime gateway automatically and plays
+        queued actions from your events. Keep the preview or overlay open while
+        sending test events from Live studio or your ingest tool.
       </p>
     </section>
   );

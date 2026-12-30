@@ -2,7 +2,7 @@ import type { BoltClipId } from '@/app/(marketing)/_components/three/bolt-types'
 import type { Animation } from '../../(dashboard)/_lib/types';
 
 export interface OverlayAnimationClip {
-  readonly id: BoltClipId;
+  readonly id: string;
   readonly label: string;
 }
 
@@ -50,12 +50,25 @@ export function isBoltClipId(value: unknown): value is BoltClipId {
   );
 }
 
-export function animationClipLabel(clip: BoltClipId): string {
-  return CLIP_LABELS[clip];
+export function isClipName(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
 }
 
-// Order matters: more specific motions win over generic ones
-// ("Spin jump" → spin_jump before "360 spin"/"walk", "Wave hello" → wave before talk).
+export function animationClipLabel(clip: string): string {
+  if (Object.prototype.hasOwnProperty.call(CLIP_LABELS, clip)) {
+    return CLIP_LABELS[clip as BoltClipId]!;
+  }
+  const humanized = clip
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part, index) =>
+      index === 0 ? `${part.charAt(0).toUpperCase()}${part.slice(1)}` : part,
+    )
+    .join(' ');
+  return humanized || clip;
+}
+
+// Legacy fallback for old Bolt animation records that have no clip_name yet.
 const CLIP_RULES: readonly {
   readonly pattern: RegExp;
   readonly clip: BoltClipId;
@@ -80,14 +93,20 @@ const CLIP_RULES: readonly {
 ];
 
 /**
- * Maps a generated/seed animation record to the 3D clip played by the bundled
- * model. The demo model has 15 baked clips; names/prompts are matched by
- * keywords, with a friendly fallback so every animation visibly performs.
+ * Prefer the explicit clip_name generated with the animation. Keyword mapping
+ * stays only as a legacy fallback for old Bolt records without clip_name.
  */
 export function resolveAnimationClip(
-  animation: Pick<Animation, 'name' | 'description'> | null | undefined,
-): BoltClipId | null {
+  animation:
+    | (Pick<Animation, 'name' | 'description'> & {
+        readonly clip_name?: string | null;
+      })
+    | null
+    | undefined,
+): string | null {
   if (!animation) return null;
+  const explicit = animation.clip_name?.trim();
+  if (explicit) return explicit;
   const haystack =
     `${animation.name} ${animation.description ?? ''}`.toLowerCase();
   for (const rule of CLIP_RULES) {

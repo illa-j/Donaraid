@@ -4,12 +4,14 @@ import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 import type { TestEventFormValues } from '../../../../_lib/schemas';
 
 export function TestEventMoneyFields({
+  idPrefix,
   register,
   errors,
   isGift,
   usesCoins,
   usesAmount,
 }: {
+  readonly idPrefix: string;
   readonly register: UseFormRegister<TestEventFormValues>;
   readonly errors: FieldErrors<TestEventFormValues>;
   readonly isGift: boolean;
@@ -20,11 +22,11 @@ export function TestEventMoneyFields({
     <>
       {isGift ? (
         <div>
-          <label htmlFor="test-event-quantity" className="dash-label">
+          <label htmlFor={`${idPrefix}-quantity`} className="dash-label">
             Gift quantity
           </label>
           <input
-            id="test-event-quantity"
+            id={`${idPrefix}-quantity`}
             type="number"
             min={1}
             step={1}
@@ -37,11 +39,11 @@ export function TestEventMoneyFields({
       ) : null}
       {usesCoins ? (
         <div>
-          <label htmlFor="test-event-coins" className="dash-label">
+          <label htmlFor={`${idPrefix}-coins`} className="dash-label">
             Coin value
           </label>
           <input
-            id="test-event-coins"
+            id={`${idPrefix}-coins`}
             type="number"
             min={0}
             step={1}
@@ -56,11 +58,11 @@ export function TestEventMoneyFields({
       {usesAmount ? (
         <>
           <div>
-            <label htmlFor="test-event-amount" className="dash-label">
+            <label htmlFor={`${idPrefix}-amount`} className="dash-label">
               Amount
             </label>
             <input
-              id="test-event-amount"
+              id={`${idPrefix}-amount`}
               type="number"
               min={0}
               step="0.01"
@@ -72,17 +74,20 @@ export function TestEventMoneyFields({
             />
           </div>
           <div>
-            <label htmlFor="test-event-currency" className="dash-label">
+            <label htmlFor={`${idPrefix}-currency`} className="dash-label">
               Currency
             </label>
             <input
-              id="test-event-currency"
+              id={`${idPrefix}-currency`}
               className="dash-input"
               maxLength={8}
               placeholder="USD"
               aria-invalid={Boolean(errors.currency)}
               {...register('currency')}
             />
+            <p className="mt-1.5 text-[12px] leading-relaxed text-ink/60">
+              Amount and currency must be provided together.
+            </p>
           </div>
         </>
       ) : null}

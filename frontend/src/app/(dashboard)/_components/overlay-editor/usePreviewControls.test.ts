@@ -92,5 +92,54 @@ describe('usePreviewControls', () => {
     expect(result.current.previewClip).toBe('wave');
     expect(result.current.aspect).toBe('16:9');
     expect(result.current.frameClass).toContain('aspect-video');
+    expect(result.current.previewClips).toEqual([
+      { id: 'wave', label: 'Wave hello' },
+    ]);
+  });
+
+  it('builds preview clips from character animations and falls back when empty', () => {
+    const animations = [
+      toAnimation(
+        makeAnimation({
+          id: 'anim-custom',
+          name: 'Spin kick',
+          clip_name: 'spin_kick',
+        }),
+      ),
+      toAnimation(
+        makeAnimation({
+          id: 'anim-other',
+          character_id: 'char-2',
+          name: 'Other character',
+          clip_name: 'other_clip',
+        }),
+      ),
+      toAnimation(
+        makeAnimation({
+          id: 'anim-legacy',
+          name: 'Legacy wave',
+          clip_name: null,
+        }),
+      ),
+    ];
+    const effects = createDefaultOverlaySettings().effects;
+    const { result, rerender } = renderHook(
+      ({ items }: { readonly items: typeof animations }) =>
+        usePreviewControls({
+          characterId: 'char-1',
+          effects,
+          liveTriggers: [],
+          animations: items,
+        }),
+      { initialProps: { items: animations } },
+    );
+    expect(result.current.previewClips).toEqual([
+      { id: 'spin_kick', label: 'Spin kick' },
+    ]);
+    expect(result.current.previewClip).toBe('spin_kick');
+
+    rerender({ items: [] });
+    expect(result.current.previewClips.length).toBeGreaterThanOrEqual(12);
+    expect(result.current.previewClip).toBe('wave');
   });
 });

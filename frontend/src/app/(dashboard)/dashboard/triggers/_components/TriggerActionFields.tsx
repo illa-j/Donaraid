@@ -84,22 +84,25 @@ export function TriggerActionFields({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="trigger-cooldown" className="dash-label">
-            Cooldown (seconds)
+          <label htmlFor="trigger-queue-ttl" className="dash-label">
+            Queue TTL (seconds)
           </label>
           <input
-            id="trigger-cooldown"
+            id="trigger-queue-ttl"
             type="number"
             min={0}
             step={1}
             inputMode="numeric"
             className="dash-input"
-            aria-invalid={Boolean(errors.cooldown_seconds)}
-            {...register('cooldown_seconds', {
+            aria-invalid={Boolean(errors.queue_ttl_seconds)}
+            {...register('queue_ttl_seconds', {
               valueAsNumber: true,
               onChange: () => setServerError(null),
             })}
           />
+          <p className="mt-1.5 text-[11px] leading-relaxed text-ink/60">
+            Default 60. 0 = no expiry while queued.
+          </p>
         </div>
         <div>
           <label htmlFor="trigger-priority" className="dash-label">

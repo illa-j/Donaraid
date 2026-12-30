@@ -1,15 +1,14 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { BoltClipId } from '@/app/(marketing)/_components/three/bolt-types';
-import { isBoltClipId } from '../_lib/animation-clips';
+import { isClipName } from '../_lib/animation-clips';
 import type { EventEffectId } from '../_lib/scene-config';
 import type { OverlayCharacterHandle } from './OverlayCharacter';
 import { prefersReducedMotion } from './fx-utils';
 
 export function useOverlaySceneEffects(
   queuedId: string | null,
-  queuedClip: BoltClipId | null,
+  queuedClip: string | null,
   eventEffect: EventEffectId,
 ) {
   const sceneRef = useRef<HTMLDivElement>(null);
@@ -59,13 +58,10 @@ export function useOverlaySceneEffects(
       const data: unknown = event.data;
       if (!data || typeof data !== 'object') return;
       const record = data as { type?: unknown; clip?: unknown };
-      if (
-        record.type !== 'donaraid:preview-clip' ||
-        !isBoltClipId(record.clip)
-      ) {
+      if (record.type !== 'donaraid:preview-clip' || !isClipName(record.clip)) {
         return;
       }
-      characterRef.current?.play(record.clip);
+      characterRef.current?.play(record.clip.trim());
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);

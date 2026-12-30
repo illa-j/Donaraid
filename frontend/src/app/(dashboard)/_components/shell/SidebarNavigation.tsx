@@ -2,18 +2,17 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { memo } from 'react';
 import { cx } from '@/shared/lib/cx';
-import { useHasLiveSession } from '../../_lib/selectors';
 import { DashIcon } from '../DashIcon';
 import { NAV_GROUPS, isActive } from './nav';
 
-export function SidebarNavigation({
+function SidebarNavigationInner({
   onNavigate,
 }: {
   readonly onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const isLive = useHasLiveSession();
   return (
     <nav aria-label="Dashboard navigation" className="flex flex-col gap-5">
       {NAV_GROUPS.map((group) => (
@@ -33,11 +32,6 @@ export function SidebarNavigation({
               >
                 <DashIcon name={item.icon} size={18} />
                 {item.label}
-                {item.href === '/dashboard/live' && isLive ? (
-                  <span className="ml-auto border border-ink bg-rose px-1 py-0.5 font-pixel text-[6px] leading-none tracking-[0.06em] text-ink uppercase">
-                    On air
-                  </span>
-                ) : null}
               </Link>
             );
           })}
@@ -46,3 +40,5 @@ export function SidebarNavigation({
     </nav>
   );
 }
+
+export const SidebarNavigation = memo(SidebarNavigationInner);

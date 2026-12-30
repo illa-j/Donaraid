@@ -3,15 +3,13 @@ import { useEffect } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
   makeCharacter,
+  makeLiveEvent,
   makeLiveTrigger,
   makePayment,
-  makeStreamSession,
   makeWallet,
 } from '@/shared/test/factories';
 import { renderWithProviders } from '@/shared/test/render';
-import { processDemoLiveEvent, registerDemoSession } from './demo-live-store';
 import { queryKeys } from './api/queries';
-import { toLiveTrigger, toStreamSession } from './api/adapters';
 import {
   useCharacters,
   useLiveEvents,
@@ -114,8 +112,8 @@ describe('query selector isolation', () => {
     await waitFor(() => expect(counts.triggers).toBeGreaterThan(0));
   });
 
-  it('keeps demo-store subscriptions isolated from unrelated state updates', async () => {
-    renderWithProviders(
+  it('keeps live events isolated from unrelated state updates', async () => {
+    const { queryClient } = renderWithProviders(
       <>
         <EventsProbe />
       </>,
@@ -123,33 +121,16 @@ describe('query selector isolation', () => {
     expect(await screen.findByText('events 1')).toBeInTheDocument();
     resetCounts();
 
-    const session = toStreamSession(
-      makeStreamSession({
-        id: 'sess-demo',
-        status: 'live',
-        overlay_id: 'ovl-1',
-      }),
-    );
-    act(() => registerDemoSession(session));
+    act(() => {
+      queryClient.setQueryData(queryKeys.payments, [makePayment()]);
+    });
     expect(counts.events).toBe(0);
-    expect(screen.getByText('events 1')).toBeInTheDocument();
 
     act(() => {
-      processDemoLiveEvent(
-        {
-          platform: 'tiktok_live',
-          event_type: 'gift',
-          event_key: 'rose',
-          event_name: 'Rose',
-          actor_username: 'mira',
-          quantity: 1,
-        },
-        {
-          session,
-          triggers: [toLiveTrigger(makeLiveTrigger())],
-          animations: [],
-        },
-      );
+      queryClient.setQueryData(queryKeys.liveEvents, [
+        makeLiveEvent({ id: 'evt-1' }),
+        makeLiveEvent({ id: 'evt-2', overlay_id: 'ovl-2' }),
+      ]);
     });
     expect(await screen.findByText('events 2')).toBeInTheDocument();
     expect(counts.events).toBeGreaterThan(0);

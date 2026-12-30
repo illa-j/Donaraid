@@ -50,7 +50,7 @@ export function AnimationLibrary() {
           </h2>
           <p className="mt-1 max-w-[720px] text-[13px] leading-relaxed text-ink/60">
             {filtered.length} clip{filtered.length === 1 ? '' : 's'} shown. Each
-            clip maps to a 3D animation on the overlay (wave, dance, spin jump…)
+            generated clip plays by its stored clip_name on the character GLB
             and is assigned to events in Triggers.
           </p>
         </div>
@@ -142,7 +142,12 @@ export function AnimationLibrary() {
                     )}
                     {clip ? (
                       <span className="dash-badge dash-badge--active">
-                        3D clip: {animationClipLabel(clip)}
+                        Clip: {animationClipLabel(clip)}
+                      </span>
+                    ) : null}
+                    {animation.is_loop ? (
+                      <span className="dash-badge dash-badge--neutral">
+                        Loop
                       </span>
                     ) : null}
                   </div>
@@ -150,6 +155,13 @@ export function AnimationLibrary() {
                     {animation.description ?? 'No description'}
                   </p>
                   <p className="mt-2 text-[11px] font-semibold text-ink/65">
+                    {animation.clip_name ? (
+                      <>
+                        Clip name:{' '}
+                        <code className="font-mono">{animation.clip_name}</code>{' '}
+                        ·{' '}
+                      </>
+                    ) : null}
                     {formatDuration(animation.duration_ms)} · Created{' '}
                     {formatDate(animation.created_at)}
                   </p>

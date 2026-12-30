@@ -1,13 +1,14 @@
 'use client';
 
+import { memo } from 'react';
 import Link from 'next/link';
-import type { Generation } from '../../../../../_lib/types';
+import type { CharacterGenerationJob } from '../../../../../_lib/types';
 import { GenerationStatusBadge } from '../../../../../_components/StatusBadge';
 
-export function CharacterGenerationJobs({
+function CharacterGenerationJobsInner({
   jobs,
 }: {
-  readonly jobs: readonly Generation[];
+  readonly jobs: readonly CharacterGenerationJob[];
 }) {
   if (jobs.length === 0) return null;
   return (
@@ -39,3 +40,5 @@ export function CharacterGenerationJobs({
     </div>
   );
 }
+
+export const CharacterGenerationJobs = memo(CharacterGenerationJobsInner);

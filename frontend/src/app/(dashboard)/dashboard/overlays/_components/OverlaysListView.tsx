@@ -1,9 +1,11 @@
 'use client';
 
+import { useCallback, useState } from 'react';
 import { useOverlays } from '../../../_lib/selectors';
 import { EmptyState } from '../../../_components/EmptyState';
 import { PageHeader } from '../../../_components/PageHeader';
 import { CreateOverlayForm } from './CreateOverlayForm';
+import { IngestTokenNotice } from './IngestTokenNotice';
 import { ObsSetupSection } from './ObsSetupSection';
 import { OverlayCard } from './OverlayCard';
 import { OverlaysHelpCard } from './OverlaysHelpCard';
@@ -18,6 +20,14 @@ export function OverlaysListView({
   readonly onEdit: (overlayId: string) => void;
 }) {
   const overlays = useOverlays();
+  const [ingestSecret, setIngestSecret] = useState<{
+    overlayId: string;
+    token: string;
+  } | null>(null);
+  const handleIngestToken = useCallback((overlayId: string, token: string) => {
+    setIngestSecret({ overlayId, token });
+  }, []);
+
   return (
     <div>
       <PageHeader
@@ -32,6 +42,13 @@ export function OverlaysListView({
         >
           {notice}
         </p>
+      ) : null}
+      {ingestSecret ? (
+        <IngestTokenNotice
+          overlayId={ingestSecret.overlayId}
+          token={ingestSecret.token}
+          onDismiss={() => setIngestSecret(null)}
+        />
       ) : null}
       <OverlaysHelpCard />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
@@ -56,14 +73,21 @@ export function OverlaysListView({
             <ul className="flex list-none flex-col gap-4">
               {overlays.map((overlay) => (
                 <li key={overlay.id}>
-                  <OverlayCard overlayId={overlay.id} onEdit={onEdit} />
+                  <OverlayCard
+                    overlayId={overlay.id}
+                    onEdit={onEdit}
+                    onIngestToken={handleIngestToken}
+                  />
                 </li>
               ))}
             </ul>
           )}
         </section>
         <div className="flex min-w-0 flex-col gap-5">
-          <CreateOverlayForm onCreated={onNotice} />
+          <CreateOverlayForm
+            onCreated={onNotice}
+            onIngestToken={handleIngestToken}
+          />
           <ObsSetupSection />
         </div>
       </div>

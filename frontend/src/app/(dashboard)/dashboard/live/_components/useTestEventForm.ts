@@ -9,15 +9,12 @@ import {
 } from '../../../_lib/schemas';
 import { EVENT_PRESETS } from '../../../_lib/live';
 import type { EventPreset } from '../../../_lib/live';
-import type { StreamSession } from '../../../_lib/types';
+import type { LivePlatform } from '../../../_lib/types';
 import { firstPreset } from './helpers';
 
-export function useTestEventForm(session: StreamSession) {
-  const initial = firstPreset(session.platform, 'gift');
-  const schema = useMemo(
-    () => createTestEventFormSchema(session.platform),
-    [session.platform],
-  );
+export function useTestEventForm(platform: LivePlatform) {
+  const initial = firstPreset(platform, 'gift');
+  const schema = useMemo(() => createTestEventFormSchema(), []);
   const form = useForm<TestEventFormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -30,7 +27,7 @@ export function useTestEventForm(session: StreamSession) {
       coin_value:
         initial.coinValue !== undefined ? String(initial.coinValue) : '',
       amount: initial.amount !== undefined ? String(initial.amount) : '',
-      currency: initial.currency ?? 'USD',
+      currency: initial.currency ?? '',
     },
   });
   const eventType =
@@ -38,7 +35,7 @@ export function useTestEventForm(session: StreamSession) {
     initial.eventType;
   const eventKey =
     useWatch({ control: form.control, name: 'event_key' }) ?? initial.key;
-  const presetsForType = EVENT_PRESETS[session.platform].filter(
+  const presetsForType = EVENT_PRESETS[platform].filter(
     (preset) => preset.eventType === eventType,
   );
 
@@ -62,7 +59,7 @@ export function useTestEventForm(session: StreamSession) {
       preset.amount !== undefined ? String(preset.amount) : '',
       { shouldDirty: true },
     );
-    form.setValue('currency', preset.currency ?? 'USD', { shouldDirty: true });
+    form.setValue('currency', preset.currency ?? '', { shouldDirty: true });
   };
 
   const applyKeyChange = (next: string) => {
@@ -72,7 +69,7 @@ export function useTestEventForm(session: StreamSession) {
     if (!preset) return;
     const current = form.getValues('event_name');
     const trimmed = current.trim().toLowerCase();
-    const matchesAnyPresetName = EVENT_PRESETS[session.platform].some(
+    const matchesAnyPresetName = EVENT_PRESETS[platform].some(
       (item) => item.name.toLowerCase() === trimmed,
     );
     if (!trimmed || matchesAnyPresetName) {

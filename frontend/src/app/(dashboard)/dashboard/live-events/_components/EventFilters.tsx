@@ -15,20 +15,24 @@ import type {
 const STATUS_FILTERS: readonly LiveEventStatus[] = [
   'received',
   'queued',
-  'played',
   'ignored',
   'failed',
 ];
 const STATUS_LABELS: Record<LiveEventStatus, string> = {
   received: 'Received',
   queued: 'Queued',
-  played: 'Played',
   ignored: 'Ignored',
   failed: 'Failed',
 };
 
+export interface EventOverlayOption {
+  readonly id: string;
+  readonly label: string;
+}
+
 export interface EventFilterValues {
   readonly query: string;
+  readonly overlayFilter: 'all' | string;
   readonly statusFilter: 'all' | LiveEventStatus;
   readonly typeFilter: 'all' | LiveEventType;
   readonly platformFilter: 'all' | LivePlatform;
@@ -36,6 +40,7 @@ export interface EventFilterValues {
 
 export function EventFilters({
   values,
+  overlays,
   shown,
   total,
   hasFilters,
@@ -43,6 +48,7 @@ export function EventFilters({
   onClear,
 }: {
   readonly values: EventFilterValues;
+  readonly overlays: readonly EventOverlayOption[];
   readonly shown: number;
   readonly total: number;
   readonly hasFilters: boolean;
@@ -51,7 +57,7 @@ export function EventFilters({
 }) {
   return (
     <div className="dash-card mt-5 mb-5 p-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <div>
           <label htmlFor="event-search" className="dash-label">
             Search
@@ -64,6 +70,26 @@ export function EventFilters({
             placeholder="Event, key, viewer…"
             onChange={(event) => onChange({ query: event.target.value })}
           />
+        </div>
+        <div>
+          <label htmlFor="event-overlay-filter" className="dash-label">
+            Overlay
+          </label>
+          <select
+            id="event-overlay-filter"
+            className="dash-select"
+            value={values.overlayFilter}
+            onChange={(event) =>
+              onChange({ overlayFilter: event.target.value })
+            }
+          >
+            <option value="all">All overlays</option>
+            {overlays.map((overlay) => (
+              <option key={overlay.id} value={overlay.id}>
+                {overlay.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div>
           <label htmlFor="event-status-filter" className="dash-label">

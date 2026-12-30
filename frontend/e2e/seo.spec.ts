@@ -98,6 +98,15 @@ test('public pages expose complete metadata, canonicals and structured data', as
     await page.locator('link[rel="canonical"]').getAttribute('href'),
   ).toMatch(/\/sign-in$/);
 
+  await page.goto('/admin/login');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    'content',
+    /noindex/,
+  );
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    'content',
+    /nofollow/,
+  );
   await page.goto('/dashboard');
   await expect(page.locator('main h1').first()).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
@@ -120,6 +129,7 @@ test('robots.txt and sitemap.xml expose only public routes', async ({
   expect(robots).toContain('Allow: /');
   expect(robots).toContain('Disallow: /dashboard');
   expect(robots).toContain('Disallow: /overlay');
+  expect(robots).toContain('Disallow: /admin');
   expect(robots).toContain('Disallow: /api/');
   expect(robots).toMatch(/Sitemap: https?:\/\/.+\/sitemap\.xml/);
 

@@ -135,38 +135,9 @@ function parseErrorResponse(status: number, data: unknown): ApiError {
   return new ApiError(status, message, detail ?? data, fieldErrors);
 }
 
-function emitSessionExpired(): void {
+function emitSessionExpired(eventName: string): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
-}
-
-let refreshPromise: Promise<boolean> | null = null;
-
-async function performRefresh(): Promise<boolean> {
-  const headers: Record<string, string> = {};
-  const csrf = readCookie(CSRF_COOKIE_NAME);
-  if (csrf) headers['X-CSRF-Token'] = csrf;
-  try {
-    const response = await fetch(buildApiUrl('/users/auth/refresh'), {
-      method: 'POST',
-      credentials: 'include',
-      headers,
-      cache: 'no-store',
-    });
-    return response.status === 204;
-  } catch {
-    return false;
-  }
-}
-
-/** Single-flight wrapper: refresh tokens are single-use and rotate on success. */
-export function refreshSession(): Promise<boolean> {
-  if (!refreshPromise) {
-    refreshPromise = performRefresh().finally(() => {
-      refreshPromise = null;
-    });
-  }
-  return refreshPromise;
+  window.dispatchEvent(new Event(eventName));
 }
 
 function serializeBody(body: unknown): {
@@ -218,53 +189,160 @@ async function sendRequest(
   });
 }
 
-export async function apiRequest<T>(
+export interface ApiClientConfig {
+  readonly refreshPath: string;
+  readonly sessionExpiredEvent: string;
+  readonly skipRefreshPrefixes?: readonly string[];
+}
+
+export interface ApiClient {
+  readonly request: <T>(
+    path: string,
+    options?: ApiRequestOptions,
+  ) => Promise<T>;
+  readonly get: <T>(
+    path: string,
+    options?: Omit<ApiRequestOptions, 'method' | 'body'>,
+  ) => Promise<T>;
+  readonly post: <T>(
+    path: string,
+    body?: unknown,
+    options?: Omit<ApiRequestOptions, 'method' | 'body'>,
+  ) => Promise<T>;
+  readonly patch: <T>(
+    path: string,
+    body?: unknown,
+    options?: Omit<ApiRequestOptions, 'method' | 'body'>,
+  ) => Promise<T>;
+  readonly delete: <T>(
+    path: string,
+    options?: Omit<ApiRequestOptions, 'method' | 'body'>,
+  ) => Promise<T>;
+  readonly refresh: () => Promise<boolean>;
+}
+
+export function createApiClient(config: ApiClientConfig): ApiClient {
+  let refreshPromise: Promise<boolean> | null = null;
+  const skipPrefixes = config.skipRefreshPrefixes ?? [];
+
+  const performRefresh = async (): Promise<boolean> => {
+    const headers: Record<string, string> = {};
+    const csrf = readCookie(CSRF_COOKIE_NAME);
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+    try {
+      const response = await fetch(buildApiUrl(config.refreshPath), {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        cache: 'no-store',
+      });
+      return response.status === 204;
+    } catch {
+      return false;
+    }
+  };
+
+  const refresh = (): Promise<boolean> => {
+    if (!refreshPromise) {
+      refreshPromise = performRefresh().finally(() => {
+        refreshPromise = null;
+      });
+    }
+    return refreshPromise;
+  };
+
+  const request = async <T>(
+    path: string,
+    options: ApiRequestOptions = {},
+  ): Promise<T> => {
+    const method = (options.method ?? 'GET').toUpperCase();
+    const url = buildApiUrl(path, options.query);
+    let response = await sendRequest(url, method, options);
+    const skipRefreshPath = skipPrefixes.some((prefix) =>
+      path.startsWith(prefix),
+    );
+
+    if (
+      response.status === 401 &&
+      !options.skipRefresh &&
+      !skipRefreshPath &&
+      !path.startsWith('/users/auth/')
+    ) {
+      const refreshed = await refresh();
+      if (refreshed) {
+        response = await sendRequest(url, method, options);
+      } else {
+        emitSessionExpired(config.sessionExpiredEvent);
+      }
+    }
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    const text = await response.text();
+    let data: unknown = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
+    }
+
+    if (!response.ok) {
+      throw parseErrorResponse(response.status, data);
+    }
+
+    return data as T;
+  };
+
+  return {
+    request,
+    get: <T>(
+      path: string,
+      options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
+    ) => request<T>(path, { ...options, method: 'GET' }),
+    post: <T>(
+      path: string,
+      body?: unknown,
+      options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
+    ) => request<T>(path, { ...options, method: 'POST', body }),
+    patch: <T>(
+      path: string,
+      body?: unknown,
+      options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
+    ) => request<T>(path, { ...options, method: 'PATCH', body }),
+    delete: <T>(
+      path: string,
+      options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
+    ) => request<T>(path, { ...options, method: 'DELETE' }),
+    refresh,
+  };
+}
+
+const userApiClient = createApiClient({
+  refreshPath: '/users/auth/refresh',
+  sessionExpiredEvent: SESSION_EXPIRED_EVENT,
+  skipRefreshPrefixes: ['/users/auth/'],
+});
+
+export function refreshSession(): Promise<boolean> {
+  return userApiClient.refresh();
+}
+
+export function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
-  const method = (options.method ?? 'GET').toUpperCase();
-  const url = buildApiUrl(path, options.query);
-  let response = await sendRequest(url, method, options);
-
-  if (
-    response.status === 401 &&
-    !options.skipRefresh &&
-    !path.startsWith('/users/auth/')
-  ) {
-    const refreshed = await refreshSession();
-    if (refreshed) {
-      response = await sendRequest(url, method, options);
-    } else {
-      emitSessionExpired();
-    }
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  const text = await response.text();
-  let data: unknown = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = text;
-    }
-  }
-
-  if (!response.ok) {
-    throw parseErrorResponse(response.status, data);
-  }
-
-  return data as T;
+  return userApiClient.request<T>(path, options);
 }
 
 export function apiGet<T>(
   path: string,
   options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
 ): Promise<T> {
-  return apiRequest<T>(path, { ...options, method: 'GET' });
+  return userApiClient.get<T>(path, options);
 }
 
 export function apiPost<T>(
@@ -272,7 +350,7 @@ export function apiPost<T>(
   body?: unknown,
   options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
 ): Promise<T> {
-  return apiRequest<T>(path, { ...options, method: 'POST', body });
+  return userApiClient.post<T>(path, body, options);
 }
 
 export function apiPatch<T>(
@@ -280,12 +358,12 @@ export function apiPatch<T>(
   body?: unknown,
   options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
 ): Promise<T> {
-  return apiRequest<T>(path, { ...options, method: 'PATCH', body });
+  return userApiClient.patch<T>(path, body, options);
 }
 
 export function apiDelete<T>(
   path: string,
   options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
 ): Promise<T> {
-  return apiRequest<T>(path, { ...options, method: 'DELETE' });
+  return userApiClient.delete<T>(path, options);
 }

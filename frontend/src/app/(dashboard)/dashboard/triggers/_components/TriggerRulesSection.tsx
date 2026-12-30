@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { resolveAnimationClip } from '@/app/overlay/_lib/animation-clips';
 import type { Animation, Character, LiveTrigger } from '../../../_lib/types';
 import { EmptyState } from '../../../_components/EmptyState';
@@ -31,6 +32,14 @@ export function TriggerRulesSection({
   readonly onDelete: (trigger: LiveTrigger) => void;
   readonly onEdit: (trigger: LiveTrigger) => void;
 }) {
+  const charactersById = useMemo(
+    () => new Map(characters.map((character) => [character.id, character])),
+    [characters],
+  );
+  const animationsById = useMemo(
+    () => new Map(animations.map((animation) => [animation.id, animation])),
+    [animations],
+  );
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -75,15 +84,15 @@ export function TriggerRulesSection({
         <ul className="flex list-none flex-col gap-4">
           {triggers.map((trigger) => {
             const animationRecord = trigger.animation_id
-              ? animations.find((item) => item.id === trigger.animation_id)
+              ? animationsById.get(trigger.animation_id)
               : undefined;
             return (
               <li key={trigger.id}>
                 <TriggerCard
                   trigger={trigger}
                   characterName={
-                    characters.find((item) => item.id === trigger.character_id)
-                      ?.name ?? 'Deleted character'
+                    charactersById.get(trigger.character_id)?.name ??
+                    'Deleted character'
                   }
                   animationName={animationRecord?.name ?? null}
                   mappedClip={resolveAnimationClip(animationRecord)}

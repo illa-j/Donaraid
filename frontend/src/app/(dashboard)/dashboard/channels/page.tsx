@@ -26,7 +26,7 @@ export default function ChannelsPage() {
       <PageHeader
         eyebrow="Live"
         title="Channels"
-        description="Connect the TikTok Live and YouTube channels where your Donaraid character will host streams. Inactive channels stay saved but cannot start a session."
+        description="Connect the TikTok Live and YouTube channels where your Donaraid character will host streams. Inactive channels stay saved but cannot receive events until activated."
       />
       {notice ? (
         <p

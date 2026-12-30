@@ -27,14 +27,16 @@ export function OverviewHelpCard() {
           e.g. TikTok Rose → wave + &ldquo;Aww, a rose for me?&rdquo;.
         </li>
         <li className="border-2 border-ink/10 bg-mist p-2.5">
-          <strong className="block font-extrabold text-ink">4. Go live</strong>
-          In Live studio start a session, open the overlay preview and send a
-          test event to watch the queue and effects.
+          <strong className="block font-extrabold text-ink">
+            4. Live studio
+          </strong>
+          Open the overlay preview, copy its OBS URL and send a test event or
+          post to the ingest endpoint to watch the queue and effects.
         </li>
       </ol>
       <p className="mt-2 text-[12px]">
         <strong className="font-extrabold text-ink">Event</strong> = what
-        happened on stream (gift, subscription, membership).{' '}
+        happened on stream (gift, follow, paid follow).{' '}
         <strong className="font-extrabold text-ink">Trigger</strong> = the rule
         deciding what plays.{' '}
         <strong className="font-extrabold text-ink">Reaction</strong> = the

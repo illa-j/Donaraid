@@ -2,21 +2,27 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiPatch, apiPost } from '@/shared/api/client';
 import { createDefaultOverlaySettings } from '@/app/overlay/_lib/scene-config';
 import {
-  endDemoEventsForSession,
-  registerDemoSession,
-} from '../demo-live-store';
-import {
   initializeOverlaySettings,
   removeOverlaySettings,
 } from '../overlay-settings-store';
-import type { Collection, LivePlatform, LiveTriggerInput } from '../types';
+import type {
+  Collection,
+  GenerationInput,
+  LiveEventIngestInput,
+  LivePlatform,
+  LiveTriggerInput,
+} from '../types';
 import {
   collectionDtoSchema,
+  generationCreateRequestSchema,
+  generationDtoSchema,
   overlayDtoSchema,
   starsInvoiceDtoSchema,
-  streamSessionDtoSchema,
   userDtoSchema,
+  liveEventIngestRequestSchema,
+  liveEventIngestResponseDtoSchema,
   type CollectionDto,
+  type GenerationDto,
 } from './schemas';
 import { queryKeys } from './queries';
 
@@ -93,6 +99,55 @@ export function useCreateStarsInvoiceMutation() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.wallet });
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions });
     },
+  });
+}
+
+function invalidateGenerationQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.generations });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.wallet });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.transactions });
+}
+
+export function useCreateGenerationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: GenerationInput): Promise<GenerationDto> => {
+      const body = generationCreateRequestSchema.parse({
+        ...input,
+        prompt: input.prompt.trim(),
+        ...(input.type === 'character'
+          ? { input_image_url: input.input_image_url.trim() }
+          : { clip_name: input.clip_name.trim() }),
+      });
+      return generationDtoSchema.parse(
+        await apiPost('/users/me/generations', body),
+      );
+    },
+    onSuccess: () => invalidateGenerationQueries(queryClient),
+  });
+}
+
+export function useCancelGenerationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string): Promise<GenerationDto> =>
+      generationDtoSchema.parse(
+        await apiPost(`/users/me/generations/${encodeURIComponent(id)}/cancel`),
+      ),
+    onSuccess: () => invalidateGenerationQueries(queryClient),
+  });
+}
+
+export function useRetryGenerationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string): Promise<GenerationDto> =>
+      generationDtoSchema.parse(
+        await apiPost(`/users/me/generations/${encodeURIComponent(id)}/retry`),
+      ),
+    onSuccess: () => invalidateGenerationQueries(queryClient),
   });
 }
 
@@ -348,7 +403,6 @@ export function useDeleteChannelMutation() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.channels });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       void queryClient.invalidateQueries({ queryKey: queryKeys.liveEvents });
     },
   });
@@ -357,10 +411,11 @@ export function useDeleteChannelMutation() {
 export function useCreateOverlayMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { character_id: string }) =>
+    mutationFn: async (input: { character_id: string; channel_id: string }) =>
       overlayDtoSchema.parse(
         await apiPost('/users/me/overlays', {
           character_id: input.character_id,
+          channel_id: input.channel_id,
           is_active: true,
         }),
       ),
@@ -379,7 +434,7 @@ export function useUpdateOverlayMutation() {
       patch,
     }: {
       id: string;
-      patch: { is_active?: boolean };
+      patch: { is_active?: boolean; channel_id?: string };
     }) =>
       overlayDtoSchema.parse(await apiPatch(`/users/me/overlays/${id}`, patch)),
     onSuccess: () => {
@@ -401,6 +456,35 @@ export function useRotateOverlayTokenMutation() {
   });
 }
 
+export function useRotateIngestTokenMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      overlayDtoSchema.parse(
+        await apiPost(`/users/me/overlays/${id}/rotate-ingest-token`),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.overlays });
+    },
+  });
+}
+
+export function useSendTestEventMutation(overlayId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: LiveEventIngestInput) =>
+      liveEventIngestResponseDtoSchema.parse(
+        await apiPost(
+          `/users/me/overlays/${encodeURIComponent(overlayId)}/test-event`,
+          liveEventIngestRequestSchema.parse(input),
+        ),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.liveEvents });
+    },
+  });
+}
+
 export function useDeleteOverlayMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -411,7 +495,6 @@ export function useDeleteOverlayMutation() {
     onSuccess: (id) => {
       removeOverlaySettings(id);
       void queryClient.invalidateQueries({ queryKey: queryKeys.overlays });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       void queryClient.invalidateQueries({ queryKey: queryKeys.liveEvents });
     },
   });
@@ -422,12 +505,7 @@ function triggerPayload(input: Partial<LiveTriggerInput>) {
     {
       ...input,
       ...(input.event_key !== undefined
-        ? {
-            event_key:
-              input.event_type === 'subscription'
-                ? 'default'
-                : input.event_key.trim(),
-          }
+        ? { event_key: input.event_key.trim() }
         : {}),
       ...(input.event_name !== undefined
         ? { event_name: input.event_name.trim() }
@@ -472,65 +550,6 @@ export function useDeleteTriggerMutation() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.triggers });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.liveEvents });
-    },
-  });
-}
-
-export function useStartStreamSessionMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: {
-      channel_id: string;
-      overlay_id: string;
-      character_id: string;
-      platform: LivePlatform;
-      title?: string | null;
-    }) =>
-      streamSessionDtoSchema.parse(
-        await apiPost('/users/me/stream-sessions', {
-          ...input,
-          title: normalizeOptionalText(input.title ?? ''),
-          status: 'live',
-          started_at: new Date().toISOString(),
-          external_stream_id: `demo_${Date.now().toString(36)}`,
-        }),
-      ),
-    onSuccess: (dto) => {
-      registerDemoSession({
-        id: dto.id,
-        user_id: dto.user_id,
-        channel_id: dto.channel_id,
-        overlay_id: dto.overlay_id,
-        character_id: dto.character_id,
-        platform: dto.platform,
-        external_stream_id: dto.external_stream_id ?? null,
-        title: dto.title ?? null,
-        status: dto.status,
-        started_at: dto.started_at ?? null,
-        ended_at: dto.ended_at ?? null,
-        created_at: dto.created_at ?? '',
-        updated_at: dto.updated_at ?? dto.created_at ?? '',
-      });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.liveEvents });
-    },
-  });
-}
-
-export function useEndStreamSessionMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) =>
-      streamSessionDtoSchema.parse(
-        await apiPatch(`/users/me/stream-sessions/${id}`, {
-          status: 'ended',
-          ended_at: new Date().toISOString(),
-        }),
-      ),
-    onSuccess: (_dto, id) => {
-      endDemoEventsForSession(id);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       void queryClient.invalidateQueries({ queryKey: queryKeys.liveEvents });
     },
   });

@@ -23,6 +23,26 @@ export default function CharactersPage() {
   const [query, setQuery] = useState('');
   const [visibility, setVisibility] = useState<VisibilityFilter>('all');
 
+  const animationCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const animation of animations) {
+      counts.set(
+        animation.character_id,
+        (counts.get(animation.character_id) ?? 0) + 1,
+      );
+    }
+    return counts;
+  }, [animations]);
+  const collectionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const collection of collections) {
+      for (const characterId of collection.character_ids) {
+        counts.set(characterId, (counts.get(characterId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [collections]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return [...characters]
@@ -103,16 +123,8 @@ export default function CharactersPage() {
             <li key={character.id}>
               <CharacterCard
                 character={character}
-                animationCount={
-                  animations.filter(
-                    (animation) => animation.character_id === character.id,
-                  ).length
-                }
-                collectionCount={
-                  collections.filter((collection) =>
-                    collection.character_ids.includes(character.id),
-                  ).length
-                }
+                animationCount={animationCounts.get(character.id) ?? 0}
+                collectionCount={collectionCounts.get(character.id) ?? 0}
               />
             </li>
           ))}

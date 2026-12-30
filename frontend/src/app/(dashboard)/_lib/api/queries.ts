@@ -1,18 +1,20 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiGet } from '@/shared/api/client';
+import { toGenerationOptions } from './adapters';
+import type { GenerationOptions } from '../types';
 import {
   animationDtoSchema,
   characterDtoSchema,
   collectionDtoSchema,
   generationDtoSchema,
+  generationOptionsDtoSchema,
   liveChannelDtoSchema,
   liveEventDtoSchema,
   liveTriggerDtoSchema,
   overlayDtoSchema,
   paymentDtoSchema,
   publicOverlayDtoSchema,
-  streamSessionDtoSchema,
   transactionDtoSchema,
   userDtoSchema,
   walletDtoSchema,
@@ -26,7 +28,6 @@ import {
   type OverlayDto,
   type PaymentDto,
   type PublicOverlayDto,
-  type StreamSessionDto,
   type TransactionDto,
   type UserDto,
   type WalletDto,
@@ -44,9 +45,9 @@ export const queryKeys = {
   animations: ['dashboard', 'animations'] as const,
   collections: ['dashboard', 'collections'] as const,
   generations: ['dashboard', 'generations'] as const,
+  generationOptions: ['dashboard', 'generation-options'] as const,
   channels: ['dashboard', 'channels'] as const,
   overlays: ['dashboard', 'overlays'] as const,
-  sessions: ['dashboard', 'sessions'] as const,
   triggers: ['dashboard', 'triggers'] as const,
   liveEvents: ['dashboard', 'live-events'] as const,
   publicOverlay: (token: string) => ['public-overlay', token] as const,
@@ -108,10 +109,25 @@ export const collectionsQueryOptions = queryOptions({
     fetchList('/users/me/collections', collectionDtoSchema, LIST_QUERY),
 });
 
+export const generationOptionsQueryOptions = queryOptions({
+  queryKey: queryKeys.generationOptions,
+  queryFn: async (): Promise<GenerationOptions> =>
+    toGenerationOptions(
+      generationOptionsDtoSchema.parse(await apiGet('/generations/options')),
+    ),
+  staleTime: 5 * 60_000,
+});
+
 export const generationsQueryOptions = queryOptions({
   queryKey: queryKeys.generations,
   queryFn: (): Promise<GenerationDto[]> =>
     fetchList('/users/me/generations', generationDtoSchema, LIST_QUERY),
+  refetchInterval: (query) =>
+    query.state.data?.some((generation) =>
+      ['pending', 'queued', 'processing'].includes(generation.status),
+    )
+      ? 2500
+      : false,
 });
 
 export const channelsQueryOptions = queryOptions({
@@ -124,12 +140,6 @@ export const overlaysQueryOptions = queryOptions({
   queryKey: queryKeys.overlays,
   queryFn: (): Promise<OverlayDto[]> =>
     fetchList('/users/me/overlays', overlayDtoSchema, LIST_QUERY),
-});
-
-export const sessionsQueryOptions = queryOptions({
-  queryKey: queryKeys.sessions,
-  queryFn: (): Promise<StreamSessionDto[]> =>
-    fetchList('/users/me/stream-sessions', streamSessionDtoSchema, LIST_QUERY),
 });
 
 export const triggersQueryOptions = queryOptions({
@@ -170,9 +180,9 @@ export const dashboardBootstrapOptions = [
   animationsQueryOptions,
   collectionsQueryOptions,
   generationsQueryOptions,
+  generationOptionsQueryOptions,
   channelsQueryOptions,
   overlaysQueryOptions,
-  sessionsQueryOptions,
   triggersQueryOptions,
   liveEventsQueryOptions,
 ] as const;

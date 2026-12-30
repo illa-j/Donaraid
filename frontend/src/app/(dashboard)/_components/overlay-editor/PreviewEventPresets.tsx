@@ -31,9 +31,9 @@ export function PreviewEventPresets({
               <span className="text-[11px] font-semibold text-ink/65">
                 {type === 'gift'
                   ? 'viewer sends a gift'
-                  : type === 'subscription'
-                    ? 'follow / free subscription'
-                    : 'paid membership / paid subscription'}
+                  : type === 'follow'
+                    ? 'viewer follows the channel'
+                    : 'paid follow / membership'}
               </span>
             </div>
             <div

@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react';
  * uploaded/remote images, ambient and event effects, layout and custom CSS.
  */
 
-export type OverlayEventType = 'gift' | 'subscription' | 'paid_subscription';
+export type OverlayEventType = 'gift' | 'follow' | 'paid_follow';
 
 export type OverlayBackgroundMode =
   'transparent' | 'preset' | 'solid' | 'gradient' | 'image' | 'video';
@@ -378,8 +378,8 @@ export const EVENT_EFFECT_OPTIONS: readonly {
 
 export const EVENT_TYPE_LABELS: Record<OverlayEventType, string> = {
   gift: 'Gift',
-  subscription: 'Subscription',
-  paid_subscription: 'Paid subscription',
+  follow: 'Follow',
+  paid_follow: 'Paid follow',
 };
 
 export const ACCENT_SWATCHES: readonly string[] = [
@@ -394,8 +394,8 @@ export const ACCENT_SWATCHES: readonly string[] = [
 
 export const OVERLAY_EVENT_TYPES: readonly OverlayEventType[] = [
   'gift',
-  'subscription',
-  'paid_subscription',
+  'follow',
+  'paid_follow',
 ];
 
 export const DEFAULT_ACCENT = '#3ef2c8';
@@ -512,8 +512,8 @@ export function createDefaultOverlaySettings(): OverlaySettings {
       accent: DEFAULT_ACCENT,
       eventReactions: {
         gift: { mode: 'single', effects: ['confetti'] },
-        subscription: { mode: 'cycle', effects: ['sparks', 'hearts', 'ring'] },
-        paid_subscription: { mode: 'cycle', effects: ['flash', 'spotlight'] },
+        follow: { mode: 'cycle', effects: ['sparks', 'hearts', 'ring'] },
+        paid_follow: { mode: 'cycle', effects: ['flash', 'spotlight'] },
       },
       triggerReactions: {},
     },
@@ -564,8 +564,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#3ef2c8',
     eventReactions: {
       gift: singleReaction('confetti'),
-      subscription: cycleReaction('hearts', 'sparks', 'ring'),
-      paid_subscription: cycleReaction('flash', 'spotlight', 'shake'),
+      follow: cycleReaction('hearts', 'sparks', 'ring'),
+      paid_follow: cycleReaction('flash', 'spotlight', 'shake'),
     },
   },
   {
@@ -578,8 +578,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#3ef2c8',
     eventReactions: {
       gift: singleReaction('confetti'),
-      subscription: cycleReaction('sparks', 'ring'),
-      paid_subscription: cycleReaction('flash', 'shake'),
+      follow: cycleReaction('sparks', 'ring'),
+      paid_follow: cycleReaction('flash', 'shake'),
     },
   },
   {
@@ -592,8 +592,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#ffd23f',
     eventReactions: {
       gift: singleReaction('hearts'),
-      subscription: cycleReaction('sparks', 'hearts', 'ring'),
-      paid_subscription: cycleReaction('confetti', 'flash'),
+      follow: cycleReaction('sparks', 'hearts', 'ring'),
+      paid_follow: cycleReaction('confetti', 'flash'),
     },
   },
   {
@@ -606,8 +606,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#ff4d7d',
     eventReactions: {
       gift: singleReaction('sparks'),
-      subscription: cycleReaction('confetti', 'sparks', 'ring'),
-      paid_subscription: cycleReaction('shake', 'flash', 'ring'),
+      follow: cycleReaction('confetti', 'sparks', 'ring'),
+      paid_follow: cycleReaction('shake', 'flash', 'ring'),
     },
   },
   {
@@ -620,8 +620,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#3ef2c8',
     eventReactions: {
       gift: singleReaction('sparks'),
-      subscription: cycleReaction('hearts', 'ring', 'sparks'),
-      paid_subscription: cycleReaction('flash', 'spotlight'),
+      follow: cycleReaction('hearts', 'ring', 'sparks'),
+      paid_follow: cycleReaction('flash', 'spotlight'),
     },
   },
   {
@@ -634,8 +634,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#ffd23f',
     eventReactions: {
       gift: singleReaction('hearts'),
-      subscription: cycleReaction('sparks', 'ring', 'hearts'),
-      paid_subscription: cycleReaction('spotlight', 'flash'),
+      follow: cycleReaction('sparks', 'ring', 'hearts'),
+      paid_follow: cycleReaction('spotlight', 'flash'),
     },
   },
   {
@@ -648,8 +648,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#ff4d7d',
     eventReactions: {
       gift: singleReaction('confetti'),
-      subscription: cycleReaction('hearts', 'sparks'),
-      paid_subscription: cycleReaction('flash', 'confetti'),
+      follow: cycleReaction('hearts', 'sparks'),
+      paid_follow: cycleReaction('flash', 'confetti'),
     },
   },
   {
@@ -662,8 +662,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#3ef2c8',
     eventReactions: {
       gift: singleReaction('confetti'),
-      subscription: cycleReaction('sparks', 'ring'),
-      paid_subscription: cycleReaction('shake', 'flash'),
+      follow: cycleReaction('sparks', 'ring'),
+      paid_follow: cycleReaction('shake', 'flash'),
     },
   },
   {
@@ -676,8 +676,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#7dd3fc',
     eventReactions: {
       gift: singleReaction('sparks'),
-      subscription: cycleReaction('hearts', 'ring', 'sparks'),
-      paid_subscription: cycleReaction('ring', 'flash'),
+      follow: cycleReaction('hearts', 'ring', 'sparks'),
+      paid_follow: cycleReaction('ring', 'flash'),
     },
   },
   {
@@ -690,8 +690,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#fb923c',
     eventReactions: {
       gift: singleReaction('sparks'),
-      subscription: cycleReaction('hearts', 'sparks', 'ring'),
-      paid_subscription: cycleReaction('ring', 'shake', 'flash'),
+      follow: cycleReaction('hearts', 'sparks', 'ring'),
+      paid_follow: cycleReaction('ring', 'shake', 'flash'),
     },
   },
   {
@@ -704,8 +704,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#22d3ee',
     eventReactions: {
       gift: singleReaction('hearts'),
-      subscription: cycleReaction('sparks', 'ring', 'hearts'),
-      paid_subscription: cycleReaction('ring', 'spotlight'),
+      follow: cycleReaction('sparks', 'ring', 'hearts'),
+      paid_follow: cycleReaction('ring', 'spotlight'),
     },
   },
   {
@@ -718,8 +718,8 @@ export const SCENE_THEMES: readonly SceneTheme[] = [
     accent: '#0b1324',
     eventReactions: {
       gift: singleReaction('confetti'),
-      subscription: cycleReaction('sparks', 'ring'),
-      paid_subscription: cycleReaction('ring', 'flash'),
+      follow: cycleReaction('sparks', 'ring'),
+      paid_follow: cycleReaction('ring', 'flash'),
     },
   },
 ];
@@ -738,10 +738,8 @@ export function applyTheme(
       accent: theme.accent,
       eventReactions: {
         gift: cloneReaction(theme.eventReactions.gift),
-        subscription: cloneReaction(theme.eventReactions.subscription),
-        paid_subscription: cloneReaction(
-          theme.eventReactions.paid_subscription,
-        ),
+        follow: cloneReaction(theme.eventReactions.follow),
+        paid_follow: cloneReaction(theme.eventReactions.paid_follow),
       },
       triggerReactions: {},
     },

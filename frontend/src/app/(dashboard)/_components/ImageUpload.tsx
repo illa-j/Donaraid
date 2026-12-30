@@ -7,6 +7,8 @@ import { DashIcon } from './DashIcon';
 interface ImageUploadProps {
   readonly value: string | null;
   readonly onChange: (value: string | null) => void;
+  /** Receives the original validated file (or null when removed). */
+  readonly onFileChange?: (file: File | null) => void;
   readonly label?: string;
   readonly hint?: string;
   readonly required?: boolean;
@@ -54,10 +56,11 @@ function resizeImage(file: File): Promise<string> {
   });
 }
 
-/** Local photo picker with resize/compression so the demo state fits localStorage. */
+/** Photo picker: validates the original file and keeps a resized local preview. */
 export function ImageUpload({
   value,
   onChange,
+  onFileChange,
   label = 'Reference photo',
   hint = 'PNG, JPG or WebP up to 10 MB. The photo is resized in your browser.',
   required = false,
@@ -87,6 +90,7 @@ export function ImageUpload({
     try {
       const dataUrl = await resizeImage(file);
       onChange(dataUrl);
+      onFileChange?.(file);
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : 'Could not read image.',
@@ -145,6 +149,7 @@ export function ImageUpload({
                 onClick={() => {
                   setError(null);
                   onChange(null);
+                  onFileChange?.(null);
                   inputRef.current?.focus();
                 }}
               >

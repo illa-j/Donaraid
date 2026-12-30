@@ -1,11 +1,26 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
+import { makeAnimation } from '@/shared/test/factories';
 import { renderWithProviders } from '@/shared/test/render';
+import { server } from '@/shared/test/mocks/server';
 import { OverlaySceneEditor } from './OverlaySceneEditor';
 
 describe('OverlaySceneEditor', () => {
   it('loads local scene settings, previews events and applies themes', async () => {
+    server.use(
+      http.get('*/api/v1/users/me/animations', () =>
+        HttpResponse.json([
+          makeAnimation(),
+          makeAnimation({
+            id: 'anim-kiss',
+            name: 'Blow a kiss',
+            clip_name: 'kiss',
+          }),
+        ]),
+      ),
+    );
     const user = userEvent.setup();
     const onClose = vi.fn();
     renderWithProviders(

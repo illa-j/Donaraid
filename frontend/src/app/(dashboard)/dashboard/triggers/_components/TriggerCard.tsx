@@ -85,12 +85,12 @@ function TriggerCardInner({
         </div>
         <div className="border-2 border-ink/10 bg-mist px-3 py-2">
           <dt className="font-pixel text-[7px] tracking-[0.08em] text-ink/65 uppercase">
-            Cooldown
+            Queue TTL
           </dt>
           <dd className="mt-1 font-bold text-ink">
-            {trigger.cooldown_seconds === 0
-              ? 'No cooldown'
-              : `${trigger.cooldown_seconds}s between plays`}
+            {trigger.queue_ttl_seconds === 0
+              ? 'Never expires'
+              : `${trigger.queue_ttl_seconds}s in queue`}
           </dd>
         </div>
       </dl>

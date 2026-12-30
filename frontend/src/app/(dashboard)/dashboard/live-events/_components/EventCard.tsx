@@ -1,50 +1,47 @@
 import { memo } from 'react';
 import { formatDateTime } from '../../../_lib/format';
-import type {
-  Animation,
-  Character,
-  LiveEvent,
-  LiveTrigger,
-  StreamSession,
-} from '../../../_lib/types';
+import type { LiveEvent } from '../../../_lib/types';
 import {
   EventTypeBadge,
   LiveEventStatusBadge,
   PlatformBadge,
 } from '../../../_components/StatusBadge';
 
-function eventValueLabel(event: LiveEvent): string | null {
+function eventValueLabel(event: LiveEvent): string {
   const parts: string[] = [];
-  if (event.quantity !== null) parts.push(`×${event.quantity}`);
-  if (event.coin_value !== null) parts.push(`${event.coin_value} coins`);
-  if (event.amount !== null) {
-    parts.push(`${event.currency ?? 'USD'} ${event.amount.toFixed(2)}`);
+  if (event.actor_username || event.actor_display_name) {
+    parts.push(
+      `@${event.actor_username ?? event.actor_display_name ?? 'unknown'}`,
+    );
   }
-  return parts.length > 0 ? parts.join(' · ') : null;
+  return parts.join('');
 }
 
 function EventCardInner({
   event,
-  trigger,
-  session,
-  character,
-  animation,
+  overlayLabel,
 }: {
   readonly event: LiveEvent;
-  readonly trigger: LiveTrigger | undefined;
-  readonly session: StreamSession | undefined;
-  readonly character: Character | undefined;
-  readonly animation: Animation | undefined;
+  readonly overlayLabel: string | undefined;
 }) {
-  const valueLabel = eventValueLabel(event);
-  const displayName = event.actor_display_name;
-  const username = event.actor_username;
-  const actorLabel =
-    displayName &&
-    username &&
-    displayName.toLowerCase() !== username.toLowerCase()
-      ? `${displayName} (@${username})`
-      : `@${username ?? displayName ?? 'unknown'}`;
+  const actorLabel = (() => {
+    const displayName = event.actor_display_name;
+    const username = event.actor_username;
+    if (
+      displayName &&
+      username &&
+      displayName.toLowerCase() !== username.toLowerCase()
+    ) {
+      return `${displayName} (@${username})`;
+    }
+    return `@${username ?? displayName ?? 'unknown'}`;
+  })();
+  const amountParts: string[] = [];
+  if (event.coin_value !== null) amountParts.push(`${event.coin_value} coins`);
+  if (event.amount !== null) {
+    amountParts.push(`${event.currency ?? 'USD'} ${event.amount.toFixed(2)}`);
+  }
+  const amountLabel = amountParts.length > 0 ? amountParts.join(' · ') : '—';
 
   return (
     <li className="dash-card p-4 sm:p-5">
@@ -52,9 +49,9 @@ function EventCardInner({
         <LiveEventStatusBadge status={event.status} />
         <EventTypeBadge eventType={event.event_type} />
         <PlatformBadge platform={event.platform} />
-        {valueLabel ? (
+        {eventValueLabel(event) ? (
           <span className="ml-auto border-2 border-ink bg-mist px-2 py-1 text-[12px] font-extrabold text-ink">
-            {valueLabel}
+            {eventValueLabel(event)}
           </span>
         ) : null}
       </div>
@@ -69,74 +66,60 @@ function EventCardInner({
       <p className="mt-1 text-[13px] font-semibold break-words text-ink/65">
         From {actorLabel}
       </p>
-      <dl className="mt-4 grid gap-x-5 gap-y-3 border-t-2 border-dashed border-ink/10 pt-4 text-[12px] sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="mt-4 grid gap-x-5 gap-y-3 border-t-2 border-dashed border-ink/10 pt-4 text-[12px] sm:grid-cols-2 xl:grid-cols-5">
         <div>
           <dt className="font-pixel text-[7px] tracking-[0.08em] text-ink/65 uppercase">
-            Trigger
+            Overlay
           </dt>
           <dd className="mt-1 font-bold break-words text-ink">
-            {trigger ? trigger.event_name : 'No trigger'}
+            {overlayLabel ?? 'Deleted overlay'}
+            <span className="mt-0.5 block font-mono text-[10px] font-semibold text-ink/50">
+              {event.overlay_id}
+            </span>
           </dd>
         </div>
         <div>
           <dt className="font-pixel text-[7px] tracking-[0.08em] text-ink/65 uppercase">
-            Character
+            Actor
           </dt>
-          <dd className="mt-1 font-bold break-words text-ink">
-            {character?.name ?? 'Deleted character'}
+          <dd className="mt-1 font-bold break-words text-ink">{actorLabel}</dd>
+        </div>
+        <div>
+          <dt className="font-pixel text-[7px] tracking-[0.08em] text-ink/65 uppercase">
+            Quantity
+          </dt>
+          <dd className="mt-1 font-bold text-ink">
+            {event.quantity !== null ? `×${event.quantity}` : '—'}
           </dd>
         </div>
         <div>
           <dt className="font-pixel text-[7px] tracking-[0.08em] text-ink/65 uppercase">
-            Session
+            Amount
           </dt>
-          <dd className="mt-1 font-bold break-words text-ink">
-            {session?.title || 'Live session'}
-          </dd>
+          <dd className="mt-1 font-bold break-words text-ink">{amountLabel}</dd>
         </div>
         <div>
           <dt className="font-pixel text-[7px] tracking-[0.08em] text-ink/65 uppercase">
-            Timing
+            Occurred at
           </dt>
           <dd className="mt-1 font-semibold text-ink">
-            <span className="block">
-              Received {formatDateTime(event.occurred_at)}
-            </span>
+            {formatDateTime(event.occurred_at)}
             {event.processed_at ? (
               <span className="mt-0.5 block text-ink/65">
                 Processed {formatDateTime(event.processed_at)}
               </span>
-            ) : (
-              <span className="mt-0.5 block text-ink/65">Processing…</span>
-            )}
+            ) : null}
           </dd>
         </div>
       </dl>
-      {trigger ? (
-        <div className="mt-4 border-l-4 border-mint bg-mist px-3 py-2.5">
-          <p className="text-[13px] leading-relaxed font-semibold break-words text-ink">
-            {trigger.line ? `“${trigger.line}”` : 'No line — animation only.'}
-          </p>
-          {animation ? (
-            <p className="mt-1.5 text-[12px] font-bold text-ink/65">
-              Animation: {animation.name}
-            </p>
-          ) : null}
-          {event.status === 'ignored' ? (
-            <p className="mt-1.5 text-[12px] font-bold text-[#92400e]">
-              Trigger was on cooldown when this event arrived, so it was not
-              queued.
-            </p>
-          ) : null}
-        </div>
-      ) : event.status === 'ignored' ? (
+      {event.status === 'ignored' ? (
         <p className="mt-4 text-[12px] font-semibold text-ink/60">
-          No enabled trigger matched this event at the time it arrived.
+          No enabled trigger matched this event when it arrived.
         </p>
       ) : event.status === 'failed' ? (
         <p className="mt-4 text-[12px] font-semibold text-ink/60">
-          Playback failed before completion — the session ended or the
-          trigger/overlay was disabled.
+          The event could not be queued — check that its overlay and channel
+          were active.
         </p>
       ) : null}
     </li>

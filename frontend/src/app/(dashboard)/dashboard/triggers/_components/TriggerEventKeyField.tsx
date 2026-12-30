@@ -43,13 +43,8 @@ export function TriggerEventKeyField({
       <input
         id="trigger-event-key"
         className="dash-input"
-        list={
-          eventType === 'subscription'
-            ? undefined
-            : `trigger-key-presets-${platform}-${eventType}`
-        }
+        list={`trigger-key-presets-${platform}-${eventType}`}
         maxLength={100}
-        readOnly={eventType === 'subscription'}
         placeholder={eventKeyPlaceholder(platform, eventType)}
         aria-invalid={Boolean(errors.event_key)}
         {...eventKeyField}
@@ -63,15 +58,13 @@ export function TriggerEventKeyField({
           onClearError();
         }}
       />
-      {eventType !== 'subscription' ? (
-        <datalist id={`trigger-key-presets-${platform}-${eventType}`}>
-          {presets.map((preset) => (
-            <option key={preset.key} value={preset.key}>
-              {preset.name}
-            </option>
-          ))}
-        </datalist>
-      ) : null}
+      <datalist id={`trigger-key-presets-${platform}-${eventType}`}>
+        {presets.map((preset) => (
+          <option key={preset.key} value={preset.key}>
+            {preset.name}
+          </option>
+        ))}
+      </datalist>
       <p className="mt-1.5 text-[12px] leading-relaxed text-ink/60">
         {keyHint}
       </p>

@@ -13,6 +13,9 @@ export function filterAndSortTriggers(
   filters: TriggerFilterValues,
 ): LiveTrigger[] {
   const needle = filters.query.trim().toLowerCase();
+  const characterById = new Map(
+    characters.map((character) => [character.id, character]),
+  );
   return [...triggers]
     .filter((trigger) => {
       if (
@@ -28,10 +31,9 @@ export function filterAndSortTriggers(
         return false;
       }
       if (!needle) return true;
-      const character = characters.find(
-        (item) => item.id === trigger.character_id,
-      );
-      const name = (character?.name ?? 'Deleted character').toLowerCase();
+      const name = (
+        characterById.get(trigger.character_id)?.name ?? 'Deleted character'
+      ).toLowerCase();
       return (
         trigger.event_name.toLowerCase().includes(needle) ||
         trigger.event_key.toLowerCase().includes(needle) ||

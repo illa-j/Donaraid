@@ -6,7 +6,7 @@ import { toApiErrorMessage } from '@/shared/api/client';
 import { useCreateStarsInvoiceMutation } from '../../_lib/api/mutations';
 import { queryKeys } from '../../_lib/api/queries';
 import { formatNumber } from '../../_lib/format';
-import { useGenerationCosts, usePayments } from '../../_lib/selectors';
+import { usePayments } from '../../_lib/selectors';
 import { PageHeader } from '../../_components/PageHeader';
 import { CreditCostsCard } from './_components/CreditCostsCard';
 import { PaymentsHistory } from './_components/PaymentsHistory';
@@ -15,7 +15,6 @@ import { TransactionsLedger } from './_components/TransactionsLedger';
 import { WalletBalanceCard } from './_components/WalletBalanceCard';
 
 export default function WalletPage() {
-  const costs = useGenerationCosts();
   const createInvoice = useCreateStarsInvoiceMutation();
   const queryClient = useQueryClient();
   const payments = usePayments();
@@ -73,8 +72,9 @@ export default function WalletPage() {
       />
       <div className="mb-5 border-2 border-dashed border-ink/35 bg-white px-4 py-3 text-[12px] leading-relaxed font-semibold text-ink/65">
         Top-ups open a Telegram Stars invoice and are credited after Telegram
-        confirms the payment. Generation pricing and streaming rates are
-        placeholders until RunPod and live billing are connected.
+        confirms the payment. Generation prices come from the current backend
+        configuration; failed, timed-out and cancelled jobs are refunded
+        automatically.
       </div>
       {notice ? (
         <p
@@ -94,7 +94,7 @@ export default function WalletPage() {
       ) : null}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <WalletBalanceCard />
-        <CreditCostsCard costs={costs} />
+        <CreditCostsCard />
       </div>
       <TopUpPackages onTopUp={(credits) => void handleTopUp(credits)} />
       <div className="mt-6 grid grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">

@@ -8,7 +8,6 @@ import {
 } from '../../../_lib/api/mutations';
 import { formatDate } from '../../../_lib/format';
 import { channelLabel } from '../../../_lib/live';
-import { useChannelIsLive } from '../../../_lib/selectors';
 import type { LiveChannel } from '../../../_lib/types';
 import { DashIcon } from '../../../_components/DashIcon';
 import { InlineConfirm } from '../../../_components/InlineConfirm';
@@ -21,20 +20,12 @@ function ChannelCardInner({ channel }: { readonly channel: LiveChannel }) {
     tone: 'ok' | 'error';
     text: string;
   } | null>(null);
-  const inLiveSession = useChannelIsLive(channel.id);
   const updateChannel = useUpdateChannelMutation();
   const deleteChannel = useDeleteChannelMutation();
   const pending = updateChannel.isPending || deleteChannel.isPending;
 
   const toggleActive = async () => {
     setMessage(null);
-    if (channel.is_active && inLiveSession) {
-      setMessage({
-        tone: 'error',
-        text: 'End the active live session before deactivating this channel.',
-      });
-      return;
-    }
     try {
       await updateChannel.mutateAsync({
         id: channel.id,
@@ -50,13 +41,6 @@ function ChannelCardInner({ channel }: { readonly channel: LiveChannel }) {
 
   const handleDelete = async () => {
     setMessage(null);
-    if (inLiveSession) {
-      setMessage({
-        tone: 'error',
-        text: 'End the active live session before removing this channel.',
-      });
-      return;
-    }
     try {
       await deleteChannel.mutateAsync(channel.id);
     } catch (cause) {
@@ -85,9 +69,6 @@ function ChannelCardInner({ channel }: { readonly channel: LiveChannel }) {
             >
               {channel.is_active ? 'Active' : 'Inactive'}
             </span>
-            {inLiveSession ? (
-              <span className="dash-badge dash-badge--danger">On air</span>
-            ) : null}
           </div>
           <h3 className="mt-2 text-[17px] font-extrabold break-words text-ink">
             {channelLabel(channel)}

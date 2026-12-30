@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { memo } from 'react';
 import {
   useLiveChannels,
+  useLiveEvents,
   useLiveTriggers,
   useOverlays,
 } from '../../../_lib/selectors';
@@ -13,10 +14,17 @@ function LiveChecklistInner() {
   const liveChannels = useLiveChannels();
   const overlays = useOverlays();
   const liveTriggers = useLiveTriggers();
+  const liveEvents = useLiveEvents();
   const activeChannels = liveChannels.filter(
     (channel) => channel.is_active,
   ).length;
-  const activeOverlays = overlays.filter((overlay) => overlay.is_active).length;
+  const activeOverlays = overlays.filter(
+    (overlay) =>
+      overlay.is_active &&
+      liveChannels.some(
+        (channel) => channel.id === overlay.channel_id && channel.is_active,
+      ),
+  ).length;
   const enabledTriggers = liveTriggers.filter(
     (trigger) => trigger.is_enabled,
   ).length;
@@ -27,16 +35,16 @@ function LiveChecklistInner() {
       detail:
         activeChannels > 0
           ? `${activeChannels} active channel${activeChannels === 1 ? '' : 's'}`
-          : 'Add a TikTok Live or YouTube channel.',
+          : 'Add and activate a TikTok Live or YouTube channel.',
       done: activeChannels > 0,
       link: { href: '/dashboard/channels', label: 'Open channels' },
     },
     {
-      title: 'Create an overlay',
+      title: 'Create and bind an overlay',
       detail:
         activeOverlays > 0
-          ? `${activeOverlays} active overlay${activeOverlays === 1 ? '' : 's'} with an OBS URL.`
-          : 'Assign a character and copy the browser-source URL.',
+          ? `${activeOverlays} active overlay${activeOverlays === 1 ? '' : 's'} ready with an OBS URL.`
+          : 'Assign a character and an active channel, then copy the browser-source URL.',
       done: activeOverlays > 0,
       link: { href: '/dashboard/overlays', label: 'Open overlays' },
     },
@@ -45,15 +53,18 @@ function LiveChecklistInner() {
       detail:
         enabledTriggers > 0
           ? `${enabledTriggers} enabled trigger${enabledTriggers === 1 ? '' : 's'} ready to match.`
-          : 'Map a gift, follow or membership to an animation or line.',
+          : 'Map a gift, follow or paid follow to an animation or line.',
       done: enabledTriggers > 0,
       link: { href: '/dashboard/triggers', label: 'Open triggers' },
     },
     {
-      title: 'Start the session',
-      detail: 'Use the Go live form, then send a test event.',
-      done: false,
-      link: null,
+      title: 'Send a test event',
+      detail:
+        liveEvents.length > 0
+          ? `${liveEvents.length} event${liveEvents.length === 1 ? '' : 's'} logged in the journal.`
+          : 'Try a preset test event or post to the ingest endpoint.',
+      done: liveEvents.length > 0,
+      link: { href: '/dashboard/live-events', label: 'Open event journal' },
     },
   ];
 
@@ -63,7 +74,7 @@ function LiveChecklistInner() {
         Before you go live
       </h2>
       <p className="mt-1 text-[13px] leading-relaxed text-ink/60">
-        Four quick checks so the first test event lands on your overlay.
+        Four quick checks so incoming events reach your OBS overlay.
       </p>
       <ol className="mt-5 flex list-none flex-col gap-3">
         {steps.map((step, index) => (
@@ -105,9 +116,9 @@ function LiveChecklistInner() {
         ))}
       </ol>
       <p className="mt-4 border-t-2 border-dashed border-ink/10 pt-3 text-[12px] leading-relaxed font-medium text-ink/60">
-        Tip: open the overlay preview in a second tab before sending events.
-        Playback in this demo comes from browser storage; the backend WebSocket
-        gateway will drive OBS when the live runtime is connected.
+        Tip: open the overlay preview or copy its URL into OBS. The overlay page
+        connects to the realtime WebSocket automatically and acknowledges each
+        action after it finishes playing.
       </p>
     </section>
   );

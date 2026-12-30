@@ -9,7 +9,7 @@ import { createDefaultOverlaySettings } from '../../_lib/scene-config';
 import { usePreviewSequence } from './usePreviewSequence';
 
 describe('usePreviewSequence', () => {
-  it('ignores foreign/invalid messages and resolves a preview event until timeout', () => {
+  it('ignores foreign/invalid messages and resolves a preview cue until timeout', () => {
     vi.useFakeTimers();
     const animations = [toAnimation(makeAnimation())];
     const effects = createDefaultOverlaySettings().effects;
@@ -57,16 +57,13 @@ describe('usePreviewSequence', () => {
       trigger,
       animation: null,
     });
-    expect(result.current?.event).toMatchObject({
+    expect(result.current).toMatchObject({
       id: 'preview_1',
-      event_name: 'Rose',
-      actor_username: 'mira',
-      status: 'queued',
-      trigger_id: 'trg-1',
+      meta: 'Rose · mira',
+      line: 'Aww, a rose for me?',
+      effect: 'confetti',
     });
-    expect(result.current?.trigger.id).toBe('trg-1');
     expect(result.current?.animation?.name).toBe('Wave hello');
-    expect(result.current?.effect).toBe('confetti');
 
     act(() => {
       vi.advanceTimersByTime(2799);
@@ -81,10 +78,16 @@ describe('usePreviewSequence', () => {
       type: 'donaraid:preview-event',
       event: { ...event, event_id: 'preview_2' },
       trigger,
-      animation: toAnimation(makeAnimation({ name: 'Custom clip' })),
+      animation: {
+        ...toAnimation(makeAnimation({ name: 'Custom clip' })),
+        clip_name: 'spin_kick',
+        is_loop: true,
+      },
     });
-    expect(result.current?.event.id).toBe('preview_2');
+    expect(result.current?.id).toBe('preview_2');
     expect(result.current?.animation?.name).toBe('Custom clip');
+    expect(result.current?.animation?.clip_name).toBe('spin_kick');
+    expect(result.current?.animation?.is_loop).toBe(true);
     unmount();
   });
 

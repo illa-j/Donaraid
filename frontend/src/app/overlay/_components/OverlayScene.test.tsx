@@ -1,30 +1,22 @@
 /* eslint-disable testing-library/no-node-access -- Decorative aria-hidden layers are asserted by class to match the OBS E2E contract. */
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  makeAnimation,
-  makeCharacter,
-  makeLiveEvent,
-  makeLiveTrigger,
-  makeStreamSession,
-} from '@/shared/test/factories';
-import {
-  toAnimation,
-  toCharacter,
-  toLiveEvent,
-  toLiveTrigger,
-  toStreamSession,
-} from '@/app/(dashboard)/_lib/api/adapters';
+import { makeAnimation, makeCharacter } from '@/shared/test/factories';
+import { toAnimation, toCharacter } from '@/app/(dashboard)/_lib/api/adapters';
 import { createDefaultOverlaySettings } from '../_lib/scene-config';
 import { OverlayScene } from './OverlayScene';
 
-const { playMock } = vi.hoisted(() => ({ playMock: vi.fn() }));
+const { playMock, engineClips } = vi.hoisted(() => ({
+  playMock: vi.fn(),
+  engineClips: ['idle', 'wave', 'spin_kick'],
+}));
 
 vi.mock('@/app/(marketing)/_components/three/useBoltEngine', () => ({
   useBoltEngine: () => ({
     containerRef: { current: null },
     ready: true,
     failed: false,
+    clips: engineClips,
     play: playMock,
     setFacing: vi.fn(),
   }),
@@ -35,21 +27,17 @@ describe('OverlayScene', () => {
     playMock.mockClear();
   });
 
-  it('shows the idle chip and character when no event is queued', () => {
+  it('shows the idle chip and character when no cue is active', () => {
     render(
       <OverlayScene
         settings={createDefaultOverlaySettings()}
         character={toCharacter(makeCharacter())}
-        session={null}
-        queued={null}
-        trigger={undefined}
-        animation={undefined}
-        eventEffect="none"
+        cue={null}
       />,
     );
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Overlay ready · waiting for live session',
+      'Overlay ready · waiting for events',
     );
     expect(
       screen.getByRole('img', { name: 'Bolt, 3D character' }),
@@ -68,20 +56,13 @@ describe('OverlayScene', () => {
       <OverlayScene
         settings={settings}
         character={toCharacter(makeCharacter())}
-        session={toStreamSession(makeStreamSession({ status: 'live' }))}
-        queued={toLiveEvent(
-          makeLiveEvent({
-            id: 'evt-queued',
-            status: 'queued',
-            event_name: 'Rose',
-            actor_display_name: 'Mira',
-          }),
-        )}
-        trigger={toLiveTrigger(
-          makeLiveTrigger({ line: 'Aww, a rose for me?' }),
-        )}
-        animation={toAnimation(makeAnimation({ name: 'Kiss' }))}
-        eventEffect="flash"
+        cue={{
+          id: 'cue-1',
+          meta: 'Rose · Mira',
+          line: 'Aww, a rose for me?',
+          animation: toAnimation(makeAnimation({ name: 'Kiss' })),
+          effect: 'flash',
+        }}
       />,
     );
 
@@ -97,39 +78,69 @@ describe('OverlayScene', () => {
     expect(screen.queryByText(/waiting for events/)).toBeNull();
   });
 
-  it('shows a line-less trigger caption and the live idle chip', () => {
+  it('shows an animation-only caption and restores the idle chip', () => {
     const settings = createDefaultOverlaySettings();
-    settings.layout = { ...settings.layout, showBubble: false };
     const { rerender } = render(
       <OverlayScene
         settings={settings}
         character={toCharacter(makeCharacter())}
-        session={toStreamSession(
-          makeStreamSession({ platform: 'youtube', status: 'live' }),
-        )}
-        queued={null}
-        trigger={undefined}
-        animation={undefined}
-        eventEffect="none"
+        cue={null}
       />,
     );
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Live on YouTube · waiting for events',
+      'Overlay ready · waiting for events',
     );
 
     rerender(
       <OverlayScene
-        settings={createDefaultOverlaySettings()}
+        settings={settings}
         character={toCharacter(makeCharacter())}
-        session={null}
-        queued={toLiveEvent(
-          makeLiveEvent({ status: 'queued', event_name: 'Rose' }),
-        )}
-        trigger={toLiveTrigger(makeLiveTrigger({ line: '' }))}
-        animation={toAnimation(makeAnimation({ name: 'Kiss' }))}
-        eventEffect="none"
+        cue={{
+          id: 'cue-2',
+          meta: null,
+          line: null,
+          animation: toAnimation(makeAnimation({ name: 'Kiss' })),
+          effect: 'none',
+        }}
       />,
     );
     expect(screen.getByText('Plays animation: Kiss')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+
+    rerender(
+      <OverlayScene
+        settings={settings}
+        character={toCharacter(makeCharacter())}
+        cue={null}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Overlay ready · waiting for events',
+    );
+  });
+
+  it('plays arbitrary clip_name clips and reports loaded engine clips', () => {
+    const onClipsChange = vi.fn();
+    const onClipFinished = vi.fn();
+    render(
+      <OverlayScene
+        settings={createDefaultOverlaySettings()}
+        character={toCharacter(makeCharacter())}
+        cue={{
+          id: 'cue-custom',
+          meta: null,
+          line: null,
+          animation: toAnimation(
+            makeAnimation({ name: 'Spin kick', clip_name: 'spin_kick' }),
+          ),
+          effect: 'none',
+        }}
+        onClipsChange={onClipsChange}
+        onClipFinished={onClipFinished}
+      />,
+    );
+    expect(playMock).toHaveBeenCalledWith('spin_kick');
+    expect(onClipsChange).toHaveBeenCalledWith(engineClips);
+    expect(screen.getByText('Plays animation: Spin kick')).toBeInTheDocument();
   });
 });

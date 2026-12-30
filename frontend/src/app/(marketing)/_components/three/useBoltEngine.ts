@@ -7,14 +7,9 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import type {
-  BoltClipId,
-  BoltEngine,
-  BoltPlayOptions,
-  BoltVariant,
-} from './bolt-types';
+import type { BoltEngine, BoltPlayOptions, BoltVariant } from './bolt-types';
 
-export interface UseBoltEngineOptions {
+export interface UseBoltEngineOptions<Clip extends string = string> {
   readonly variant: BoltVariant;
   readonly greet?: boolean;
   readonly tilt?: boolean;
@@ -28,30 +23,27 @@ export interface UseBoltEngineOptions {
   /** Optional glTF/GLB source; defaults to the bundled Bolt model. */
   readonly modelUrl?: string;
   readonly onReady?: () => void;
-  readonly onClipChange?: (clip: BoltClipId) => void;
+  readonly onClipChange?: (clip: Clip) => void;
+  readonly onClipFinished?: (clip: Clip) => void;
 }
 
-export interface UseBoltEngineResult {
+export interface UseBoltEngineResult<Clip extends string = string> {
   readonly containerRef: RefObject<HTMLDivElement | null>;
   readonly ready: boolean;
   readonly failed: boolean;
-  readonly play: (clip: BoltClipId, options?: BoltPlayOptions) => void;
+  readonly clips: readonly string[];
+  readonly play: (clip: Clip, options?: BoltPlayOptions) => void;
   readonly setFacing: (yaw: number, immediate?: boolean) => void;
 }
 
 const UNLOAD_MARGIN = '1200px 0px';
 
 /**
- * Lifecycle wrapper around the lazy Three.js Bolt engine shared by the preset
- * card, the hero / rail / CTA figures and the live-demo stream frame.
- *
- * - Boots three.js + `bolt.glb` only when the container nears the viewport.
- * - Creates a fresh canvas per engine and removes it on dispose, so far
- *   offscreen figures release their WebGL context and GPU memory.
- * - Queues `play()` / `setFacing()` calls made before the engine is ready.
- * - Reports mount/load failures via `failed` so callers can show a fallback.
+ * Lifecycle wrapper around the lazy Three.js engine shared by the marketing
+ * Bolt figures, character previews and the live overlay. Generic over the
+ * caller's clip-name type: marketing keeps BoltClipId, the overlay uses string.
  */
-export function useBoltEngine({
+export function useBoltEngine<Clip extends string = string>({
   variant,
   greet = true,
   tilt = true,
@@ -62,11 +54,12 @@ export function useBoltEngine({
   modelUrl,
   onReady,
   onClipChange,
-}: UseBoltEngineOptions): UseBoltEngineResult {
+  onClipFinished,
+}: UseBoltEngineOptions<Clip>): UseBoltEngineResult<Clip> {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BoltEngine | null>(null);
   const pendingRef = useRef<{
-    clip: BoltClipId;
+    clip: string;
     options?: BoltPlayOptions;
   } | null>(null);
   const pendingFacingRef = useRef<{
@@ -75,14 +68,17 @@ export function useBoltEngine({
   } | null>(null);
   const onReadyRef = useRef(onReady);
   const onClipChangeRef = useRef(onClipChange);
+  const onClipFinishedRef = useRef(onClipFinished);
   const failedRef = useRef(false);
 
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [clips, setClips] = useState<readonly string[]>([]);
 
   useEffect(() => {
     onReadyRef.current = onReady;
     onClipChangeRef.current = onClipChange;
+    onClipFinishedRef.current = onClipFinished;
   });
 
   useEffect(() => {
@@ -113,7 +109,10 @@ export function useBoltEngine({
       if (engine) {
         engine.dispose();
         engine = null;
-        if (!cancelled) onClipChangeRef.current?.('idle');
+        if (!cancelled) {
+          onClipChangeRef.current?.('idle' as Clip);
+          setClips([]);
+        }
       }
       engineRef.current = null;
       if (canvas) {
@@ -156,7 +155,12 @@ export function useBoltEngine({
           },
           onClipChange: (clip) => {
             if (!cancelled && !attemptAbort.signal.aborted) {
-              onClipChangeRef.current?.(clip);
+              onClipChangeRef.current?.(clip as Clip);
+            }
+          },
+          onClipFinished: (clip) => {
+            if (!cancelled && !attemptAbort.signal.aborted) {
+              onClipFinishedRef.current?.(clip as Clip);
             }
           },
         });
@@ -174,6 +178,7 @@ export function useBoltEngine({
         abort = null;
         engine = created;
         engineRef.current = created;
+        setClips(created.clips);
 
         const pending = pendingRef.current;
         if (pending) {
@@ -247,6 +252,10 @@ export function useBoltEngine({
     return () => {
       cancelled = true;
       disposeEngine();
+      failedRef.current = false;
+      setFailed(false);
+      setReady(false);
+      setClips([]);
       nearObserver?.disconnect();
       farObserver?.disconnect();
     };
@@ -261,13 +270,13 @@ export function useBoltEngine({
     bootDelayMs,
   ]);
 
-  const play = useCallback((clip: BoltClipId, options?: BoltPlayOptions) => {
+  const play = useCallback((clip: Clip, options?: BoltPlayOptions) => {
     const engine = engineRef.current;
     if (engine) {
       pendingRef.current = null;
-      engine.play(clip, options);
+      engine.play(String(clip), options);
     } else {
-      pendingRef.current = { clip, options };
+      pendingRef.current = { clip: String(clip), options };
     }
   }, []);
 
@@ -280,5 +289,5 @@ export function useBoltEngine({
     }
   }, []);
 
-  return { containerRef, ready, failed, play, setFacing };
+  return { containerRef, ready, failed, clips, play, setFacing };
 }

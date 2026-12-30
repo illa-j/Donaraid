@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
-import type { BoltClipId } from '@/app/(marketing)/_components/three/bolt-types';
+import {
+  OVERLAY_ANIMATION_CLIPS,
+  animationClipLabel,
+  type OverlayAnimationClip,
+} from '@/app/overlay/_lib/animation-clips';
 import type { EventPreset } from '../../_lib/live';
 import type { Animation, LivePlatform, LiveTrigger } from '../../_lib/types';
 import type {
@@ -24,8 +28,9 @@ export interface PreviewController {
   readonly previewCollapsed: boolean;
   readonly setPreviewCollapsed: (updater: (value: boolean) => boolean) => void;
   readonly frameClass: string | undefined;
-  readonly previewClip: BoltClipId;
-  readonly setPreviewClip: (clip: BoltClipId) => void;
+  readonly previewClips: readonly OverlayAnimationClip[];
+  readonly previewClip: string;
+  readonly setPreviewClip: (clip: string) => void;
   readonly previewPlatform: LivePlatform;
   readonly setPreviewPlatform: (platform: LivePlatform) => void;
   readonly previewNotice: Message | null;
@@ -37,7 +42,7 @@ export interface PreviewController {
   readonly customActor: string;
   readonly setCustomActor: (actor: string) => void;
   readonly previewFrameRef: RefObject<HTMLIFrameElement | null>;
-  readonly sendPreviewClip: (clip: BoltClipId) => void;
+  readonly sendPreviewClip: (clip: string) => void;
   readonly handlePreviewPreset: (preset: EventPreset) => void;
   readonly handleCustomPreview: () => void;
 }
@@ -53,9 +58,33 @@ export function usePreviewControls({
   readonly liveTriggers: readonly LiveTrigger[];
   readonly animations: readonly Animation[];
 }): PreviewController {
+  const previewClips = useMemo<readonly OverlayAnimationClip[]>(() => {
+    const seen = new Set<string>();
+    const fromAnimations: OverlayAnimationClip[] = [];
+    for (const animation of animations) {
+      if (animation.character_id !== characterId) continue;
+      const clipName = animation.clip_name?.trim();
+      if (!clipName || seen.has(clipName)) continue;
+      seen.add(clipName);
+      fromAnimations.push({
+        id: clipName,
+        label: animation.name.trim() || animationClipLabel(clipName),
+      });
+    }
+    return fromAnimations.length > 0 ? fromAnimations : OVERLAY_ANIMATION_CLIPS;
+  }, [animations, characterId]);
+
   const [aspect, setAspect] = useState<PreviewAspect>('9:16');
   const [previewCollapsed, setPreviewCollapsed] = useState(false);
-  const [previewClip, setPreviewClip] = useState<BoltClipId>('wave');
+  const [previewClipState, setPreviewClipState] = useState<string>(
+    () => previewClips[0]?.id ?? 'wave',
+  );
+  const previewClip = previewClips.some((clip) => clip.id === previewClipState)
+    ? previewClipState
+    : (previewClips[0]?.id ?? 'wave');
+  const setPreviewClip = useCallback((clip: string) => {
+    setPreviewClipState(clip);
+  }, []);
   const [previewPlatform, setPreviewPlatform] =
     useState<LivePlatform>('tiktok_live');
   const [previewNotice, setPreviewNotice] = useState<Message | null>(null);
@@ -65,7 +94,7 @@ export function usePreviewControls({
   const [customActor, setCustomActor] = useState('');
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
 
-  const sendPreviewClip = useCallback((clip: BoltClipId) => {
+  const sendPreviewClip = useCallback((clip: string) => {
     previewFrameRef.current?.contentWindow?.postMessage(
       { type: 'donaraid:preview-clip', clip },
       window.location.origin,
@@ -129,6 +158,7 @@ export function usePreviewControls({
       previewCollapsed,
       setPreviewCollapsed,
       frameClass,
+      previewClips,
       previewClip,
       setPreviewClip,
       previewPlatform,
@@ -150,7 +180,9 @@ export function usePreviewControls({
       aspect,
       previewCollapsed,
       frameClass,
+      previewClips,
       previewClip,
+      setPreviewClip,
       previewPlatform,
       previewNotice,
       customEventType,

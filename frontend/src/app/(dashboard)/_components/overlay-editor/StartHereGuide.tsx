@@ -63,7 +63,8 @@ function StartHereGuideInner() {
                 </strong>{' '}
                 In Event reactions pick burst effects for each event type —
                 several effects cycle or shuffle. Then open Per-trigger
-                reactions to give every gift or subscription its own effect.
+                reactions to give every gift, follow or paid follow its own
+                effect.
               </li>
               <li>
                 <strong className="font-extrabold text-ink">
@@ -74,17 +75,17 @@ function StartHereGuideInner() {
               </li>
               <li>
                 <strong className="font-extrabold text-ink">Test it.</strong>{' '}
-                Use Preview events (gift, subscription, paid subscription) and
-                Preview animation to test the whole scene without going live,
-                then copy the overlay URL into OBS.
+                Use Preview events (gift, follow, paid follow) and Preview
+                animation to test the whole scene without going live, then copy
+                the overlay URL into OBS.
               </li>
             </ol>
             <dl className="mt-3 grid gap-3 border-t-2 border-dashed border-ink/10 pt-3 text-[13px] leading-relaxed xl:grid-cols-3">
               <div>
                 <dt className="font-extrabold text-ink">Event</dt>
                 <dd className="mt-0.5 text-ink/70">
-                  What happened on the stream — a viewer sent a Rose, subscribed
-                  or bought a membership. Every event is logged in Live events.
+                  What happened on the stream — a viewer sent a Rose, followed
+                  or sent a paid follow. Every event is logged in Live events.
                 </dd>
               </div>
               <div>

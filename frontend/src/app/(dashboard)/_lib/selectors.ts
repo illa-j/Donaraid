@@ -3,7 +3,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { describeOverlaySettings } from '@/app/overlay/_lib/scene-config';
-import { GENERATION_COSTS } from './config';
 import {
   toAnimation,
   toCharacter,
@@ -14,7 +13,6 @@ import {
   toLiveTrigger,
   toOverlay,
   toPayment,
-  toStreamSession,
   toTransaction,
   toUser,
   toWallet,
@@ -24,12 +22,12 @@ import {
   channelsQueryOptions,
   charactersQueryOptions,
   collectionsQueryOptions,
+  generationOptionsQueryOptions,
   generationsQueryOptions,
   liveEventsQueryOptions,
   meQueryOptions,
   overlaysQueryOptions,
   paymentsQueryOptions,
-  sessionsQueryOptions,
   transactionsQueryOptions,
   triggersQueryOptions,
   walletQueryOptions,
@@ -44,19 +42,13 @@ import type {
   LiveTriggerDto,
   OverlayDto,
   PaymentDto,
-  StreamSessionDto,
   TransactionDto,
 } from './api/schemas';
 import {
-  getDemoGenerationsSnapshot,
-  getDemoGenerationsServerSnapshot,
-  subscribeDemoGenerations,
-} from './demo-generations-store';
-import {
-  getDemoLiveSnapshot,
-  getDemoLiveServerSnapshot,
-  subscribeDemoLive,
-} from './demo-live-store';
+  ACTIVE_GENERATION_STATUSES,
+  parseCharacterRigResult,
+  RIG_FALLBACK_ADVICE,
+} from './generations';
 import {
   getOverlaySettings,
   subscribeOverlaySettings,
@@ -64,15 +56,18 @@ import {
 import type {
   Animation,
   Character,
+  CharacterGenerationJob,
   Collection,
   DashboardUser,
   Generation,
+  GenerationOptions,
+  GenerationStatus,
+  GenerationType,
   LiveChannel,
   LiveEvent,
   LiveTrigger,
   Overlay,
   Payment,
-  StreamSession,
   Transaction,
   Wallet,
 } from './types';
@@ -80,6 +75,26 @@ import type {
 const EMPTY_GENERATIONS: readonly Generation[] = [];
 const EMPTY_EVENTS: readonly LiveEvent[] = [];
 const EMPTY_ARRAY: readonly never[] = [];
+const EMPTY_CHARACTER_JOBS: readonly CharacterGenerationJob[] = [];
+const EMPTY_RECENT_GENERATIONS: readonly {
+  readonly id: string;
+  readonly type: GenerationType;
+  readonly status: GenerationStatus;
+  readonly prompt: string;
+  readonly creditsSpent: number;
+}[] = [];
+
+export interface GenerationStatusEntry {
+  readonly id: string;
+  readonly status: GenerationStatus;
+}
+
+const EMPTY_GENERATION_STATUSES: readonly GenerationStatusEntry[] = [];
+const EMPTY_GENERATION_SUMMARY = {
+  total: 0,
+  active: 0,
+  activeCharacterId: null,
+} as const;
 
 const EMPTY_USER: DashboardUser = {
   id: '',
@@ -105,28 +120,76 @@ const EMPTY_OVERLAY_META = {
   exists: false,
   token: '',
   characterId: '',
+  channelId: '',
 } as const;
 
+/**
+ * Keeps adapted view objects stable while their DTO is unchanged, so memoized
+ * cards do not re-render when an unrelated row in the same list updates.
+ */
+function memoizeAdapter<TDto extends object, TView>(
+  adapter: (dto: TDto) => TView,
+): (dto: TDto) => TView {
+  const cache = new WeakMap<TDto, TView>();
+  return (dto) => {
+    const cached = cache.get(dto);
+    if (cached !== undefined) return cached;
+    const value = adapter(dto);
+    cache.set(dto, value);
+    return value;
+  };
+}
+
+const mapCharacter = memoizeAdapter(toCharacter);
+const mapAnimation = memoizeAdapter(toAnimation);
+const mapCollection = memoizeAdapter(toCollection);
+const mapGeneration = memoizeAdapter(toGeneration);
+const mapTransaction = memoizeAdapter(toTransaction);
+const mapPayment = memoizeAdapter(toPayment);
+const mapChannel = memoizeAdapter(toLiveChannel);
+const mapTrigger = memoizeAdapter(toLiveTrigger);
+const mapLiveEvent = memoizeAdapter(toLiveEvent);
+
 const selectCharacters = (rows: CharacterDto[]): Character[] =>
-  rows.map(toCharacter);
+  rows.map(mapCharacter);
 const selectAnimations = (rows: AnimationDto[]): Animation[] =>
-  rows.map(toAnimation);
+  rows.map(mapAnimation);
 const selectCollections = (rows: CollectionDto[]): Collection[] =>
-  rows.map(toCollection);
+  rows.map(mapCollection);
 const selectGenerations = (rows: GenerationDto[]): Generation[] =>
-  rows.map(toGeneration);
+  rows.map(mapGeneration);
 const selectTransactions = (rows: TransactionDto[]): Transaction[] =>
-  rows.map(toTransaction);
-const selectPayments = (rows: PaymentDto[]): Payment[] => rows.map(toPayment);
+  rows.map(mapTransaction);
+const selectPayments = (rows: PaymentDto[]): Payment[] => rows.map(mapPayment);
 const selectChannels = (rows: LiveChannelDto[]): LiveChannel[] =>
-  rows.map(toLiveChannel);
+  rows.map(mapChannel);
+// Overlay DTO adaptation reads local scene settings, so it must not be cached
+// by DTO identity.
 const selectOverlays = (rows: OverlayDto[]): Overlay[] => rows.map(toOverlay);
-const selectSessions = (rows: StreamSessionDto[]): StreamSession[] =>
-  rows.map(toStreamSession);
 const selectTriggers = (rows: LiveTriggerDto[]): LiveTrigger[] =>
-  rows.map(toLiveTrigger);
+  rows.map(mapTrigger);
 const selectLiveEvents = (rows: LiveEventDto[]): LiveEvent[] =>
-  rows.map(toLiveEvent);
+  rows.map(mapLiveEvent);
+
+const selectGenerationStatuses = (
+  rows: GenerationDto[],
+): GenerationStatusEntry[] =>
+  rows.map((row) => ({ id: row.id, status: row.status }));
+
+const selectGenerationSummary = (rows: GenerationDto[]) => {
+  let active = 0;
+  let activeCharacterId: string | null = null;
+  let firstActiveSeen = false;
+  for (const row of rows) {
+    if (!ACTIVE_GENERATION_STATUSES.has(row.status)) continue;
+    active += 1;
+    if (!firstActiveSeen) {
+      firstActiveSeen = true;
+      activeCharacterId = row.character_id ?? null;
+    }
+  }
+  return { total: rows.length, active, activeCharacterId };
+};
 
 const noopSubscribe = () => () => {};
 const getTrue = () => true;
@@ -167,27 +230,129 @@ export function useCollections(): readonly Collection[] {
   );
 }
 
-const getDemoGenerationsList = () => getDemoGenerationsSnapshot().generations;
-const getDemoGenerationsServerList = () =>
-  getDemoGenerationsServerSnapshot().generations;
-
 export function useGenerations(): readonly Generation[] {
-  const apiGenerations =
+  return (
     useQuery({ ...generationsQueryOptions, select: selectGenerations }).data ??
-    EMPTY_GENERATIONS;
-  const demoGenerations = useSyncExternalStore(
-    subscribeDemoGenerations,
-    getDemoGenerationsList,
-    getDemoGenerationsServerList,
+    EMPTY_GENERATIONS
   );
-  return useMemo(() => {
-    if (demoGenerations.length === 0) return apiGenerations;
-    const ids = new Set(demoGenerations.map((item) => item.id));
-    return [
-      ...demoGenerations,
-      ...apiGenerations.filter((item) => !ids.has(item.id)),
-    ];
-  }, [apiGenerations, demoGenerations]);
+}
+
+export function useGenerationStatuses(): readonly GenerationStatusEntry[] {
+  return (
+    useQuery({ ...generationsQueryOptions, select: selectGenerationStatuses })
+      .data ?? EMPTY_GENERATION_STATUSES
+  );
+}
+
+export function useGenerationSummary(): {
+  readonly total: number;
+  readonly active: number;
+  readonly activeCharacterId: string | null;
+} {
+  return (
+    useQuery({ ...generationsQueryOptions, select: selectGenerationSummary })
+      .data ?? EMPTY_GENERATION_SUMMARY
+  );
+}
+
+export function useRecentGenerations(limit = 4): readonly {
+  readonly id: string;
+  readonly type: GenerationType;
+  readonly status: GenerationStatus;
+  readonly prompt: string;
+  readonly creditsSpent: number;
+}[] {
+  const select = useCallback(
+    (rows: GenerationDto[]) =>
+      rows.slice(0, limit).map((row) => ({
+        id: row.id,
+        type: row.type,
+        status: row.status,
+        prompt: row.prompt ?? '',
+        creditsSpent: row.credits_spent,
+      })),
+    [limit],
+  );
+  return (
+    useQuery({ ...generationsQueryOptions, select }).data ??
+    EMPTY_RECENT_GENERATIONS
+  );
+}
+
+export function useCharacterGenerationJobs(
+  characterId: string,
+): readonly CharacterGenerationJob[] {
+  const select = useCallback(
+    (rows: GenerationDto[]): CharacterGenerationJob[] => {
+      const jobs: CharacterGenerationJob[] = [];
+      for (const row of rows) {
+        if (row.character_id !== characterId) continue;
+        jobs.push({
+          id: row.id,
+          prompt: row.prompt ?? '',
+          status: row.status,
+        });
+        if (jobs.length === 3) break;
+      }
+      return jobs;
+    },
+    [characterId],
+  );
+  return (
+    useQuery({ ...generationsQueryOptions, select }).data ??
+    EMPTY_CHARACTER_JOBS
+  );
+}
+
+export function useCharacterLatestRigError(
+  characterId: string | null | undefined,
+): string | null {
+  const select = useCallback(
+    (rows: GenerationDto[]): string | null => {
+      if (!characterId) return null;
+      for (const row of rows) {
+        if (row.type !== 'character' || row.character_id !== characterId) {
+          continue;
+        }
+        const rig = parseCharacterRigResult(row.result?.rig);
+        if (rig) return rig.error;
+      }
+      return null;
+    },
+    [characterId],
+  );
+  return useQuery({ ...generationsQueryOptions, select }).data ?? null;
+}
+
+export function useCharacterRigError(
+  character: Pick<Character, 'id' | 'is_rigged'> | null | undefined,
+): string | null {
+  const latestError = useCharacterLatestRigError(character?.id);
+  if (!character) return null;
+  if (latestError) return latestError;
+  return character.is_rigged ? null : RIG_FALLBACK_ADVICE;
+}
+
+export function useCharacterAnimationCount(characterId: string): number {
+  const select = useCallback(
+    (rows: AnimationDto[]): number => {
+      let count = 0;
+      for (const row of rows) {
+        if (row.character_id === characterId) count += 1;
+      }
+      return count;
+    },
+    [characterId],
+  );
+  return useQuery({ ...animationsQueryOptions, select }).data ?? 0;
+}
+
+export function useGenerationOptions(): GenerationOptions | undefined {
+  return useQuery(generationOptionsQueryOptions).data;
+}
+
+export function useGenerationOptionsQuery() {
+  return useQuery(generationOptionsQueryOptions);
 }
 
 export function useTransactions(): readonly Transaction[] {
@@ -218,13 +383,6 @@ export function useOverlays(): readonly Overlay[] {
   );
 }
 
-export function useStreamSessions(): readonly StreamSession[] {
-  return (
-    useQuery({ ...sessionsQueryOptions, select: selectSessions }).data ??
-    EMPTY_ARRAY
-  );
-}
-
 export function useLiveTriggers(): readonly LiveTrigger[] {
   return (
     useQuery({ ...triggersQueryOptions, select: selectTriggers }).data ??
@@ -232,26 +390,11 @@ export function useLiveTriggers(): readonly LiveTrigger[] {
   );
 }
 
-const getDemoEventsList = () => getDemoLiveSnapshot().events;
-const getDemoEventsServerList = () => getDemoLiveServerSnapshot().events;
-
 export function useLiveEvents(): readonly LiveEvent[] {
-  const apiEvents =
+  return (
     useQuery({ ...liveEventsQueryOptions, select: selectLiveEvents }).data ??
-    EMPTY_EVENTS;
-  const demoEvents = useSyncExternalStore(
-    subscribeDemoLive,
-    getDemoEventsList,
-    getDemoEventsServerList,
+    EMPTY_EVENTS
   );
-  return useMemo(() => {
-    if (demoEvents.length === 0) return apiEvents;
-    return [...demoEvents, ...apiEvents];
-  }, [apiEvents, demoEvents]);
-}
-
-export function useGenerationCosts(): typeof GENERATION_COSTS {
-  return GENERATION_COSTS;
 }
 
 export function useOverlayById(overlayId: string): Overlay | undefined {
@@ -280,6 +423,7 @@ export function useOverlayMeta(overlayId: string): {
   readonly exists: boolean;
   readonly token: string;
   readonly characterId: string;
+  readonly channelId: string;
 } {
   const select = useCallback(
     (rows: OverlayDto[]) => {
@@ -289,6 +433,7 @@ export function useOverlayMeta(overlayId: string): {
         exists: true,
         token: overlay.token,
         characterId: overlay.character_id,
+        channelId: overlay.channel_id,
       };
     },
     [overlayId],
@@ -386,88 +531,22 @@ export function useChannelById(
   );
 }
 
-export function useHasLiveSession(): boolean {
-  const sessions = useStreamSessions();
-  return useMemo(
-    () => sessions.some((session) => session.status === 'live'),
-    [sessions],
-  );
-}
-
-export function useChannelIsLive(channelId: string): boolean {
-  const sessions = useStreamSessions();
-  return useMemo(
-    () =>
-      sessions.some(
-        (session) =>
-          session.status === 'live' && session.channel_id === channelId,
-      ),
-    [sessions, channelId],
-  );
-}
-
-export function useOverlayIsLive(overlayId: string): boolean {
-  const sessions = useStreamSessions();
-  return useMemo(
-    () =>
-      sessions.some(
-        (session) =>
-          session.status === 'live' && session.overlay_id === overlayId,
-      ),
-    [sessions, overlayId],
-  );
-}
-
-export function useSessionEventStats(sessionId: string): {
-  readonly total: number;
-  readonly played: number;
-  readonly active: number;
-} {
-  const events = useLiveEvents();
-  return useMemo(() => {
-    let total = 0;
-    let played = 0;
-    let active = 0;
-    for (const event of events) {
-      if (event.session_id !== sessionId) continue;
-      total += 1;
-      if (event.status === 'played') played += 1;
-      if (event.status === 'received' || event.status === 'queued') active += 1;
-    }
-    return { total, played, active };
-  }, [events, sessionId]);
-}
-
-export function useSessionEventCounts(): Readonly<Record<string, number>> {
-  const events = useLiveEvents();
-  return useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const event of events) {
-      counts[event.session_id] = (counts[event.session_id] ?? 0) + 1;
-    }
-    return counts;
-  }, [events]);
-}
-
 export function useLiveEventStats(): {
   readonly total: number;
-  readonly played: number;
+  readonly queued: number;
   readonly ignored: number;
   readonly failed: number;
-  readonly queued: number;
 } {
   const events = useLiveEvents();
   return useMemo(() => {
-    let played = 0;
+    let queued = 0;
     let ignored = 0;
     let failed = 0;
-    let queued = 0;
     for (const event of events) {
-      if (event.status === 'played') played += 1;
+      if (event.status === 'received' || event.status === 'queued') queued += 1;
       else if (event.status === 'ignored') ignored += 1;
       else if (event.status === 'failed') failed += 1;
-      if (event.status === 'received' || event.status === 'queued') queued += 1;
     }
-    return { total: events.length, played, ignored, failed, queued };
+    return { total: events.length, queued, ignored, failed };
   }, [events]);
 }

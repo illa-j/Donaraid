@@ -2,18 +2,22 @@
 
 import Link from 'next/link';
 import { PLATFORM_LABELS, channelLabel } from '../../../_lib/live';
-import { useLiveChannels, useStreamSessions } from '../../../_lib/selectors';
+import { useLiveChannels, useOverlays } from '../../../_lib/selectors';
 import { DashIcon } from '../../../_components/DashIcon';
 
 export function OverviewLiveBanner() {
-  const sessions = useStreamSessions();
+  const overlays = useOverlays();
   const channels = useLiveChannels();
-  const activeSession =
-    sessions.find((session) => session.status === 'live') ?? null;
-  if (!activeSession) return null;
-  const activeChannel = channels.find(
-    (channel) => channel.id === activeSession.channel_id,
+  const readyOverlays = overlays.filter(
+    (overlay) =>
+      overlay.is_active &&
+      channels.some(
+        (channel) => channel.id === overlay.channel_id && channel.is_active,
+      ),
   );
+  if (readyOverlays.length === 0) return null;
+  const first = readyOverlays[0]!;
+  const channel = channels.find((item) => item.id === first.channel_id);
   return (
     <div className="dash-card dash-card--dark on-dark mb-6 flex flex-wrap items-center gap-3 p-4">
       <span className="relative flex h-3 w-3 flex-none" aria-hidden="true">
@@ -21,9 +25,11 @@ export function OverviewLiveBanner() {
         <span className="relative inline-flex h-3 w-3 rounded-full bg-[#fb7185]" />
       </span>
       <p className="min-w-0 text-[14px] font-extrabold break-words text-white">
-        You are live on {PLATFORM_LABELS[activeSession.platform]}
-        {activeChannel ? ` · ${channelLabel(activeChannel)}` : ''}
-        {activeSession.title ? ` — ${activeSession.title}` : ''}
+        {readyOverlays.length} overlay{readyOverlays.length === 1 ? '' : 's'}{' '}
+        ready for events
+        {channel
+          ? ` · ${PLATFORM_LABELS[channel.platform]} · ${channelLabel(channel)}`
+          : ''}
       </p>
       <Link
         href="/dashboard/live"

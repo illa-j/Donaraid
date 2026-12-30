@@ -5,21 +5,16 @@ import { formatNumber } from '../../../_lib/format';
 import {
   useAnimations,
   useCharacters,
-  useGenerations,
+  useGenerationSummary,
   useWallet,
 } from '../../../_lib/selectors';
 import { DashIcon } from '../../../_components/DashIcon';
-
-const ACTIVE_STATUSES = new Set(['pending', 'queued', 'processing']);
 
 export function OverviewStats() {
   const wallet = useWallet();
   const characters = useCharacters();
   const animations = useAnimations();
-  const generations = useGenerations();
-  const activeGenerations = generations.filter((item) =>
-    ACTIVE_STATUSES.has(item.status),
-  );
+  const generations = useGenerationSummary();
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Link
@@ -94,11 +89,11 @@ export function OverviewStats() {
           </span>
         </div>
         <p className="mt-4 text-[32px] leading-none font-extrabold text-ink">
-          {formatNumber(activeGenerations.length)}
+          {formatNumber(generations.active)}
         </p>
         <p className="mt-2 text-[12px] font-semibold text-ink/60">
-          {generations.length} total generation
-          {generations.length === 1 ? '' : 's'}
+          {generations.total} total generation
+          {generations.total === 1 ? '' : 's'}
         </p>
       </Link>
     </div>

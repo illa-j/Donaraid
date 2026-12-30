@@ -28,9 +28,19 @@ class BrokenImage {
   }
 }
 
-function Harness() {
+function Harness({
+  onFileChange,
+}: {
+  readonly onFileChange?: (file: File | null) => void;
+}) {
   const [value, setValue] = useState<string | null>(null);
-  return <ImageUpload value={value} onChange={setValue} />;
+  return (
+    <ImageUpload
+      value={value}
+      onChange={setValue}
+      onFileChange={onFileChange}
+    />
+  );
 }
 
 describe('ImageUpload', () => {
@@ -69,7 +79,14 @@ describe('ImageUpload', () => {
     // browsers can still deliver an unsupported type to the change handler.
     const user = userEvent.setup({ applyAccept: false });
     const onChange = vi.fn();
-    render(<ImageUpload value={null} onChange={onChange} />);
+    const onFileChange = vi.fn();
+    render(
+      <ImageUpload
+        value={null}
+        onChange={onChange}
+        onFileChange={onFileChange}
+      />,
+    );
     const input = screen.getByLabelText('Upload photo');
 
     await user.upload(
@@ -88,18 +105,18 @@ describe('ImageUpload', () => {
       'That image is larger than 10 MB. Pick a smaller file.',
     );
     expect(onChange).not.toHaveBeenCalled();
+    expect(onFileChange).not.toHaveBeenCalled();
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
-  it('resizes a valid image, shows the preview and removes it', async () => {
+  it('resizes a valid image, passes the original file, shows preview and removes it', async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    const onFileChange = vi.fn();
+    render(<Harness onFileChange={onFileChange} />);
     const input = screen.getByLabelText('Upload photo');
+    const file = new File(['image-bytes'], 'photo.png', { type: 'image/png' });
 
-    await user.upload(
-      input,
-      new File(['image-bytes'], 'photo.png', { type: 'image/png' }),
-    );
+    await user.upload(input, file);
 
     expect(
       await screen.findByAltText('Uploaded reference preview'),
@@ -110,9 +127,11 @@ describe('ImageUpload', () => {
       0.82,
     );
     expect(drawImage).toHaveBeenCalled();
+    expect(onFileChange).toHaveBeenCalledWith(file);
     expect(screen.getByLabelText('Replace photo')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onFileChange).toHaveBeenLastCalledWith(null);
     expect(screen.queryByAltText('Uploaded reference preview')).toBeNull();
     expect(screen.getByLabelText('Upload photo')).toHaveFocus();
   });

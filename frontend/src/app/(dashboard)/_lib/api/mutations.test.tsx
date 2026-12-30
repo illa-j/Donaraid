@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   makeCharacter,
   makeCollection,
+  makeGeneration,
   makeLiveChannel,
   makeOverlay,
   makePayment,
-  makeStreamSession,
   makeTransaction,
   makeUser,
   makeWallet,
@@ -15,22 +15,22 @@ import {
 import { renderHookWithProviders } from '@/shared/test/render';
 import { server } from '@/shared/test/mocks/server';
 import {
+  useCancelGenerationMutation,
+  useCreateGenerationMutation,
   useCreateOverlayMutation,
   useCreateStarsInvoiceMutation,
   useCreateTriggerMutation,
   useDeleteChannelMutation,
   useDeleteCharacterMutation,
   useDeleteOverlayMutation,
-  useEndStreamSessionMutation,
-  useStartStreamSessionMutation,
+  useRotateIngestTokenMutation,
+  useSendTestEventMutation,
   useToggleCollectionCharacterMutation,
+  useRetryGenerationMutation,
+  useUpdateOverlayMutation,
   useUpdateTriggerMutation,
   useUpdateProfileMutation,
 } from './mutations';
-import {
-  getDemoLiveSnapshot,
-  resetDemoLiveStoreForTests,
-} from '../demo-live-store';
 import {
   getOverlaySettings,
   resetOverlaySettingsStoreForTests,
@@ -213,6 +213,7 @@ describe('dashboard mutations (MSW)', () => {
     await vi.waitFor(() => expect(result.current.channels).toHaveLength(0));
     expect(removed).toBe(true);
   });
+
   it('refetches dashboard characters after deleting one', async () => {
     let removed = false;
     server.use(
@@ -255,20 +256,21 @@ describe('dashboard mutations (MSW)', () => {
       await create.result.current.mutateAsync({
         character_id: 'char-1',
         platform: 'tiktok_live',
-        event_type: 'subscription',
-        event_key: 'ignored-key',
-        event_name: '  New subscriber  ',
+        event_type: 'follow',
+        event_key: '  follow  ',
+        event_name: '  New follower  ',
         animation_id: null,
         line: '',
-        cooldown_seconds: 10,
+        queue_ttl_seconds: 10,
         priority: 5,
         is_enabled: true,
       });
     });
     expect(received[0]).toMatchObject({
-      event_key: 'default',
-      event_name: 'New subscriber',
+      event_key: 'follow',
+      event_name: 'New follower',
       line: null,
+      queue_ttl_seconds: 10,
     });
 
     const update = renderHookWithProviders(() => useUpdateTriggerMutation());
@@ -283,22 +285,39 @@ describe('dashboard mutations (MSW)', () => {
 
   it('initializes local settings on overlay create and removes them on delete', async () => {
     resetOverlaySettingsStoreForTests();
+    const posted: Record<string, unknown>[] = [];
     server.use(
-      http.post('*/api/v1/users/me/overlays', () =>
-        HttpResponse.json(
-          makeOverlay({ id: 'ovl-new', character_id: 'char-1' }),
+      http.post('*/api/v1/users/me/overlays', async ({ request }) => {
+        posted.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(
+          makeOverlay({
+            id: 'ovl-new',
+            character_id: 'char-1',
+            channel_id: 'chan-2',
+            ingest_token: 'secret-ingest-token',
+          }),
           { status: 201 },
-        ),
-      ),
+        );
+      }),
       http.delete(
         '*/api/v1/users/me/overlays/:id',
         () => new HttpResponse(null, { status: 204 }),
       ),
     );
     const create = renderHookWithProviders(() => useCreateOverlayMutation());
+    let created: unknown;
     await act(async () => {
-      await create.result.current.mutateAsync({ character_id: 'char-1' });
+      created = await create.result.current.mutateAsync({
+        character_id: 'char-1',
+        channel_id: 'chan-2',
+      });
     });
+    expect(posted[0]).toMatchObject({
+      character_id: 'char-1',
+      channel_id: 'chan-2',
+      is_active: true,
+    });
+    expect(created).toMatchObject({ ingest_token: 'secret-ingest-token' });
     expect(getOverlaySettings('ovl-new').background.mode).toBe('transparent');
 
     setOverlaySettings('ovl-new', {
@@ -312,39 +331,188 @@ describe('dashboard mutations (MSW)', () => {
     expect(getOverlaySettings('ovl-new').customCss).toBe('');
   });
 
-  it('registers and ends demo live sessions around stream session mutations', async () => {
-    resetDemoLiveStoreForTests();
+  it('updates overlay channel, rotates the ingest token and sends test events', async () => {
+    const requests: { path: string; body: unknown }[] = [];
     server.use(
-      http.post('*/api/v1/users/me/stream-sessions', () =>
-        HttpResponse.json(
-          makeStreamSession({ id: 'sess-new', status: 'live', title: 'Live' }),
-          { status: 201 },
-        ),
-      ),
-      http.patch('*/api/v1/users/me/stream-sessions/:id', () =>
-        HttpResponse.json(
-          makeStreamSession({ id: 'sess-new', status: 'ended' }),
-        ),
+      http.patch('*/api/v1/users/me/overlays/:id', async ({ request }) => {
+        const body = (await request.json()) as { channel_id?: string };
+        requests.push({ path: 'patch', body });
+        return HttpResponse.json(
+          makeOverlay({ channel_id: body.channel_id ?? 'chan-1' }),
+        );
+      }),
+      http.post('*/api/v1/users/me/overlays/:id/rotate-ingest-token', () => {
+        requests.push({ path: 'rotate', body: null });
+        return HttpResponse.json(
+          makeOverlay({ ingest_token: 'new-ingest-token' }),
+        );
+      }),
+      http.post(
+        '*/api/v1/users/me/overlays/:id/test-event',
+        async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>;
+          requests.push({ path: 'test-event', body });
+          return HttpResponse.json(
+            {
+              event_id: 'evt-test',
+              status: 'queued',
+              duplicate: false,
+              actions_created: 1,
+            },
+            { status: 202 },
+          );
+        },
       ),
     );
-    const start = renderHookWithProviders(() =>
-      useStartStreamSessionMutation(),
-    );
+    const update = renderHookWithProviders(() => useUpdateOverlayMutation());
     await act(async () => {
-      await start.result.current.mutateAsync({
-        channel_id: 'chan-1',
-        overlay_id: 'ovl-1',
-        character_id: 'char-1',
-        platform: 'tiktok_live',
-        title: 'Live',
+      await update.result.current.mutateAsync({
+        id: 'ovl-1',
+        patch: { channel_id: 'chan-2' },
       });
     });
-    expect(getDemoLiveSnapshot().activeSessions['sess-new']).toBeDefined();
-
-    const end = renderHookWithProviders(() => useEndStreamSessionMutation());
-    await act(async () => {
-      await end.result.current.mutateAsync('sess-new');
+    expect(requests[0]).toEqual({
+      path: 'patch',
+      body: { channel_id: 'chan-2' },
     });
-    expect(getDemoLiveSnapshot().activeSessions['sess-new']).toBeUndefined();
+
+    const rotate = renderHookWithProviders(() =>
+      useRotateIngestTokenMutation(),
+    );
+    let rotated: unknown;
+    await act(async () => {
+      rotated = await rotate.result.current.mutateAsync('ovl-1');
+    });
+    expect(rotated).toMatchObject({ ingest_token: 'new-ingest-token' });
+
+    const send = renderHookWithProviders(() =>
+      useSendTestEventMutation('ovl-1'),
+    );
+    await act(async () => {
+      await send.result.current.mutateAsync({
+        type: 'gift',
+        event_key: 'rose',
+        actor_username: 'viewer',
+        quantity: 1,
+        coin_value: 1,
+      });
+    });
+    expect(requests[2]).toEqual({
+      path: 'test-event',
+      body: {
+        type: 'gift',
+        event_key: 'rose',
+        actor_username: 'viewer',
+        quantity: 1,
+        coin_value: 1,
+      },
+    });
+
+    await act(async () => {
+      await expect(
+        send.result.current.mutateAsync({
+          type: 'gift',
+          event_key: 'rose',
+          amount: 5,
+        }),
+      ).rejects.toThrow();
+    });
+    expect(requests).toHaveLength(3);
+  });
+
+  it('creates, cancels and retries generations with the new payloads and refreshes caches', async () => {
+    const requests: { path: string; body: unknown }[] = [];
+    server.use(
+      http.post('*/api/v1/users/me/generations', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        requests.push({ path: 'create', body });
+        return HttpResponse.json(
+          makeGeneration({
+            id: 'gen-new',
+            type: body.type === 'character' ? 'character' : 'animation',
+            provider:
+              body.provider === 'hy3d36' ? 'hy3d36' : ('hymotion' as const),
+            status: 'pending',
+            progress: 0,
+            completed_at: null,
+          }),
+          { status: 201 },
+        );
+      }),
+      http.post('*/api/v1/users/me/generations/:id/cancel', ({ params }) => {
+        requests.push({ path: 'cancel', body: params.id });
+        return HttpResponse.json(makeGeneration({ status: 'cancelled' }));
+      }),
+      http.post('*/api/v1/users/me/generations/:id/retry', ({ params }) => {
+        requests.push({ path: 'retry', body: params.id });
+        return HttpResponse.json(
+          makeGeneration({ id: 'gen-retry', status: 'pending', progress: 0 }),
+          { status: 201 },
+        );
+      }),
+    );
+    const create = renderHookWithProviders(() => useCreateGenerationMutation());
+    const invalidate = vi.spyOn(create.queryClient, 'invalidateQueries');
+    await act(async () => {
+      await create.result.current.mutateAsync({
+        type: 'character',
+        provider: 'hy3d36',
+        prompt: '  Moon robot  ',
+        input_image_url: 'https://cdn.example/user/upload.png',
+      });
+    });
+    await act(async () => {
+      await create.result.current.mutateAsync({
+        type: 'animation',
+        prompt: 'Jump for joy',
+        character_id: 'char-1',
+        duration_seconds: 4,
+        clip_name: ' jump_for_joy ',
+        is_loop: true,
+      });
+    });
+    expect(requests.slice(0, 2)).toEqual([
+      {
+        path: 'create',
+        body: {
+          type: 'character',
+          provider: 'hy3d36',
+          prompt: 'Moon robot',
+          input_image_url: 'https://cdn.example/user/upload.png',
+        },
+      },
+      {
+        path: 'create',
+        body: {
+          type: 'animation',
+          prompt: 'Jump for joy',
+          character_id: 'char-1',
+          duration_seconds: 4,
+          clip_name: 'jump_for_joy',
+          is_loop: true,
+        },
+      },
+    ]);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.generations,
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.wallet });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.transactions,
+    });
+
+    const cancel = renderHookWithProviders(() => useCancelGenerationMutation());
+    await act(async () => {
+      await cancel.result.current.mutateAsync('gen-1');
+    });
+    expect(requests[2]).toEqual({ path: 'cancel', body: 'gen-1' });
+
+    const retry = renderHookWithProviders(() => useRetryGenerationMutation());
+    let retried: unknown;
+    await act(async () => {
+      retried = await retry.result.current.mutateAsync('gen-1');
+    });
+    expect(requests[3]).toEqual({ path: 'retry', body: 'gen-1' });
+    expect(retried).toMatchObject({ id: 'gen-retry', status: 'pending' });
   });
 });

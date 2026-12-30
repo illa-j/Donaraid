@@ -47,7 +47,7 @@ export function TriggersPageClient() {
       <PageHeader
         eyebrow="Live"
         title="Live triggers"
-        description="Map TikTok Live and YouTube events to a character animation, a spoken line, or both. A rule matches one character, platform, event type and event key; higher priority wins."
+        description="Map TikTok Live and YouTube events to a character animation, a spoken line, or both. Every matching trigger enqueues an action ordered by priority (highest first), then FIFO; the overlay runs them sequentially."
         actions={
           <>
             <Link href="/dashboard/live" className="dash-btn dash-btn--primary">

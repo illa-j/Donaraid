@@ -15,17 +15,17 @@ node_creator(("Creator / OBS browser source"))
 subgraph group_ui["UI layer · thin routes and feature components"]
   node_routes["Dashboard routes<br/>page.tsx <= 200 lines<br/>[dashboard/**/page.tsx]"]
   node_auth_panel["AuthPanel<br/>OAuth start links<br/>[marketing/_components/auth/AuthPanel.tsx]"]
-  node_gate["DashboardAuthGate + runtime<br/>session gate + bootstrap + demo ticker<br/>[DashboardAuthGate.tsx, DashboardRuntimeProvider.tsx]"]
+  node_gate["DashboardAuthGate + runtime<br/>session gate + bootstrap + generation watcher<br/>[DashboardAuthGate.tsx, DashboardRuntimeProvider.tsx]"]
   node_forms["RHF forms + Zod schemas<br/>[forms.ts, schemas.ts]"]
   node_editor["OverlaySceneEditor sections<br/>local scene settings<br/>[overlay-editor/*]"]
   node_overlay_view["OverlayView<br/>public snapshot + WS socket<br/>[overlay/[token]/OverlayView.tsx]"]
-  node_runtime["DashboardRuntimeProvider<br/>advances demo generations + test events<br/>[DashboardRuntimeProvider.tsx]"]
+  node_runtime["DashboardRuntimeProvider<br/>watches active → terminal generations<br/>[DashboardRuntimeProvider.tsx]"]
 end
 
 subgraph group_query["Server state · TanStack Query"]
   node_query_keys["queryKeys + queryOptions<br/>[api/queries.ts]"]
   node_selectors["Domain selector hooks<br/>useUser · useWallet · useCharacters …<br/>[_lib/selectors.ts]"]
-  node_mutations["Mutation hooks<br/>profile · CRUD · membership · sessions<br/>[api/mutations.ts]"]
+  node_mutations["Mutation hooks<br/>profile · CRUD · membership · overlay ingest<br/>[api/mutations.ts]"]
   node_dto["Zod DTO schemas + adapters<br/>API snake_case -> UI models<br/>[api/schemas.ts, api/adapters.ts]"]
   node_pub_query["Public overlay query<br/>GET /public/overlays/:token<br/>[api/queries.ts]"]
 end
@@ -33,7 +33,7 @@ end
 subgraph group_transport["Transport · same-origin fetch"]
   node_client["apiRequest<br/>credentials include · X-CSRF-Token<br/>single-flight refresh · ApiError<br/>[shared/api/client.ts]"]
   node_proxy["Next route proxy<br/>/api/v1/[...path] · keeps Set-Cookie<br/>[app/api/v1/[...path]/route.ts]"]
-  node_ws["Public overlay WebSocket<br/>snapshot + ping/pong + reconnect<br/>[overlay/[token]/OverlayView.tsx]"]
+  node_ws["Public overlay WebSocket<br/>snapshot + action/ack + reconnect<br/>[overlay/[token]/_lib/useOverlaySocket.ts]"]
 end
 
 subgraph group_backend["Donaraid API · FastAPI"]
@@ -44,8 +44,6 @@ end
 subgraph group_local["Browser-local state"]
   node_overlay_settings[("overlay settings store<br/>localStorage donaraid_overlay_settings_v1<br/>[_lib/overlay-settings-store.ts]")]
   node_media[("IndexedDB media<br/>images / videos<br/>[overlay/_lib/media-store.ts]")]
-  node_demo_gen[("demo generations<br/>localStorage · RunPod pending<br/>[_lib/demo-generations-store.ts]")]
-  node_demo_live[("test event simulation<br/>localStorage · live pipeline pending<br/>[_lib/demo-live-store.ts]")]
   node_preview["postMessage preview bridge<br/>preview-event / preview-clip<br/>[usePreviewController.ts, preview-message-builders.ts, preview-event.ts]"]
 end
 
@@ -65,19 +63,16 @@ node_overlay_view -->|"snapshot query"| node_pub_query
 node_overlay_view -->|"WS snapshot + heartbeat"| node_ws
 node_overlay_view -->|"scene settings + media"| node_overlay_settings
 node_overlay_view -->|"blob URLs"| node_media
-node_runtime -->|"advanceDemoGenerations / advanceDemoLiveEvents"| node_demo_gen
-node_runtime -->|"advance / active sessions"| node_demo_live
-node_runtime -->|"create character / animation after demo job"| node_mutations
-node_selectors -->|"read cached queries + merge demo events"| node_query_keys
+node_runtime -->|"terminal transition invalidates dependencies"| node_query_keys
+node_selectors -->|"read cached queries"| node_query_keys
 node_selectors -->|"read slices"| node_overlay_settings
-node_selectors -->|"merge local test events"| node_demo_live
 node_mutations -->|"invalidate / setQueryData / optimistic"| node_query_keys
 node_query_keys -->|"queryFn"| node_dto
 node_dto -->|"parse & adapt"| node_client
 node_mutations -->|"mutateAsync"| node_client
 node_client -->|"fetch(credentials: include, X-CSRF-Token)"| node_proxy
 node_proxy -->|"forwards Cookie + Set-Cookie"| node_api
-node_ws -->|"ws snapshot + ping/pong"| node_public_ws
+node_ws -->|"ws snapshot + action/ack + ping/pong"| node_public_ws
 node_api -->|"JSON DTO"| node_proxy
 node_proxy -->|"JSON DTO"| node_client
 
@@ -97,8 +92,7 @@ click node_client "https://github.com/illa-j/Donaraid/blob/main/frontend/src/sha
 click node_proxy "https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/api/v1/%5B...path%5D/route.ts"
 click node_overlay_settings "https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/overlay-settings-store.ts"
 click node_media "https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/overlay/_lib/media-store.ts"
-click node_demo_gen "https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/demo-generations-store.ts"
-click node_demo_live "https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/demo-live-store.ts"
+click node_ws "https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/overlay/%5Btoken%5D/_lib/useOverlaySocket.ts"
 click node_preview "https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_components/overlay-editor/usePreviewController.ts"
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
@@ -112,7 +106,7 @@ class node_creator toneIndigo
 class node_routes,node_auth_panel,node_gate,node_forms,node_editor,node_overlay_view toneBlue
 class node_query_keys,node_selectors,node_mutations,node_dto,node_pub_query toneAmber
 class node_client,node_proxy,node_ws toneTeal
-class node_local,node_media,node_demo_gen,node_demo_live,node_preview toneMint
+class node_local,node_media,node_preview toneMint
 class node_api,node_public_ws toneRose
 ```
 
@@ -153,7 +147,7 @@ sequenceDiagram
 
 - [Dashboard layout](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/layout.tsx>): `QueryProvider` lives in the root layout; dashboard wraps `DashboardAuthGate` → `DashboardRuntimeProvider` → `DashboardShell`.
 - [DashboardAuthGate](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_components/DashboardAuthGate.tsx>): validates `GET /users/me`, listens for `donaraid:session-expired`, renders session/bootstrap loading + API error states, redirects unauthenticated users to `/sign-in`.
-- [DashboardRuntimeProvider](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/DashboardRuntimeProvider.tsx>): 300 ms ticker for isolated demo stores; when a demo generation reaches `completed`, creates the real character/animation through the API and invalidates queries.
+- [DashboardRuntimeProvider](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/DashboardRuntimeProvider.tsx>): lightweight watcher over polled generations; when a job moves from active to a terminal status, it invalidates characters, animations, triggers, wallet and transactions.
 - [AuthPanel](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(marketing)/_components/auth/AuthPanel.tsx>): plain links to `/api/v1/users/auth/google/start` and `/api/v1/users/auth/telegram/start` (overridable via `NEXT_PUBLIC_AUTH_*_URL`).
 - [SidebarProfile](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_components/shell/SidebarProfile.tsx>): shows current user, calls `POST /users/auth/logout`, clears the QueryClient and redirects to `/sign-in`.
 
@@ -161,10 +155,10 @@ sequenceDiagram
 
 - [api client](https://github.com/illa-j/Donaraid/blob/main/frontend/src/shared/api/client.ts): native `fetch`, `credentials: 'include'`, `X-CSRF-Token` from `donaraid_csrf` for mutations, single-flight `POST /users/auth/refresh` on 401, `ApiError` with FastAPI field errors, query serialization.
 - [Next proxy](https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/api/v1/%5B...path%5D/route.ts): forwards `/api/v1/**` to `API_INTERNAL_URL`, keeps `Cookie`, appends all `Set-Cookie` headers individually, preserves redirects (OAuth start/callback), returns 502 on upstream failure.
-- [query options / keys](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/api/queries.ts>): `me`, `wallet`, `transactions`, `payments`, `characters`, `animations`, `collections`, `generations`, `channels`, `overlays`, `sessions`, `triggers`, `live-events`, public overlay.
+- [query options / keys](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/api/queries.ts>): `me`, `wallet`, `transactions`, `payments`, `characters`, `animations`, `collections`, `generations`, `generationOptions`, `channels`, `overlays`, `triggers`, `live-events`, public overlay.
 - [DTO schemas](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/api/schemas.ts>) + [adapters](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/api/adapters.ts>): Zod validation at the API boundary; UI models keep existing field names (`telegram_linked`, `Overlay.settings`, etc.).
-- [mutations](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/api/mutations.ts>): profile, provider unlink/logout, Stars invoice, character/animation/collection/channel/overlay/trigger/session CRUD, collection membership with optimistic `character_ids` updates and rollback; targeted invalidation plus `queryKeys.dashboard` for cascades.
-- [selectors](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/selectors.ts>): memoized domain hooks over query cache + local demo stores; overlay slice hooks use `useSyncExternalStore` on the local settings store.
+- [mutations](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/api/mutations.ts>): profile, provider unlink/logout, Stars invoice, character/animation/collection/channel/overlay/trigger CRUD, generation create/cancel/retry, image upload presign + direct PUT helper, overlay ingest token rotation and test events, collection membership with optimistic `character_ids` updates and rollback; targeted invalidation plus `queryKeys.dashboard` for cascades.
+- [selectors](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/selectors.ts>): memoized domain hooks over the query cache, including `useGenerationOptions()`; overlay slice hooks use `useSyncExternalStore` on the local settings store.
 
 ### Overlay editor and runtime
 
@@ -175,21 +169,24 @@ sequenceDiagram
 - [PreviewEventsSection](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_components/overlay-editor/PreviewEventsSection.tsx>): platform toggle, preset grid, notice and custom-event form (`PreviewEventPlatformToggle.tsx`, `PreviewEventPresets.tsx`, `PreviewNotice.tsx`, `CustomPreviewEventForm.tsx`); [usePreviewController](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_components/overlay-editor/usePreviewController.ts>) binds selector data to `usePreviewControls.ts` (preview UI state + iframe postMessage) and `preview-message-builders.ts` (message resolution), posting `donaraid:preview-event` / `donaraid:preview-clip` to the editor iframe; preview messages carry resolved trigger/animation snapshots because the public overlay API intentionally exposes only character + animations.
 - [EventReactionsSection](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_components/overlay-editor/EventReactionsSection.tsx>): event-type defaults (`EventTypeReactionRow.tsx`) and per-trigger overrides (`TriggerReactionRow.tsx`) share `ReactionPicker`.
 - [OverlayView](https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/overlay/%5Btoken%5D/OverlayView.tsx): `GET /public/overlays/:token`, WebSocket `/api/v1/public/overlays/:token/ws` (snapshot updates query cache, heartbeat `ping → pong`, exponential reconnect, close code 1008 invalidates), 404/inactive states, periodic refetch.
-- [OverlayLiveView](https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/overlay/%5Btoken%5D/_components/OverlayLiveView.tsx): merges public snapshot character/animations with local scene settings and local simulated test events via `useDemoLiveHighlight.ts`, `usePreviewSequence.ts` and `overlay-live-utils.ts`; renders memoized [OverlayScene](https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/overlay/_components/OverlayScene.tsx), which composes `OverlayBackgroundLayer.tsx`, `OverlayBubble.tsx`, `OverlayIdleChip.tsx`, `OverlayCharacter`, `AmbientEffects`, `EventEffects` and `useOverlaySceneEffects.ts`.
+- [OverlayLiveView](https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/overlay/%5Btoken%5D/_components/OverlayLiveView.tsx): combines the public snapshot character/animations and local scene settings with server actions from the protocol-v1 WebSocket (`useOverlaySocket.ts` + `useActionPlayback.ts`), resolving animations by `animation_id`, deduplicating `action_id` and acknowledging after playback; local `usePreviewSequence.ts` still handles the editor `postMessage` bridge. Renders memoized [OverlayScene](https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/overlay/_components/OverlayScene.tsx), which composes `OverlayBackgroundLayer.tsx`, `OverlayBubble.tsx`, `OverlayIdleChip.tsx`, `OverlayCharacter`, `AmbientEffects`, `EventEffects` and `useOverlaySceneEffects.ts`.
 
 ### Dashboard feature components
 
 - [TriggersPageClient](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/triggers/_components/TriggersPageClient.tsx>): page orchestrator split into `useTriggerEditor.ts` (editing state, toggle/delete/edit mutations), `trigger-list-utils.ts` (filter/sort), `TriggerRulesSection.tsx` (filters + cards) and `TriggerEditorPanel.tsx`; [TriggerForm](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/triggers/_components/TriggerForm.tsx>) delegates validation/input/output to `trigger-form-utils.ts`, `useTriggerFormSubmit.ts`, `TriggerFormEmptyState.tsx`, `TriggerTargetFields.tsx` (+ `TriggerEventKeyField.tsx`) and `TriggerActionFields.tsx`.
-- [GoLiveForm](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/live/_components/GoLiveForm.tsx>): RHF/Zod form split into `golive/GoLiveWarnings.tsx`, `golive/GoLiveTargetFields.tsx`, `golive/GoLiveSummaryCard.tsx` and `golive/useGoLiveSubmit.ts`.
-- [TestEventPanel](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/live/_components/TestEventPanel.tsx>): demo event form split into `useTestEventForm.ts` (RHF state + preset/key sync), `test-event-utils.ts` (input/result mapping), `TestEventPresets.tsx`, `TestEventResultMessage.tsx`, `TestEventMatchPreview.tsx` and [TestEventFields](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/live/_components/TestEventFields.tsx>) → `test-event/TestEventBaseFields.tsx` / `TestEventMoneyFields.tsx`.
-- [OverlayCard](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/overlays/_components/OverlayCard.tsx>): card split into `overlay-card/useOverlayCardActions.ts` (toggle/rotate/delete/copy state) and `OverlayCardHeader.tsx`, `OverlayTargetCharacter.tsx`, `OverlaySourceUrl.tsx`.
+- [LiveStudioView](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/live/_components/LiveStudioView.tsx>): overlay-centric live studio without sessions — `LiveOverlayPanel.tsx` shows connected overlays/channels, OBS browser-source URL and ingest setup (`LiveObsSource.tsx`, `LiveIngestSetup.tsx`), `LiveChannelsCard.tsx`, `LiveChecklist.tsx`, `LiveFeed.tsx` and `TestEventPanel.tsx` cover test events and recent live events.
+- [TestEventPanel](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/live/_components/TestEventPanel.tsx>): sends a backend test event for an overlay through `POST /users/me/overlays/{id}/test-event`; split into `useTestEventForm.ts` (RHF state + preset/key sync), `test-event-utils.ts` (ingest payload/result mapping), `TestEventPresets.tsx`, `TestEventResultMessage.tsx`, `TestEventMatchPreview.tsx` (all matching triggers in priority order) and [TestEventFields](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/live/_components/TestEventFields.tsx>) → `test-event/TestEventBaseFields.tsx` / `TestEventMoneyFields.tsx`.
+- [OverlayCard](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/overlays/_components/OverlayCard.tsx>): card split into `overlay-card/useOverlayCardActions.ts` (toggle/rotate/delete/copy state) and `OverlayCardHeader.tsx`, `OverlayTargetCharacter.tsx`, `OverlayTargetChannel.tsx`, `OverlaySourceUrl.tsx`; one-time ingest tokens are shown by `IngestTokenNotice.tsx`.
 - [CharacterAnimationsCard](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/dashboard/characters/%5Bid%5D/_components/CharacterAnimationsCard.tsx>): card split into `character-animations/CharacterAnimationList.tsx`, `AnimationGeneratorInlineForm.tsx` and `CharacterGenerationJobs.tsx`.
 
-### Local demo boundaries (remaining backend work)
+### Generations and universal overlay
 
-- [demo generations store](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/demo-generations-store.ts>): `pending → queued → processing → completed` timing in the browser; completion calls `POST /users/me/characters` or `/animations` (RunPod worker + credit debit are not connected yet).
-- [demo live store](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(dashboard)/_lib/demo-live-store.ts>): simulates the TestEventPanel webhook, trigger matching, cooldown, duplicate IDs and queue timing (`received → queued → played/failed`), persisted in `localStorage` so the overlay preview can consume events; real API live events are read-only until TikTok/YouTube ingestion and WebSocket event push exist.
-- API-backed live resources already use real endpoints: `GET /users/me/live-events`, `GET /users/me/stream-sessions`, `POST/PATCH /users/me/stream-sessions`, `GET /public/overlays/:token`.
+- Generations are API-backed end to end: `GET /generations/options` provides provider labels/costs, animation cost and limits; images upload via `POST /uploads/presign` followed by a direct `PUT` (no CSRF/cookies) and the resulting `public_url` is sent as `input_image_url` to `POST /users/me/generations`. Animations send `duration_seconds`, `clip_name`, `is_loop`; cancel/retry use `POST /users/me/generations/{id}/cancel` and `/retry`. Active jobs poll every 2.5 s; wallet/characters/animations/triggers refresh on terminal transitions.
+- [animation-clips](https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/overlay/_lib/animation-clips.ts): generated animations resolve through their explicit `clip_name`; arbitrary character GLBs play clips discovered from `gltf.animations` with idle fallback, while legacy Bolt fixtures keep keyword mapping.
+- [bolt-engine](<https://github.com/illa-j/Donaraid/blob/main/frontend/src/app/(marketing)/_components/three/bolt-engine.ts>): generic clip-name playback, idle loop default, one-shot clips return to idle on `finished`, missing clips fall back to idle, and `onClipFinished` lets the live overlay acknowledge actions after real playback (timer fallback remains).
+
+- Overlay live pipeline is backend-driven: `POST /live/ingest` (with `X-Ingest-Token`) and `POST /users/me/overlays/{id}/test-event` create live events and ordered actions; public overlay WebSocket sends `snapshot`/`action` frames and the client acknowledges each action after playback.
+- API-backed live endpoints: `GET/POST/PATCH/DELETE /users/me/live-channels`, `GET/POST/PATCH/DELETE /users/me/overlays`, `POST /users/me/overlays/{id}/rotate-ingest-token`, `POST /users/me/overlays/{id}/test-event`, `GET /users/me/live-triggers`, `GET /users/me/live-events`, `POST /live/ingest`, `GET /public/overlays/:token`, and `WS /public/overlays/:token/ws`.
 
 ## Connections
 
@@ -197,5 +194,5 @@ sequenceDiagram
 - Client → proxy → API: all dashboard resources are read via TanStack Query (`useQuery`) and mutated via mutation hooks (`useMutation`); every mutation sends `credentials: 'include'` and `X-CSRF-Token` read from `donaraid_csrf`.
 - Cache invalidation: profile updates set `me`; resource mutations invalidate their query keys; deletes/cascades invalidate the whole `['dashboard']` tree; collection membership patches `character_ids` optimistically before refetch.
 - Local settings: `OverlaySceneEditor` writes scene JSON to `donaraid_overlay_settings_v1`; slider/background/theme changes re-render only subscribed slice hooks; legacy settings migrate from `donaraid_dashboard_v1` once.
-- Public overlay: `OverlayView` fetches snapshot via proxy, upgrades via direct WebSocket (`NEXT_PUBLIC_WS_ORIGIN`, CSP `connect-src`), and renders local preview events / local test events without mutating server data.
-- Remaining demo adapters: generations depend on RunPod worker/credits; live test events and overlay reactions depend on TikTok/YouTube ingestion + event push. Both are isolated behind browser stores and can be replaced without touching the Query cache layer.
+- Public overlay: `OverlayView` fetches snapshot via proxy, upgrades via direct WebSocket (`NEXT_PUBLIC_WS_ORIGIN`, CSP `connect-src`), plays server actions one at a time, acknowledges each after playback, and keeps the editor postMessage preview bridge local.
+- No browser-local generation store remains: all generation state, options, credits and polling are API-backed, and only local overlay scene settings / preview media stay in browser storage.

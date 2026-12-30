@@ -44,14 +44,14 @@ function PreviewEventsSectionInner({
           Preview events
         </h3>
         <span className="dash-badge dash-badge--neutral">
-          Gift · Subscription · Paid
+          Gift · Follow · Paid follow
         </span>
       </div>
       <p className="mt-1 text-[13px] leading-relaxed text-ink/65">
         <strong className="font-extrabold text-ink">What it is:</strong> sends a
         fake stream event only into this preview, so you can watch the whole
         chain: matching trigger → speech bubble → 3D animation → reaction burst.
-        It does not touch Live events, active sessions or cooldowns.
+        It does not touch Live events, queued actions or queue TTLs.
       </p>
       <PreviewEventPlatformToggle
         previewPlatform={previewPlatform}

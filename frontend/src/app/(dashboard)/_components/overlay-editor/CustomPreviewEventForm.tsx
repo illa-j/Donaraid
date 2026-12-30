@@ -55,7 +55,7 @@ export function CustomPreviewEventForm({
             onChange={(event) => {
               const next = event.target.value as OverlayEventType;
               setCustomEventType(next);
-              setCustomEventKey(next === 'subscription' ? 'default' : '');
+              setCustomEventKey('');
               if (previewNotice) setPreviewNotice(null);
             }}
           >
@@ -78,7 +78,6 @@ export function CustomPreviewEventForm({
             className="dash-input"
             value={customEventKey}
             maxLength={100}
-            readOnly={customEventType === 'subscription'}
             placeholder={eventKeyPlaceholder(previewPlatform, customEventType)}
             onChange={(event) => {
               setCustomEventKey(event.target.value);

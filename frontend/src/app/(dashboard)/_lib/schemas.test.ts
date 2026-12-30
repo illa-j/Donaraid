@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   animationGenerationFormSchema,
+  animationPromptFormSchema,
   channelFormSchema,
   characterGenerationFormSchema,
   createTestEventFormSchema,
-  goLiveFormSchema,
+  overlayFormSchema,
   profileFormSchema,
   triggerFormSchema,
 } from './schemas';
@@ -61,7 +62,7 @@ describe('Zod form schemas', () => {
     ).toBe(true);
   });
 
-  it('requires a trigger action and valid integer cooldown/priority', () => {
+  it('requires a trigger action and valid integer queue TTL/priority', () => {
     const base = {
       character_id: 'char_bolt',
       platform: 'tiktok_live' as const,
@@ -70,7 +71,7 @@ describe('Zod form schemas', () => {
       event_name: 'Rose',
       animation_id: '',
       line: '',
-      cooldown_seconds: 0,
+      queue_ttl_seconds: 60,
       priority: 0,
       is_enabled: true,
     };
@@ -91,7 +92,7 @@ describe('Zod form schemas', () => {
       triggerFormSchema.safeParse({
         ...base,
         line: 'Hello',
-        cooldown_seconds: Number.NaN,
+        queue_ttl_seconds: Number.NaN,
       }).success,
     ).toBe(false);
     expect(
@@ -103,34 +104,74 @@ describe('Zod form schemas', () => {
     ).toBe(false);
   });
 
-  it('validates character/animation generation and go-live forms', () => {
+  it('validates character/animation generation and overlay forms', () => {
     expect(
-      characterGenerationFormSchema.safeParse({ prompt: '', image: null })
-        .success,
+      characterGenerationFormSchema.safeParse({
+        provider: 'hunyuan',
+        prompt: '',
+        image: null,
+      }).success,
     ).toBe(false);
     expect(
       characterGenerationFormSchema.safeParse({
+        provider: 'hunyuan',
         prompt: 'A moon robot',
         image: 'data:image/webp;base64,abc',
       }).success,
     ).toBe(true);
     expect(
+      characterGenerationFormSchema.safeParse({
+        provider: 'other',
+        prompt: 'A moon robot',
+        image: 'data:image/webp;base64,abc',
+      }).success,
+    ).toBe(false);
+    const animationBase = {
+      prompt: 'Jump for joy',
+      duration_seconds: 3,
+      clip_name: 'jump_for_joy',
+      is_loop: false,
+    };
+    expect(
       animationGenerationFormSchema.safeParse({
         character_id: '',
-        prompt: 'Wave',
+        ...animationBase,
       }).success,
     ).toBe(false);
     expect(
-      goLiveFormSchema.safeParse({
-        channel_id: '',
-        overlay_id: '',
-        title: '',
+      animationGenerationFormSchema.safeParse({
+        character_id: 'char-1',
+        ...animationBase,
+      }).success,
+    ).toBe(true);
+    expect(
+      animationPromptFormSchema.safeParse({
+        ...animationBase,
+        clip_name: 'Bad Clip!',
       }).success,
     ).toBe(false);
+    expect(
+      animationPromptFormSchema.safeParse({
+        ...animationBase,
+        duration_seconds: 11,
+      }).success,
+    ).toBe(false);
+    expect(
+      overlayFormSchema.safeParse({
+        character_id: 'char_bolt',
+        channel_id: '',
+      }).success,
+    ).toBe(false);
+    expect(
+      overlayFormSchema.safeParse({
+        character_id: 'char_bolt',
+        channel_id: 'chan_1',
+      }).success,
+    ).toBe(true);
   });
 
-  it('validates conditional test-event fields by platform', () => {
-    const tiktok = createTestEventFormSchema('tiktok_live');
+  it('validates test-event fields and requires amount/currency together', () => {
+    const schema = createTestEventFormSchema();
     const base = {
       event_type: 'gift' as const,
       event_key: 'rose',
@@ -140,16 +181,14 @@ describe('Zod form schemas', () => {
       quantity: '1',
       coin_value: '1',
       amount: '',
-      currency: 'USD',
+      currency: '',
     };
-    expect(tiktok.safeParse(base).success).toBe(true);
-    expect(tiktok.safeParse({ ...base, quantity: '0' }).success).toBe(false);
-    expect(tiktok.safeParse({ ...base, quantity: '1.5' }).success).toBe(false);
-    expect(tiktok.safeParse({ ...base, coin_value: '-1' }).success).toBe(false);
-
-    const youtube = createTestEventFormSchema('youtube');
+    expect(schema.safeParse(base).success).toBe(true);
+    expect(schema.safeParse({ ...base, quantity: '0' }).success).toBe(false);
+    expect(schema.safeParse({ ...base, quantity: '1.5' }).success).toBe(false);
+    expect(schema.safeParse({ ...base, coin_value: '-1' }).success).toBe(false);
     expect(
-      youtube.safeParse({
+      schema.safeParse({
         ...base,
         coin_value: '',
         amount: '5',
@@ -157,22 +196,37 @@ describe('Zod form schemas', () => {
       }).success,
     ).toBe(true);
     expect(
-      youtube.safeParse({
+      schema.safeParse({
         ...base,
         coin_value: '',
-        amount: '0',
+        amount: '5',
+        currency: '',
+      }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        ...base,
+        coin_value: '',
+        amount: '',
         currency: 'USD',
       }).success,
     ).toBe(false);
-    // Subscription does not require a gift quantity.
     expect(
-      youtube.safeParse({
+      schema.safeParse({
         ...base,
-        event_type: 'subscription',
-        event_key: 'default',
+        event_type: 'follow',
+        event_key: 'follow',
         quantity: '',
         coin_value: '',
-        amount: '',
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        ...base,
+        event_type: 'paid_follow',
+        event_key: 'paid_follow',
+        quantity: '',
+        coin_value: '',
       }).success,
     ).toBe(true);
   });

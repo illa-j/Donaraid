@@ -146,6 +146,7 @@ test('public overlay renders without overflow across OBS aspect ratios', async (
   const overlay = {
     id: 'ovl-responsive',
     character_id: 'char-1',
+    channel_id: 'chan-1',
     is_active: true,
     character: {
       id: 'char-1',
@@ -154,6 +155,9 @@ test('public overlay renders without overflow across OBS aspect ratios', async (
       description: 'Friendly studio robot',
       model_url: '/characters/bolt.glb',
       preview_url: '/characters/bolt-cutout.webp',
+      rig_fbx_url: null,
+      rigged_model_url: null,
+      is_rigged: false,
       is_public: true,
       created_at: '2026-12-29T10:00:00.000Z',
       updated_at: '2026-12-29T10:00:00.000Z',
@@ -166,6 +170,8 @@ test('public overlay renders without overflow across OBS aspect ratios', async (
         description: 'A friendly wave',
         file_url: '/characters/bolt.glb',
         duration_ms: 3000,
+        clip_name: 'wave',
+        is_loop: false,
         created_at: '2026-12-29T10:00:00.000Z',
         updated_at: '2026-12-29T10:00:00.000Z',
       },

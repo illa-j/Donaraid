@@ -13,6 +13,7 @@ import {
 import { renderHookWithProviders } from '@/shared/test/render';
 import { server } from '@/shared/test/mocks/server';
 import {
+  generationsQueryOptions,
   meQueryOptions,
   publicOverlayQueryOptions,
   walletQueryOptions,
@@ -21,8 +22,8 @@ import {
   useAnimations,
   useCharacterById,
   useCharacters,
+  useGenerationOptions,
   useLiveEventStats,
-  useStreamSessions,
   useUser,
   useWallet,
 } from '../selectors';
@@ -86,30 +87,11 @@ describe('query options and selector hooks (MSW)', () => {
       http.get('*/api/v1/users/me/overlays', () =>
         HttpResponse.json([makeOverlay()]),
       ),
-      http.get('*/api/v1/users/me/stream-sessions', () =>
-        HttpResponse.json([
-          {
-            id: 'sess-1',
-            user_id: 'user-1',
-            channel_id: 'chan-1',
-            overlay_id: 'ovl-1',
-            character_id: 'char-1',
-            platform: 'tiktok_live',
-            status: 'live',
-            external_stream_id: null,
-            title: 'Live',
-            started_at: null,
-            ended_at: null,
-            created_at: null,
-            updated_at: null,
-          },
-        ]),
-      ),
       http.get('*/api/v1/users/me/live-events', () =>
         HttpResponse.json([
-          makeLiveEvent({ id: 'evt-1', status: 'played' }),
-          makeLiveEvent({ id: 'evt-2', status: 'queued', trigger_id: 'trg-1' }),
-          makeLiveEvent({ id: 'evt-3', status: 'ignored', trigger_id: null }),
+          makeLiveEvent({ id: 'evt-1', status: 'received' }),
+          makeLiveEvent({ id: 'evt-2', status: 'queued' }),
+          makeLiveEvent({ id: 'evt-3', status: 'ignored' }),
         ]),
       ),
     );
@@ -127,19 +109,13 @@ describe('query options and selector hooks (MSW)', () => {
       ).toBe(true);
     });
 
-    const sessions = renderHookWithProviders(() => useStreamSessions());
-    await waitFor(() =>
-      expect(sessions.result.current[0]?.status).toBe('live'),
-    );
-
     const stats = renderHookWithProviders(() => useLiveEventStats());
     await waitFor(() =>
       expect(stats.result.current).toEqual({
         total: 3,
-        played: 1,
         ignored: 1,
         failed: 0,
-        queued: 1,
+        queued: 2,
       }),
     );
 
@@ -160,6 +136,27 @@ describe('query options and selector hooks (MSW)', () => {
       status: 404,
       message: 'Overlay not found',
     });
+  });
+
+  it('loads generation options and polls only active generations', async () => {
+    const options = renderHookWithProviders(() => useGenerationOptions());
+    await waitFor(() =>
+      expect(options.result.current?.character_providers).toHaveLength(2),
+    );
+    expect(options.result.current?.animation_cost_credits).toBe(25);
+
+    const interval = generationsQueryOptions.refetchInterval as
+      ((query: { state: { data?: unknown[] } }) => number | false) | undefined;
+    expect(
+      interval?.({
+        state: { data: [{ status: 'processing' }] },
+      }),
+    ).toBe(2500);
+    expect(
+      interval?.({
+        state: { data: [{ status: 'completed' }] },
+      }),
+    ).toBe(false);
   });
 
   it('loads wallet data with query options directly', async () => {

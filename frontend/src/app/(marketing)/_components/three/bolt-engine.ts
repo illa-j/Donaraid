@@ -10,7 +10,6 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 import type {
-  BoltClipId,
   BoltEngine,
   BoltEngineOptions,
   BoltPlayOptions,
@@ -119,6 +118,7 @@ export async function createBoltEngine(
     signal,
     onReady,
     onClipChange,
+    onClipFinished,
     variant = 'studio',
     modelUrl = DEFAULT_MODEL_URL,
     greet = true,
@@ -258,20 +258,29 @@ export async function createBoltEngine(
 
     mixer = new THREE.AnimationMixer(root);
     const actions = new Map<string, THREE.AnimationAction>();
+    const clips: string[] = [];
     for (const clip of gltf.animations) {
-      actions.set(clip.name, mixer.clipAction(clip));
+      const name = clip.name?.trim();
+      if (!name || actions.has(name)) continue;
+      actions.set(name, mixer.clipAction(clip));
+      clips.push(name);
     }
-    if (!actions.has('idle')) {
-      throw new Error('Bolt model is missing the idle clip');
-    }
+    const idleName = actions.has('idle') ? 'idle' : (clips[0] ?? null);
 
-    let activeName: BoltClipId = 'idle';
+    let activeName: string | null = null;
     let currentAction: THREE.AnimationAction | null = null;
 
     const onFinished = (event: { action: THREE.AnimationAction }) => {
-      if (activeName !== 'idle' && event.action === currentAction) {
-        playClip('idle');
+      if (!currentAction || event.action !== currentAction) return;
+      if (!activeName || activeName === idleName) return;
+      const finishedName = activeName;
+      if (idleName) {
+        playClip(idleName);
+      } else {
+        activeName = null;
+        currentAction = null;
       }
+      onClipFinished?.(finishedName);
     };
     mixer.addEventListener('finished', onFinished);
 
@@ -402,14 +411,13 @@ export async function createBoltEngine(
       const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 0.016;
       lastTime = now;
 
-      const motionOn = !reducedMotion || activeName !== 'idle';
+      const isIdleClip = idleName !== null && activeName === idleName;
+      const hasActiveClip = currentAction !== null;
+      const motionOn = hasActiveClip && (!reducedMotion || !isIdleClip);
       let renderNeeded = dirty;
 
       if (motionOn) {
         mixer.update(dt);
-        // In reduced-motion mode a finished clip hands back to a paused idle
-        // pose; apply that pose right away so the next render shows it.
-        if (reducedMotion && activeName === 'idle') mixer.update(0);
         renderNeeded = true;
       }
 
@@ -464,7 +472,7 @@ export async function createBoltEngine(
         }
       }
 
-      const stillAnimating = !reducedMotion || activeName !== 'idle';
+      const stillAnimating = hasActiveClip && (!reducedMotion || !isIdleClip);
       const keepGoing =
         visible &&
         !document.hidden &&
@@ -480,15 +488,19 @@ export async function createBoltEngine(
       raf = requestAnimationFrame(tick);
     };
 
-    function playClip(clip: BoltClipId, loop = false) {
+    function playClip(clip: string, loop = false) {
       if (!mixer) return;
-      const next = actions.get(clip);
+      const requested = clip.trim();
+      const resolved = actions.has(requested) ? requested : idleName;
+      if (!resolved) return;
+      const next = actions.get(resolved);
       if (!next) return;
       const prev = currentAction;
-      activeName = clip;
+      const isIdle = resolved === idleName;
+      activeName = resolved;
 
-      if (clip === 'idle') {
-        next.reset();
+      next.reset();
+      if (isIdle) {
         if (reducedMotion) {
           next.setLoop(THREE.LoopRepeat, 1);
           next.clampWhenFinished = true;
@@ -505,7 +517,6 @@ export async function createBoltEngine(
           next.play();
         }
       } else {
-        next.reset();
         if (loop) {
           next.setLoop(THREE.LoopRepeat, Infinity);
           next.clampWhenFinished = false;
@@ -522,21 +533,18 @@ export async function createBoltEngine(
         actions.forEach((action) => {
           if (action !== next) action.stop();
         });
-        if (clip === 'idle') {
+        if (isIdle) {
           next.paused = true;
           next.time = 0;
         }
       } else if (prev && prev !== next) {
-        next.crossFadeFrom(
-          prev,
-          clip === 'idle' ? FADE_IDLE : FADE_ONE_SHOT,
-          false,
-        );
+        next.crossFadeFrom(prev, isIdle ? FADE_IDLE : FADE_ONE_SHOT, false);
       }
 
       currentAction = next;
-      onClipChange(clip);
+      onClipChange(resolved);
       dirty = true;
+      if (reducedMotion) mixer.update(0);
       ensureLoop();
     }
 
@@ -572,10 +580,10 @@ export async function createBoltEngine(
           dirty = true;
           ensureLoop();
           // Say hello once, the first time the card enters the viewport.
-          if (!greeted && !reducedMotion && greet) {
+          if (!greeted && !reducedMotion && greet && actions.has('wave')) {
             greeted = true;
             greetTimer = window.setTimeout(() => {
-              if (activeName === 'idle' && visible) playClip('wave');
+              if (activeName === idleName && visible) playClip('wave');
             }, 650);
           }
         }
@@ -607,14 +615,19 @@ export async function createBoltEngine(
     /* ----------------------------- startup ---------------------------- */
 
     resize();
-    playClip('idle');
-    if (reducedMotion) {
+    if (idleName) {
+      playClip(idleName);
+    } else {
+      onClipChange('idle');
+    }
+    if (reducedMotion && mixer) {
       mixer.update(0);
     }
 
     let disposed = false;
     return {
-      play: (clip: BoltClipId, options?: BoltPlayOptions) => {
+      clips: Object.freeze([...clips]),
+      play: (clip: string, options?: BoltPlayOptions) => {
         if (disposed) return;
         if (greetTimer) {
           window.clearTimeout(greetTimer);

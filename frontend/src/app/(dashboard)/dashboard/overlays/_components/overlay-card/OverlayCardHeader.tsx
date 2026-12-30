@@ -11,7 +11,6 @@ import { InlineConfirm } from '../../../../_components/InlineConfirm';
 export function OverlayCardHeader({
   overlay,
   character,
-  inLiveSession,
   pending,
   sceneSwatchStyle,
   onEdit,
@@ -21,7 +20,6 @@ export function OverlayCardHeader({
 }: {
   readonly overlay: Overlay;
   readonly character: Character | undefined;
-  readonly inLiveSession: boolean;
   readonly pending: boolean;
   readonly sceneSwatchStyle: CSSProperties;
   readonly onEdit: () => void;
@@ -42,9 +40,6 @@ export function OverlayCardHeader({
           >
             {overlay.is_active ? 'Active' : 'Inactive'}
           </span>
-          {inLiveSession ? (
-            <span className="dash-badge dash-badge--danger">On air</span>
-          ) : null}
         </div>
         <h3 className="mt-2 text-[17px] font-extrabold text-ink">
           {character ? (
@@ -93,13 +88,13 @@ export function OverlayCardHeader({
         <InlineConfirm
           label="Rotate token"
           confirmLabel="Rotate token"
-          disabled={pending || inLiveSession}
+          disabled={pending}
           onConfirm={onRotate}
         />
         <InlineConfirm
           label="Delete"
           confirmLabel="Delete overlay"
-          disabled={pending || inLiveSession}
+          disabled={pending}
           onConfirm={onDelete}
         />
       </div>
