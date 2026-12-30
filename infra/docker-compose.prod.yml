@@ -1,13 +1,7 @@
 services:
   api:
-    env_file:
-      - env/prod.env
     environment:
       SECURITY_TRUSTED_PROXIES: ${SECURITY_TRUSTED_PROXIES:-172.30.0.10}
-
-  bot:
-    env_file:
-      - env/prod.env
 
   nginx:
     ports:
@@ -17,7 +11,14 @@ services:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
     profiles: ["tunnel"]
-    command: ["tunnel", "--no-autoupdate", "run", "--token", "${CLOUDFLARE_TUNNEL_TOKEN:-}"]
+    command:
+      [
+        "tunnel",
+        "--no-autoupdate",
+        "run",
+        "--token",
+        "${CLOUDFLARE_TUNNEL_TOKEN:-}",
+      ]
     depends_on:
       nginx:
         condition: service_healthy

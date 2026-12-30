@@ -42,13 +42,14 @@ jobs:
       - name: Start full stack
         working-directory: .
         run: |
-          cp infra/env/dev.env.example infra/env/dev.env
-          docker compose -f infra/docker-compose.base.yml -f infra/docker-compose.dev.yml --env-file infra/env/dev.env --profile full up -d --build
+          cp infra/env/dev.env.example backend/.env
+          cp frontend/.env.example frontend/.env
+          docker compose -f infra/docker-compose.base.yml -f infra/docker-compose.dev.yml --env-file backend/.env up -d --build
           for i in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:8000/openapi.json >/dev/null && curl -fsS http://127.0.0.1:3001/ >/dev/null; then exit 0; fi
             sleep 2
           done
-          docker compose -f infra/docker-compose.base.yml -f infra/docker-compose.dev.yml --env-file infra/env/dev.env --profile full logs
+          docker compose -f infra/docker-compose.base.yml -f infra/docker-compose.dev.yml --env-file backend/.env logs
           exit 1
       - run: node ../infra/scripts/dev-seed.mjs
       - run: npm run test:contract
@@ -69,4 +70,4 @@ jobs:
       - name: Stop stack
         if: always()
         working-directory: .
-        run: docker compose -f infra/docker-compose.base.yml -f infra/docker-compose.dev.yml --env-file infra/env/dev.env --profile full down -v
+        run: docker compose -f infra/docker-compose.base.yml -f infra/docker-compose.dev.yml --env-file backend/.env down -v
