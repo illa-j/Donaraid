@@ -17,7 +17,7 @@ import type {
   BoltVariant,
 } from './bolt-types';
 
-const MODEL_URL = '/characters/bolt.glb';
+const DEFAULT_MODEL_URL = '/characters/bolt.glb';
 const MODEL_HEIGHT = 2;
 const FADE_ONE_SHOT = 0.22;
 const FADE_IDLE = 0.4;
@@ -90,6 +90,19 @@ const PROFILES: Record<BoltVariant, VariantProfile> = {
     maxDpr: 1.5,
     maxFps: 30,
   },
+  card: {
+    cameraPos: [0, 1.12, 5.62],
+    cameraTarget: [0, 1.0, 0],
+    envIntensity: 0.65,
+    envMapIntensity: 0.85,
+    keyIntensity: 2.1,
+    fillIntensity: 0.75,
+    rimIntensity: 1.25,
+    shadows: true,
+    groundShadow: true,
+    maxDpr: 1.5,
+    maxFps: 30,
+  },
 };
 
 function isAbortError(error: unknown) {
@@ -107,6 +120,7 @@ export async function createBoltEngine(
     onReady,
     onClipChange,
     variant = 'studio',
+    modelUrl = DEFAULT_MODEL_URL,
     greet = true,
     tilt = true,
   } = options;
@@ -208,7 +222,7 @@ export async function createBoltEngine(
         GLTFLoader['setMeshoptDecoder']
       >[0],
     );
-    const gltf = await loader.loadAsync(MODEL_URL);
+    const gltf = await loader.loadAsync(modelUrl);
     throwIfAborted();
 
     root = gltf.scene;

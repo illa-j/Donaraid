@@ -6,6 +6,7 @@ import { BoltFigure } from '@/app/(marketing)/_components/three/BoltFigure';
 
 export const metadata: Metadata = {
   title: 'Page not found — Donaraid',
+  description: 'The page you are looking for does not exist or has moved.',
 };
 
 export default function NotFound() {

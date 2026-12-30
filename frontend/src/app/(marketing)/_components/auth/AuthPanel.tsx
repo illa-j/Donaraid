@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 type AuthMode = 'sign-in' | 'sign-up';
 
@@ -9,9 +9,12 @@ interface AuthPanelProps {
   readonly mode: AuthMode;
 }
 
-const GOOGLE_AUTH_URL = (process.env.NEXT_PUBLIC_AUTH_GOOGLE_URL ?? '').trim();
+const GOOGLE_AUTH_URL = (
+  process.env.NEXT_PUBLIC_AUTH_GOOGLE_URL ?? '/api/v1/users/auth/google/start'
+).trim();
 const TELEGRAM_AUTH_URL = (
-  process.env.NEXT_PUBLIC_AUTH_TELEGRAM_URL ?? ''
+  process.env.NEXT_PUBLIC_AUTH_TELEGRAM_URL ??
+  '/api/v1/users/auth/telegram/start'
 ).trim();
 
 function GoogleIcon() {
@@ -87,46 +90,27 @@ const PROVIDERS: readonly ProviderConfig[] = [
 ];
 
 /**
- * Social-only auth actions. When the backend OAuth start URLs are provided via
- * NEXT_PUBLIC_AUTH_GOOGLE_URL / NEXT_PUBLIC_AUTH_TELEGRAM_URL they act as plain
- * redirects; before that, clicking explains that the auth service is not wired
- * yet instead of navigating to a broken page.
+ * Social-only auth actions. Both buttons navigate to the backend OAuth start
+ * endpoints, which set a short-lived state cookie, redirect to the provider
+ * and finish by setting HttpOnly session cookies.
  */
 export function AuthPanel({ mode }: AuthPanelProps) {
-  const [notice, setNotice] = useState<string | null>(null);
   const isSignUp = mode === 'sign-up';
 
   return (
     <div>
       <div className="flex flex-col gap-3">
-        {PROVIDERS.map((provider) =>
-          provider.href ? (
-            <a
-              key={provider.id}
-              href={provider.href}
-              className="auth-provider"
-              data-provider={provider.id}
-            >
-              <span className="auth-provider__icon">{provider.icon}</span>
-              <span className="auth-provider__label">{provider.label}</span>
-            </a>
-          ) : (
-            <button
-              key={provider.id}
-              type="button"
-              className="auth-provider"
-              data-provider={provider.id}
-              onClick={() =>
-                setNotice(
-                  `${provider.name} sign-in is not connected yet — the auth service is coming soon.`,
-                )
-              }
-            >
-              <span className="auth-provider__icon">{provider.icon}</span>
-              <span className="auth-provider__label">{provider.label}</span>
-            </button>
-          ),
-        )}
+        {PROVIDERS.map((provider) => (
+          <a
+            key={provider.id}
+            href={provider.href}
+            className="auth-provider"
+            data-provider={provider.id}
+          >
+            <span className="auth-provider__icon">{provider.icon}</span>
+            <span className="auth-provider__label">{provider.label}</span>
+          </a>
+        ))}
       </div>
 
       <p
@@ -134,7 +118,7 @@ export function AuthPanel({ mode }: AuthPanelProps) {
         role="status"
         aria-live="polite"
       >
-        {notice ?? 'No passwords. No email codes. Just Telegram or Google.'}
+        No passwords. No email codes. Just Telegram or Google.
       </p>
 
       <p className="mt-5 text-[12.5px] leading-relaxed text-ink/60">

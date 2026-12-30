@@ -41,6 +41,7 @@ export default function AuthorPage() {
 
   return (
     <InfoPage
+      path="/author/illa-j"
       eyebrow="Author"
       title="ILLA-J"
       description="Founder and developer of Donaraid — building a platform for 3D AI characters that host live streams, react to gifts and keep the show going 24/7."

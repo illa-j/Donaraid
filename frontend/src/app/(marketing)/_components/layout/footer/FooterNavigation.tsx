@@ -9,9 +9,9 @@ export function FooterNavigation({ base = '' }: FooterNavigationProps) {
     <div className="grid gap-10 sm:grid-cols-2 lg:col-span-8 lg:grid-cols-4">
       {FOOTER_COLUMNS.map((column) => (
         <nav key={column.title} aria-label={column.title}>
-          <h3 className="font-pixel text-[9px] tracking-[0.1em] text-mint uppercase">
+          <h2 className="font-pixel text-[9px] tracking-[0.1em] text-mint uppercase">
             {column.title}
-          </h3>
+          </h2>
           <ul className="mt-5 flex flex-col gap-3">
             {column.links.map((link) => (
               <li key={link.label}>

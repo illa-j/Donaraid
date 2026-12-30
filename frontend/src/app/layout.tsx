@@ -14,6 +14,7 @@ import {
   buildAbsoluteUrl,
   getSiteUrl,
 } from '@/shared/lib/site';
+import { QueryProvider } from '@/shared/api/QueryProvider';
 import './globals.css';
 
 const pressStart2P = localFont({
@@ -46,6 +47,10 @@ export const metadata: Metadata = {
   ],
   creator: AUTHOR_NAME,
   publisher: SITE_NAME,
+  icons: {
+    icon: '/icons/icon-64.png',
+    apple: '/icons/icon-192.png',
+  },
   openGraph: {
     type: 'website',
     locale: 'en_US',
@@ -79,7 +84,9 @@ export default function RootLayout({ children }: RootLayoutProps) {
       lang="en"
       className={`${pressStart2P.variable} ${manrope.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-paper font-sans text-ink">{children}</body>
+      <body className="min-h-full bg-paper font-sans text-ink">
+        <QueryProvider>{children}</QueryProvider>
+      </body>
     </html>
   );
 }

@@ -112,3 +112,58 @@ export function buildPageMetadata({
     },
   };
 }
+
+export interface BreadcrumbItem {
+  readonly name: string;
+  readonly path: string;
+}
+
+export interface FaqPageItem {
+  readonly question: string;
+  readonly answer: string;
+}
+
+/**
+ * Safely serialises JSON-LD for inline script tags. Escaping `<` prevents a
+ * string value from closing the script element early; U+2028/U+2029 keep the
+ * payload valid if it is ever evaluated as JavaScript.
+ */
+export function serializeJsonLd(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+export function buildBreadcrumbJsonLd(
+  siteUrl: string,
+  items: readonly BreadcrumbItem[],
+): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.name,
+      item: buildAbsoluteUrl(siteUrl, item.path),
+    })),
+  };
+}
+
+export function buildFaqPageJsonLd(
+  faqs: readonly FaqPageItem[],
+): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.answer,
+      },
+    })),
+  };
+}

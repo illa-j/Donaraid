@@ -15,7 +15,7 @@ export type BoltClipId =
   | 'bow'
   | 'turntable';
 
-export type BoltVariant = 'studio' | 'hero' | 'compact' | 'stream';
+export type BoltVariant = 'studio' | 'hero' | 'compact' | 'stream' | 'card';
 
 export interface BoltEngineOptions {
   readonly canvas: HTMLCanvasElement;
@@ -26,8 +26,11 @@ export interface BoltEngineOptions {
    * hero    = tighter crop for the light hero stage (ground shadow)
    * compact = tight floating crop without ground shadow (rail, final CTA)
    * stream  = full 9:16 dark stream frame for the live demo
+   * card    = 4:3 dashboard character card stage (ground shadow, 30 fps)
    */
   readonly variant?: BoltVariant;
+  /** Optional glTF/GLB source; defaults to the bundled Bolt model. */
+  readonly modelUrl?: string;
   /** Wave hello once when the character first enters the viewport. */
   readonly greet?: boolean;
   /** Tilt the model toward the mouse pointer (studio card). */

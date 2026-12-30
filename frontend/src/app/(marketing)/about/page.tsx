@@ -42,6 +42,7 @@ export default function AboutPage() {
 
   return (
     <InfoPage
+      path="/about"
       eyebrow="About"
       title="BUILT TO MAKE LIVE STREAMS COME ALIVE."
       description="Donaraid is a pre-launch platform for 3D AI characters that go live on TikTok Live and YouTube Live, react to gifts and keep the show going 24/7."

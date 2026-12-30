@@ -1,13 +1,27 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { cx } from '@/shared/lib/cx';
 import { PixelIcon } from '../../ui/PixelIcon';
 
-type WaitlistStatus = 'idle' | 'error' | 'done';
+type WaitlistStatus = 'idle' | 'done';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const WAITLIST_STORAGE_KEY = 'donaraid_waitlist';
+const waitlistSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .regex(EMAIL_PATTERN, "Hmm, that email doesn't look right. Try again?"),
+});
+type WaitlistValues = z.infer<typeof waitlistSchema>;
+
+const waitlistEntriesSchema = z.array(
+  z.object({ email: z.string(), at: z.string() }),
+);
 
 interface WaitlistEntry {
   readonly email: string;
@@ -19,8 +33,15 @@ function persistWaitlistEntry(email: string): void {
   // real endpoint is not wired yet. Swap this for a POST to your API.
   try {
     const raw = window.localStorage.getItem(WAITLIST_STORAGE_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    const entries: WaitlistEntry[] = Array.isArray(parsed) ? parsed : [];
+    let entries: WaitlistEntry[] = [];
+    if (raw) {
+      try {
+        const parsed = waitlistEntriesSchema.safeParse(JSON.parse(raw));
+        if (parsed.success) entries = parsed.data;
+      } catch {
+        entries = [];
+      }
+    }
     entries.push({ email, at: new Date().toISOString() });
     window.localStorage.setItem(WAITLIST_STORAGE_KEY, JSON.stringify(entries));
   } catch {
@@ -30,20 +51,24 @@ function persistWaitlistEntry(email: string): void {
 
 /** Early-access waitlist form with client-side validation + success state. */
 export function WaitlistForm() {
-  const [email, setEmail] = useState('');
   const [status, setStatus] = useState<WaitlistStatus>('idle');
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [submittedEmail, setSubmittedEmail] = useState('');
+  const {
+    register,
+    handleSubmit,
+    setFocus,
+    formState: { errors },
+  } = useForm<WaitlistValues>({
+    resolver: zodResolver(waitlistSchema),
+    defaultValues: { email: '' },
+    mode: 'onSubmit',
+    reValidateMode: 'onChange',
+  });
+  const error = errors.email?.message;
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const value = email.trim();
-    if (!EMAIL_PATTERN.test(value)) {
-      setStatus('error');
-      inputRef.current?.focus();
-      return;
-    }
-
-    persistWaitlistEntry(value);
+  const onSubmit = (values: WaitlistValues) => {
+    persistWaitlistEntry(values.email);
+    setSubmittedEmail(values.email);
     setStatus('done');
   };
 
@@ -67,14 +92,16 @@ export function WaitlistForm() {
           <p className="text-[14px] leading-relaxed text-white/65">
             We&apos;ll email{' '}
             <span className="font-bold break-all text-mint">
-              {email.trim()}
+              {submittedEmail}
             </span>{' '}
             when Donaraid opens its doors. Keep an eye on your inbox.
           </p>
         </div>
       ) : (
         <form
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit, () => {
+            setFocus('email');
+          })}
           noValidate
           className="flex flex-col gap-3 sm:flex-row"
         >
@@ -82,26 +109,20 @@ export function WaitlistForm() {
             Email address
           </label>
           <input
-            ref={inputRef}
             id="waitlist-email"
-            name="email"
             type="email"
             autoComplete="email"
             inputMode="email"
             placeholder="you@channel.com"
-            value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              if (status === 'error') setStatus('idle');
-            }}
-            aria-invalid={status === 'error'}
+            aria-invalid={Boolean(error)}
             aria-describedby="waitlist-hint"
             className={cx(
               'h-[52px] min-w-0 flex-1 border-2 bg-white px-4 text-[15px] font-semibold text-ink placeholder:text-ink/65',
-              status === 'error'
+              error
                 ? 'border-[#ff5c8a]'
                 : 'border-ink shadow-[3px_3px_0_0_rgba(62,242,200,0.55)]',
             )}
+            {...register('email')}
           />
           <button type="submit" className="btn btn-primary h-[52px]">
             Get early access
@@ -113,12 +134,12 @@ export function WaitlistForm() {
         id="waitlist-hint"
         className={cx(
           'mt-3.5 text-[13px] leading-snug font-semibold',
-          status === 'error' ? 'text-[#ff8fab]' : 'text-white/50',
+          error ? 'text-[#ff8fab]' : 'text-white/50',
         )}
-        role={status === 'error' ? 'alert' : undefined}
+        role={error ? 'alert' : undefined}
       >
-        {status === 'error'
-          ? "Hmm, that email doesn't look right. Try again?"
+        {error
+          ? error
           : status === 'done'
             ? "One email at launch. That's the whole deal."
             : "No spam. One launch email — that's it."}

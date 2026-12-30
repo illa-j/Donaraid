@@ -21,6 +21,7 @@ export const metadata: Metadata = buildPageMetadata({
 export default function PrivacyPage() {
   return (
     <InfoPage
+      path="/privacy"
       eyebrow="Legal"
       title="PRIVACY POLICY"
       description="This policy explains what information the Donaraid pre-launch website handles, why we use it and the choices you have."

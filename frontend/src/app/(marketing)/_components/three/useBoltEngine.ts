@@ -25,6 +25,8 @@ export interface UseBoltEngineOptions {
   readonly eager?: boolean;
   /** Optional delay before booting (lets critical content paint first). */
   readonly bootDelayMs?: number;
+  /** Optional glTF/GLB source; defaults to the bundled Bolt model. */
+  readonly modelUrl?: string;
   readonly onReady?: () => void;
   readonly onClipChange?: (clip: BoltClipId) => void;
 }
@@ -57,6 +59,7 @@ export function useBoltEngine({
   canvasClassName,
   eager = false,
   bootDelayMs = 0,
+  modelUrl,
   onReady,
   onClipChange,
 }: UseBoltEngineOptions): UseBoltEngineResult {
@@ -142,6 +145,7 @@ export function useBoltEngine({
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)')
             .matches,
           variant,
+          modelUrl,
           greet,
           tilt,
           signal: attemptAbort.signal,
@@ -246,7 +250,16 @@ export function useBoltEngine({
       nearObserver?.disconnect();
       farObserver?.disconnect();
     };
-  }, [variant, greet, tilt, rootMargin, canvasClassName, eager, bootDelayMs]);
+  }, [
+    variant,
+    modelUrl,
+    greet,
+    tilt,
+    rootMargin,
+    canvasClassName,
+    eager,
+    bootDelayMs,
+  ]);
 
   const play = useCallback((clip: BoltClipId, options?: BoltPlayOptions) => {
     const engine = engineRef.current;

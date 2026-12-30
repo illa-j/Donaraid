@@ -1,7 +1,9 @@
 import type { MetadataRoute } from 'next';
-import { buildAbsoluteUrl, getSiteUrl } from '@/shared/lib/site';
-
-const LAST_MODIFIED = '2026-12-29';
+import {
+  SITE_UPDATED_DATE,
+  buildAbsoluteUrl,
+  getSiteUrl,
+} from '@/shared/lib/site';
 
 const PAGES: readonly {
   readonly path: string;
@@ -23,7 +25,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return PAGES.map((page) => ({
     url: buildAbsoluteUrl(siteUrl, page.path),
-    lastModified: LAST_MODIFIED,
+    lastModified: SITE_UPDATED_DATE,
     changeFrequency: page.changeFrequency,
     priority: page.priority,
   }));

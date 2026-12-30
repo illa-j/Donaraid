@@ -21,6 +21,7 @@ export const metadata: Metadata = buildPageMetadata({
 export default function ContentGuidelinesPage() {
   return (
     <InfoPage
+      path="/content-guidelines"
       eyebrow="Legal"
       title="CONTENT GUIDELINES"
       description="Donaraid is built for creative, expressive AI live streams. These rules keep the platform safe for creators, viewers and the wider live-streaming community."

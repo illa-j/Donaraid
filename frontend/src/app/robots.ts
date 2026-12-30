@@ -9,6 +9,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
+        disallow: ['/api/', '/dashboard', '/overlay'],
       },
     ],
     sitemap: buildAbsoluteUrl(siteUrl, '/sitemap.xml'),

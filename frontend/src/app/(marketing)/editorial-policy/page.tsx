@@ -21,6 +21,7 @@ export const metadata: Metadata = buildPageMetadata({
 export default function EditorialPolicyPage() {
   return (
     <InfoPage
+      path="/editorial-policy"
       eyebrow="Company"
       title="EDITORIAL POLICY"
       description="How Donaraid writes, reviews and updates the information on this site — and how to tell us if something is wrong."

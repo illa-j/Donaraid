@@ -5,6 +5,8 @@ import {
   AUTHOR_ROLE,
   OG_IMAGE,
   SITE_DESCRIPTION,
+  buildFaqPageJsonLd,
+  serializeJsonLd,
   SITE_NAME,
   SITE_TITLE,
   SITE_PUBLISHED_DATE,
@@ -16,6 +18,7 @@ import {
   buildAbsoluteUrl,
   getSiteUrl,
 } from '@/shared/lib/site';
+import { FAQS } from './_components/data/faq';
 import { BottomRobot } from './_components/layout/BottomRobot';
 import { Footer } from './_components/layout/Footer';
 import { Header } from './_components/layout/Header';
@@ -119,6 +122,7 @@ export default function HomePage() {
       },
       publisher: { '@id': organizationId },
     },
+    buildFaqPageJsonLd(FAQS),
   ];
 
   return (
@@ -129,7 +133,7 @@ export default function HomePage() {
     >
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       <a href="#main-content" className="skip-link">
         Skip to content

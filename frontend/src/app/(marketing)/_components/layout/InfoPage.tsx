@@ -5,6 +5,9 @@ import {
   AUTHOR_PATH,
   SITE_UPDATED_LABEL,
   SUPPORT_EMAIL,
+  buildBreadcrumbJsonLd,
+  getSiteUrl,
+  serializeJsonLd,
 } from '@/shared/lib/site';
 import { Footer } from './Footer';
 import { Header } from './Header';
@@ -15,6 +18,7 @@ interface InfoPageProps {
   readonly title: string;
   readonly description: string;
   readonly children: ReactNode;
+  readonly path?: string;
   readonly jsonLd?: Record<string, unknown>;
 }
 
@@ -27,18 +31,32 @@ export function InfoPage({
   title,
   description,
   children,
+  path,
   jsonLd,
 }: InfoPageProps) {
+  const structuredData = [
+    ...(jsonLd ? [jsonLd] : []),
+    ...(path
+      ? [
+          buildBreadcrumbJsonLd(getSiteUrl(), [
+            { name: 'Home', path: '/' },
+            { name: title, path },
+          ]),
+        ]
+      : []),
+  ];
   return (
     <div
       id="top"
       tabIndex={-1}
       className="relative flex min-h-svh flex-col overflow-x-clip bg-paper outline-none"
     >
-      {jsonLd ? (
+      {structuredData.length > 0 ? (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{
+            __html: serializeJsonLd(structuredData),
+          }}
         />
       ) : null}
       <a href="#main-content" className="skip-link">

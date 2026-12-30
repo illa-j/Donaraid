@@ -3,6 +3,7 @@ import Link from 'next/link';
 import {
   AUTHOR_NAME,
   AUTHOR_PATH,
+  SITE_NAME,
   SUPPORT_EMAIL,
   buildAbsoluteUrl,
   buildPageMetadata,
@@ -21,8 +22,29 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default function ContactPage() {
+  const siteUrl = getSiteUrl();
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ContactPage',
+    name: 'Contact Donaraid',
+    url: buildAbsoluteUrl(siteUrl, '/contact'),
+    mainEntity: {
+      '@type': 'Organization',
+      name: SITE_NAME,
+      url: buildAbsoluteUrl(siteUrl, '/'),
+      email: SUPPORT_EMAIL,
+      contactPoint: {
+        '@type': 'ContactPoint',
+        contactType: 'customer support',
+        email: SUPPORT_EMAIL,
+      },
+    },
+  };
+
   return (
     <InfoPage
+      path="/contact"
+      jsonLd={jsonLd}
       eyebrow="Contact"
       title="TALK TO A HUMAN."
       description="Questions about Donaraid, early access, privacy or a bug on the site? Email is our main support channel while we are in pre-launch."

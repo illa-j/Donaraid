@@ -21,6 +21,7 @@ export const metadata: Metadata = buildPageMetadata({
 export default function TermsPage() {
   return (
     <InfoPage
+      path="/terms"
       eyebrow="Legal"
       title="TERMS OF SERVICE"
       description="These terms apply when you access the Donaraid pre-launch website, join the waitlist or use the interactive demo."
