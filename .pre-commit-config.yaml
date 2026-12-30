@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: backend-ruff
+        name: backend ruff (lint + format)
+        entry: bash -c 'cd backend && uv run ruff check --fix src tests && uv run ruff format src tests'
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false
+      - id: backend-unit-tests
+        name: backend unit tests
+        entry: bash -c 'cd backend && uv run pytest -q tests/unit --disable-warnings'
+        language: system
+        files: ^backend/
+        pass_filenames: false
