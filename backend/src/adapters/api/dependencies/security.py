@@ -1,8 +1,15 @@
 from functools import lru_cache
 
-from adapters.oauth import GoogleIdTokenVerifier, TelegramAuthVerifier
+from adapters.api.security import AuthCookieManager
+from adapters.oauth import (
+    GoogleIdTokenVerifier,
+    GoogleOAuthClient,
+    TelegramAuthVerifier,
+    TelegramOAuthClient,
+)
 from adapters.passwords import Argon2PasswordHasher
 from adapters.payments import get_telegram_stars_payments
+from adapters.settings import settings
 from adapters.tokens import JwtProvider
 from ports.security import PasswordHasherInterface
 from ports.services import (
@@ -33,5 +40,20 @@ def get_google_verifier() -> GoogleAuthVerifierInterface:
     return GoogleIdTokenVerifier()
 
 
+@lru_cache
+def get_google_oauth_client() -> GoogleOAuthClient:
+    return GoogleOAuthClient()
+
+
+@lru_cache
+def get_telegram_oauth_client() -> TelegramOAuthClient:
+    return TelegramOAuthClient()
+
+
 def get_payment_provider() -> PaymentProviderInterface:
     return get_telegram_stars_payments()
+
+
+@lru_cache
+def get_cookie_manager() -> AuthCookieManager:
+    return AuthCookieManager(settings.COOKIE_SETTINGS)

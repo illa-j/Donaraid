@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import TransactionModel, WalletModel
@@ -70,6 +70,25 @@ class TransactionRepository(
             return [model.to_entity() for model in result.all()]
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list user transactions", cause=e) from e
+
+    async def count_by_user(
+        self,
+        user_id: UUID,
+        type: TransactionType | None = None,
+    ) -> int:
+        try:
+            statement = (
+                select(func.count())
+                .select_from(TransactionModel)
+                .join(WalletModel, TransactionModel.wallet_id == WalletModel.id)
+                .where(WalletModel.user_id == user_id)
+            )
+            if type is not None:
+                statement = statement.where(TransactionModel.type == type)
+            count = await self.db.scalar(statement)
+            return int(count or 0)
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to count user transactions", cause=e) from e
 
     async def list_by_payment(self, payment_id: UUID) -> list[Transaction]:
         try:

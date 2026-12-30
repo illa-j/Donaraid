@@ -1,12 +1,20 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import (
+    APIRouter,
+    Depends,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from starlette.websockets import WebSocketState
 
 from adapters.api.dependencies import (
     get_animation_service,
     get_character_service,
     get_collection_service,
+    get_overlay_service,
 )
 from adapters.api.dependencies.errors import domain_error_to_http
 from adapters.api.schemas.animation import AnimationSchema
@@ -15,12 +23,14 @@ from adapters.api.schemas.collection import (
     CollectionSchema,
     PublicCollectionSchema,
 )
+from adapters.api.schemas.overlay import PublicOverlaySchema
 from domain.entities import Animation, Character, Collection
 from domain.exceptions import DomainError
 from ports.services import (
     AnimationServiceInterface,
     CharacterServiceInterface,
     CollectionServiceInterface,
+    OverlayServiceInterface,
 )
 
 router = APIRouter(prefix="/public", tags=["public"])
@@ -120,6 +130,7 @@ async def get_public_collection(
         name=collection.name,
         description=collection.description,
         is_public=collection.is_public,
+        character_ids=[character.id for character in characters],
         created_at=collection.created_at,
         updated_at=collection.updated_at,
         characters=[
@@ -127,3 +138,63 @@ async def get_public_collection(
             for character in characters
         ],
     )
+
+
+@router.get(
+    "/overlays/{token}", response_model=PublicOverlaySchema
+)
+async def get_public_overlay(
+    token: str,
+    service: Annotated[
+        OverlayServiceInterface, Depends(get_overlay_service)
+    ],
+) -> PublicOverlaySchema:
+    try:
+        overlay, character, animations = await service.get_public(token)
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc
+    return PublicOverlaySchema(
+        id=overlay.id,
+        character_id=overlay.character_id,
+        is_active=overlay.is_active,
+        character=CharacterSchema.model_validate(character),
+        animations=[
+            AnimationSchema.model_validate(animation)
+            for animation in animations
+        ],
+    )
+
+
+@router.websocket("/overlays/{token}/ws")
+async def overlay_websocket(
+    websocket: WebSocket,
+    token: str,
+    service: Annotated[
+        OverlayServiceInterface, Depends(get_overlay_service)
+    ],
+) -> None:
+    try:
+        overlay, character, animations = await service.get_public(token)
+    except DomainError:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+    snapshot = PublicOverlaySchema(
+        id=overlay.id,
+        character_id=overlay.character_id,
+        is_active=overlay.is_active,
+        character=CharacterSchema.model_validate(character),
+        animations=[
+            AnimationSchema.model_validate(animation)
+            for animation in animations
+        ],
+    ).model_dump(mode="json")
+    try:
+        await websocket.send_json({"type": "snapshot", "overlay": snapshot})
+        while websocket.client_state is WebSocketState.CONNECTED:
+            message = await websocket.receive_text()
+            if message == "ping":
+                await websocket.send_json({"type": "pong"})
+    except WebSocketDisconnect:
+        return

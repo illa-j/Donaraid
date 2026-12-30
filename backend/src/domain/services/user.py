@@ -47,6 +47,8 @@ class UserService(CrudService[User], UserServiceInterface):
         google_verifier: GoogleAuthVerifierInterface,
         uow: UnitOfWorkInterface,
         refresh_token_days: int = 30,
+        access_expires_in: int = 0,
+        refresh_expires_in: int = 0,
     ) -> None:
         super().__init__(repository, uow)
         self.wallet_repository = wallet_repository
@@ -55,6 +57,8 @@ class UserService(CrudService[User], UserServiceInterface):
         self.telegram_verifier = telegram_verifier
         self.google_verifier = google_verifier
         self.refresh_token_days = refresh_token_days
+        self.access_expires_in = access_expires_in
+        self.refresh_expires_in = refresh_expires_in
 
     async def _create_with_wallet(self, user: User) -> User:
         if user.telegram_id is None and user.google_sub is None:
@@ -107,6 +111,8 @@ class UserService(CrudService[User], UserServiceInterface):
         return TokenResponse(
             access_token=access_token,
             refresh_token=refresh_token,
+            access_expires_in=self.access_expires_in,
+            refresh_expires_in=self.refresh_expires_in,
         )
 
     async def _register_telegram(self, data: TelegramUserData) -> User:

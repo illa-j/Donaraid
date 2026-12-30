@@ -31,12 +31,16 @@ class AdminService(CrudService[Admin], AdminServiceInterface):
         password_hasher: PasswordHasherInterface,
         uow: UnitOfWorkInterface,
         refresh_token_days: int = 30,
+        access_expires_in: int = 0,
+        refresh_expires_in: int = 0,
     ) -> None:
         super().__init__(repository, uow)
         self.refresh_token_repository = refresh_token_repository
         self.jwt_provider = jwt_provider
         self.password_hasher = password_hasher
         self.refresh_token_days = refresh_token_days
+        self.access_expires_in = access_expires_in
+        self.refresh_expires_in = refresh_expires_in
 
     async def create_admin(
         self, username: str, raw_password: str, is_owner: bool = False
@@ -114,6 +118,8 @@ class AdminService(CrudService[Admin], AdminServiceInterface):
         return TokenResponse(
             access_token=access_token,
             refresh_token=refresh_token,
+            access_expires_in=self.access_expires_in,
+            refresh_expires_in=self.refresh_expires_in,
         )
 
     async def login(self, username: str, password: str) -> TokenResponse:

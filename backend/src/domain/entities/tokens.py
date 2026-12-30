@@ -7,6 +7,8 @@ from uuid import UUID
 class TokenResponse:
     access_token: str
     refresh_token: str
+    access_expires_in: int = 0
+    refresh_expires_in: int = 0
 
 
 @dataclass

@@ -1,10 +1,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from adapters.database.models import LiveEventModel
+from adapters.database.models import LiveEventModel, StreamSessionModel
 from adapters.database.repositories.crud import CrudRepository
 from domain.entities import LiveEvent
 from domain.enums import LiveEventStatus, LiveEventType
@@ -60,6 +60,100 @@ class LiveEventRepository(
             return [model.to_entity() for model in result.all()]
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list session live events", cause=e) from e
+
+    def _user_statement(
+        self,
+        user_id: UUID,
+        *,
+        session_id: UUID | None = None,
+        status: LiveEventStatus | None = None,
+        event_type: LiveEventType | None = None,
+    ):
+        statement = (
+            select(LiveEventModel)
+            .join(
+                StreamSessionModel,
+                LiveEventModel.session_id == StreamSessionModel.id,
+            )
+            .where(StreamSessionModel.user_id == user_id)
+        )
+        if session_id is not None:
+            statement = statement.where(
+                LiveEventModel.session_id == session_id
+            )
+        if status is not None:
+            statement = statement.where(LiveEventModel.status == status)
+        if event_type is not None:
+            statement = statement.where(
+                LiveEventModel.event_type == event_type
+            )
+        return statement
+
+    async def list_by_user(
+        self,
+        user_id: UUID,
+        skip: int = 0,
+        limit: int = 100,
+        session_id: UUID | None = None,
+        status: LiveEventStatus | None = None,
+        event_type: LiveEventType | None = None,
+    ) -> list[LiveEvent]:
+        try:
+            result = await self.db.scalars(
+                self._user_statement(
+                    user_id,
+                    session_id=session_id,
+                    status=status,
+                    event_type=event_type,
+                )
+                .order_by(
+                    LiveEventModel.occurred_at.desc(),
+                    LiveEventModel.id.desc(),
+                )
+                .offset(skip)
+                .limit(limit)
+            )
+            return [model.to_entity() for model in result.all()]
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to list user live events", cause=e) from e
+
+    async def count_by_user(
+        self,
+        user_id: UUID,
+        session_id: UUID | None = None,
+        status: LiveEventStatus | None = None,
+        event_type: LiveEventType | None = None,
+    ) -> int:
+        try:
+            base = self._user_statement(
+                user_id,
+                session_id=session_id,
+                status=status,
+                event_type=event_type,
+            ).with_only_columns(func.count(LiveEventModel.id))
+            count = await self.db.scalar(base.select_from(LiveEventModel))
+            return int(count or 0)
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to count user live events", cause=e) from e
+
+    async def find_by_id_for_user(
+        self, event_id: UUID, user_id: UUID
+    ) -> LiveEvent | None:
+        try:
+            model = await self.db.scalar(
+                select(LiveEventModel)
+                .join(
+                    StreamSessionModel,
+                    LiveEventModel.session_id == StreamSessionModel.id,
+                )
+                .where(
+                    LiveEventModel.id == event_id,
+                    StreamSessionModel.user_id == user_id,
+                )
+            )
+            return model.to_entity() if model else None
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to find user live event", cause=e) from e
 
     async def transition_status(
         self,

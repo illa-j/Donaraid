@@ -33,3 +33,13 @@ class CollectionRepositoryInterface(UserOwnedRepositoryInterface[Collection]):
     async def list_public_characters(
         self, collection_id: UUID, skip: int = 0, limit: int = 100
     ) -> list[Character]: ...
+
+    @abstractmethod
+    async def list_character_ids(
+        self, collection_id: UUID
+    ) -> list[UUID]: ...
+
+    @abstractmethod
+    async def replace_characters(
+        self, collection_id: UUID, character_ids: list[UUID]
+    ) -> None: ...

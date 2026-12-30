@@ -1,9 +1,10 @@
 from uuid import UUID
 
-from domain.entities import Overlay
+from domain.entities import Animation, Character, Overlay
 from domain.exceptions import NotFoundError
 from domain.services.owned import UserOwnedService
 from ports.repositories import (
+    AnimationRepositoryInterface,
     CharacterRepositoryInterface,
     OverlayRepositoryInterface,
     UnitOfWorkInterface,
@@ -20,10 +21,12 @@ class OverlayService(
         self,
         repository: OverlayRepositoryInterface,
         character_repository: CharacterRepositoryInterface,
+        animation_repository: AnimationRepositoryInterface,
         uow: UnitOfWorkInterface,
     ) -> None:
         super().__init__(repository, uow)
         self.character_repository = character_repository
+        self.animation_repository = animation_repository
 
     async def validate_create(self, entity: Overlay) -> None:
         character = await self.character_repository.find_by_id_for_user(
@@ -42,3 +45,19 @@ class OverlayService(
             )
             if character is None:
                 raise NotFoundError("Character not found")
+
+    async def get_public(
+        self, token: str
+    ) -> tuple[Overlay, Character, list[Animation]]:
+        overlay = await self.repository.find_by_token(token)
+        if overlay is None or not overlay.is_active:
+            raise NotFoundError("Overlay not found")
+        character = await self.character_repository.get_by_id(
+            overlay.character_id
+        )
+        if character is None:
+            raise NotFoundError("Character not found")
+        animations = await self.animation_repository.list_by_character(
+            character.id
+        )
+        return overlay, character, animations

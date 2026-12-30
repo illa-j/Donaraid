@@ -26,4 +26,11 @@ class TransactionRepositoryInterface(CrudRepositoryInterface[Transaction]):
     ) -> list[Transaction]: ...
 
     @abstractmethod
+    async def count_by_user(
+        self,
+        user_id: UUID,
+        type: TransactionType | None = None,
+    ) -> int: ...
+
+    @abstractmethod
     async def list_by_payment(self, payment_id: UUID) -> list[Transaction]: ...

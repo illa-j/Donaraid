@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import re
 import time
+from urllib.parse import quote, urlencode
 
 from adapters.settings import settings
 from domain.entities import TelegramUserData
@@ -10,6 +11,51 @@ from ports.services import TelegramAuthVerifierInterface
 
 MAX_AGE_SECONDS = 3600
 FUTURE_SKEW_SECONDS = 60
+TELEGRAM_OAUTH_URL = "https://oauth.telegram.org/auth"
+
+
+class TelegramOAuthClient:
+    def __init__(
+        self,
+        *,
+        bot_token: str | None = None,
+        redirect_uri: str | None = None,
+        origin: str | None = None,
+    ) -> None:
+        telegram = settings.TELEGRAM_SETTINGS
+        token = (
+            bot_token
+            if bot_token is not None
+            else telegram.TELEGRAM_BOT_TOKEN
+        ).strip()
+        prefix = token.split(":", 1)[0]
+        self._bot_id = int(prefix) if prefix.isdigit() else None
+        self._redirect_uri = (
+            redirect_uri
+            if redirect_uri is not None
+            else telegram.TELEGRAM_OAUTH_REDIRECT_URI
+        )
+        self._origin = (
+            origin if origin is not None else telegram.TELEGRAM_OAUTH_ORIGIN
+        )
+
+    @property
+    def configured(self) -> bool:
+        return self._bot_id is not None
+
+    def authorization_url(self, state: str) -> str:
+        if self._bot_id is None:
+            raise TelegramAuthError("Telegram OAuth is not configured")
+        separator = "&" if "?" in self._redirect_uri else "?"
+        return_to = (
+            f"{self._redirect_uri}{separator}state={quote(state)}"
+        )
+        params = {
+            "bot_id": self._bot_id,
+            "origin": self._origin,
+            "return_to": return_to,
+        }
+        return f"{TELEGRAM_OAUTH_URL}?{urlencode(params)}"
 
 
 class TelegramAuthVerifier(TelegramAuthVerifierInterface):

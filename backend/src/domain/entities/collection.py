@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
@@ -10,5 +10,6 @@ class Collection:
     name: str
     description: str | None = None
     is_public: bool = False
+    character_ids: list[UUID] = field(default_factory=list)
     created_at: datetime | None = None
     updated_at: datetime | None = None

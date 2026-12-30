@@ -1,14 +1,17 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Cookie, Depends
 
 from adapters.api.dependencies.errors import domain_error_to_http
 from adapters.api.dependencies.security import get_jwt_provider
 from adapters.api.dependencies.services import (
     get_admin_service,
     get_user_service,
+)
+from adapters.api.security import (
+    ADMIN_ACCESS_COOKIE,
+    USER_ACCESS_COOKIE,
 )
 from domain.entities import Admin, User
 from domain.exceptions import (
@@ -22,30 +25,25 @@ from domain.exceptions import (
 from ports.services import AdminServiceInterface, UserServiceInterface
 from ports.tokens import JwtProviderInterface
 
-_bearer_scheme = HTTPBearer(auto_error=False)
-BearerCredentials = Annotated[
-    HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)
-]
 
-
-def _require_token(
-    credentials: HTTPAuthorizationCredentials | None,
-) -> str:
-    if credentials is None or not credentials.credentials:
+def _require_token(token: str | None) -> str:
+    if not token:
         raise UnauthorizedError("Authentication required")
-    return credentials.credentials
+    return token
 
 
 async def get_current_admin(
-    credentials: BearerCredentials,
     jwt_provider: Annotated[
         JwtProviderInterface, Depends(get_jwt_provider)
     ],
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
+    access_token: Annotated[
+        str | None, Cookie(alias=ADMIN_ACCESS_COOKIE)
+    ] = None,
 ) -> Admin:
     try:
         payload = jwt_provider.decode_access_token(
-            _require_token(credentials)
+            _require_token(access_token)
         )
         raw_id = payload.get("admin_id")
         if raw_id is None:
@@ -71,15 +69,17 @@ async def get_current_owner(
 
 
 async def get_current_user(
-    credentials: BearerCredentials,
     jwt_provider: Annotated[
         JwtProviderInterface, Depends(get_jwt_provider)
     ],
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
+    access_token: Annotated[
+        str | None, Cookie(alias=USER_ACCESS_COOKIE)
+    ] = None,
 ) -> User:
     try:
         payload = jwt_provider.decode_access_token(
-            _require_token(credentials)
+            _require_token(access_token)
         )
         raw_id = payload.get("user_id")
         if raw_id is None:

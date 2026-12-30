@@ -5,10 +5,13 @@ from adapters.api.dependencies.auth import (
 )
 from adapters.api.dependencies.database import DbDep, get_db_manager
 from adapters.api.dependencies.security import (
+    get_cookie_manager,
+    get_google_oauth_client,
     get_google_verifier,
     get_jwt_provider,
     get_password_hasher,
     get_payment_provider,
+    get_telegram_oauth_client,
     get_telegram_verifier,
 )
 from adapters.api.dependencies.services import (
@@ -34,11 +37,13 @@ __all__ = [
     "get_animation_service",
     "get_character_service",
     "get_collection_service",
+    "get_cookie_manager",
     "get_current_admin",
     "get_current_owner",
     "get_current_user",
     "get_db_manager",
     "get_generation_service",
+    "get_google_oauth_client",
     "get_google_verifier",
     "get_jwt_provider",
     "get_live_channel_service",
@@ -49,6 +54,7 @@ __all__ = [
     "get_payment_provider",
     "get_payment_service",
     "get_stream_session_service",
+    "get_telegram_oauth_client",
     "get_telegram_verifier",
     "get_transaction_service",
     "get_user_service",

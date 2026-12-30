@@ -24,6 +24,31 @@ class LiveEventRepositoryInterface(CrudRepositoryInterface[LiveEvent]):
     ) -> list[LiveEvent]: ...
 
     @abstractmethod
+    async def list_by_user(
+        self,
+        user_id: UUID,
+        skip: int = 0,
+        limit: int = 100,
+        session_id: UUID | None = None,
+        status: LiveEventStatus | None = None,
+        event_type: LiveEventType | None = None,
+    ) -> list[LiveEvent]: ...
+
+    @abstractmethod
+    async def count_by_user(
+        self,
+        user_id: UUID,
+        session_id: UUID | None = None,
+        status: LiveEventStatus | None = None,
+        event_type: LiveEventType | None = None,
+    ) -> int: ...
+
+    @abstractmethod
+    async def find_by_id_for_user(
+        self, event_id: UUID, user_id: UUID
+    ) -> LiveEvent | None: ...
+
+    @abstractmethod
     async def transition_status(
         self,
         event_id: UUID,

@@ -14,20 +14,9 @@ from adapters.api.schemas.fields import (
 )
 
 
-class TokenResponseSchema(ApiSchema):
-    access_token: str = Field(min_length=1, max_length=8192)
-    refresh_token: str = Field(min_length=1, max_length=8192)
-
-
 class AdminLoginSchema(ApiSchema):
     username: AdminUsernameField
     password: str = Field(min_length=1, max_length=128)
-
-
-class RefreshTokenSchema(ApiSchema):
-    refresh_token: str = Field(
-        min_length=1, max_length=8192, pattern=r"^\S+$"
-    )
 
 
 class ChangePasswordSchema(ApiSchema):

@@ -1,6 +1,14 @@
+from typing import Annotated
 from uuid import UUID, uuid7
 
-from adapters.api.dependencies import get_collection_service, get_current_admin
+from fastapi import APIRouter, Depends
+
+from adapters.api.dependencies import (
+    get_collection_service,
+    get_current_admin,
+    get_current_user,
+)
+from adapters.api.dependencies.errors import domain_error_to_http
 from adapters.api.routes.crud import create_crud_router, create_user_crud_router
 from adapters.api.schemas.collection import (
     CollectionCreateSchema,
@@ -8,7 +16,9 @@ from adapters.api.schemas.collection import (
     CollectionUpdateSchema,
     UserCollectionCreateSchema,
 )
-from domain.entities import Collection
+from domain.entities import Collection, User
+from domain.exceptions import DomainError
+from ports.services import CollectionServiceInterface
 
 
 def _build_collection(payload: CollectionCreateSchema) -> Collection:
@@ -44,3 +54,79 @@ user_router = create_user_crud_router(
     read_schema=CollectionSchema,
     build_entity=_build_user_collection,
 )
+
+
+@router.post(
+    "/{collection_id}/characters/{character_id}",
+    response_model=CollectionSchema,
+)
+async def add_collection_character(
+    collection_id: UUID,
+    character_id: UUID,
+    _: Annotated[object, Depends(get_current_admin)],
+    service: Annotated[
+        CollectionServiceInterface, Depends(get_collection_service)
+    ],
+) -> Collection:
+    try:
+        return await service.add_character(collection_id, character_id)
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc
+
+
+@router.delete(
+    "/{collection_id}/characters/{character_id}",
+    response_model=CollectionSchema,
+)
+async def remove_collection_character(
+    collection_id: UUID,
+    character_id: UUID,
+    _: Annotated[object, Depends(get_current_admin)],
+    service: Annotated[
+        CollectionServiceInterface, Depends(get_collection_service)
+    ],
+) -> Collection:
+    try:
+        return await service.remove_character(collection_id, character_id)
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc
+
+
+@user_router.post(
+    "/{collection_id}/characters/{character_id}",
+    response_model=CollectionSchema,
+)
+async def add_my_collection_character(
+    collection_id: UUID,
+    character_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[
+        CollectionServiceInterface, Depends(get_collection_service)
+    ],
+) -> Collection:
+    try:
+        return await service.add_character_for_user(
+            current_user.id, collection_id, character_id
+        )
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc
+
+
+@user_router.delete(
+    "/{collection_id}/characters/{character_id}",
+    response_model=CollectionSchema,
+)
+async def remove_my_collection_character(
+    collection_id: UUID,
+    character_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[
+        CollectionServiceInterface, Depends(get_collection_service)
+    ],
+) -> Collection:
+    try:
+        return await service.remove_character_for_user(
+            current_user.id, collection_id, character_id
+        )
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc

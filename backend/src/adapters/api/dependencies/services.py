@@ -73,6 +73,14 @@ def _refresh_token_days() -> int:
     return max(minutes // (24 * 60), 1)
 
 
+def _token_ttl_seconds() -> tuple[int, int]:
+    jwt = settings.JWT_TOKEN_SETTINGS
+    return (
+        jwt.ACCESS_KEY_TIMEDELTA_MINUTES * 60,
+        jwt.REFRESH_KEY_TIMEDELTA_MINUTES * 60,
+    )
+
+
 def get_admin_service(
     db: DbDep,
     jwt_provider: Annotated[
@@ -82,6 +90,7 @@ def get_admin_service(
         PasswordHasherInterface, Depends(get_password_hasher)
     ],
 ) -> AdminServiceInterface:
+    access_ttl, refresh_ttl = _token_ttl_seconds()
     return AdminService(
         AdminRepository(db),
         AdminRefreshTokenRepository(db),
@@ -89,6 +98,8 @@ def get_admin_service(
         password_hasher,
         db,
         refresh_token_days=_refresh_token_days(),
+        access_expires_in=access_ttl,
+        refresh_expires_in=refresh_ttl,
     )
 
 
@@ -104,6 +115,7 @@ def get_user_service(
         GoogleAuthVerifierInterface, Depends(get_google_verifier)
     ],
 ) -> UserServiceInterface:
+    access_ttl, refresh_ttl = _token_ttl_seconds()
     return UserService(
         UserRepository(db),
         WalletRepository(db),
@@ -113,6 +125,8 @@ def get_user_service(
         google_verifier,
         db,
         refresh_token_days=_refresh_token_days(),
+        access_expires_in=access_ttl,
+        refresh_expires_in=refresh_ttl,
     )
 
 
@@ -127,7 +141,9 @@ def get_animation_service(db: DbDep) -> AnimationServiceInterface:
 
 
 def get_collection_service(db: DbDep) -> CollectionServiceInterface:
-    return CollectionService(CollectionRepository(db), db)
+    return CollectionService(
+        CollectionRepository(db), CharacterRepository(db), db
+    )
 
 
 def get_generation_service(db: DbDep) -> GenerationServiceInterface:
@@ -172,7 +188,10 @@ def get_live_channel_service(db: DbDep) -> LiveChannelServiceInterface:
 
 def get_overlay_service(db: DbDep) -> OverlayServiceInterface:
     return OverlayService(
-        OverlayRepository(db), CharacterRepository(db), db
+        OverlayRepository(db),
+        CharacterRepository(db),
+        AnimationRepository(db),
+        db,
     )
 
 

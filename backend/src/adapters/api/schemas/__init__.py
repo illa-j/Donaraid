@@ -13,9 +13,7 @@ from adapters.api.schemas.auth import (
     AdminLoginSchema,
     ChangePasswordSchema,
     GoogleAuthSchema,
-    RefreshTokenSchema,
     TelegramAuthSchema,
-    TokenResponseSchema,
 )
 from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.character import (
@@ -58,6 +56,7 @@ from adapters.api.schemas.overlay import (
     OverlayCreateSchema,
     OverlaySchema,
     OverlayUpdateSchema,
+    PublicOverlaySchema,
     UserOverlayCreateSchema,
 )
 from adapters.api.schemas.payment import (
@@ -123,17 +122,16 @@ __all__ = [
     "OverlaySchema",
     "OverlayUpdateSchema",
     "PartialUpdateSchema",
+    "PublicOverlaySchema",
     "PaymentCreateSchema",
     "PaymentSchema",
     "PaymentUpdateSchema",
-    "RefreshTokenSchema",
     "StarsInvoiceCreateSchema",
     "StarsInvoiceSchema",
     "StreamSessionCreateSchema",
     "StreamSessionSchema",
     "StreamSessionUpdateSchema",
     "TelegramAuthSchema",
-    "TokenResponseSchema",
     "TransactionCreateSchema",
     "TransactionSchema",
     "TransactionUpdateSchema",

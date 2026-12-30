@@ -1,6 +1,11 @@
-from domain.entities import Overlay
+from abc import abstractmethod
+
+from domain.entities import Animation, Character, Overlay
 from ports.services.owned import UserOwnedServiceInterface
 
 
 class OverlayServiceInterface(UserOwnedServiceInterface[Overlay]):
-    pass
+    @abstractmethod
+    async def get_public(
+        self, token: str
+    ) -> tuple[Overlay, Character, list[Animation]]: ...

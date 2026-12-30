@@ -36,7 +36,10 @@ from adapters.api.routes.live_trigger import (
     router as live_trigger_router,
     user_router as live_trigger_user_router,
 )
-from adapters.api.routes.live_event import router as live_event_router
+from adapters.api.routes.live_event import (
+    router as live_event_router,
+    user_router as live_event_user_router,
+)
 from adapters.api.routes.public import router as public_router
 
 __all__ = [
@@ -52,6 +55,7 @@ __all__ = [
     "live_channel_router",
     "live_channel_user_router",
     "live_event_router",
+    "live_event_user_router",
     "live_trigger_router",
     "live_trigger_user_router",
     "overlay_router",

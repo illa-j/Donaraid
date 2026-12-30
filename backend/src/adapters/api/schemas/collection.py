@@ -22,11 +22,12 @@ class UserCollectionCreateSchema(ApiSchema):
 
 
 class CollectionUpdateSchema(PartialUpdateSchema):
-    NON_NULLABLE_FIELDS = frozenset({"name", "is_public"})
+    NON_NULLABLE_FIELDS = frozenset({"name", "is_public", "character_ids"})
 
     name: NameField | None = None
     description: DescriptionField | None = None
     is_public: BoolField | None = None
+    character_ids: list[UUID] | None = None
 
 
 class CollectionSchema(ApiSchema):
@@ -35,6 +36,7 @@ class CollectionSchema(ApiSchema):
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
     is_public: bool
+    character_ids: list[UUID] = Field(default_factory=list)
     created_at: datetime | None
     updated_at: datetime | None
 

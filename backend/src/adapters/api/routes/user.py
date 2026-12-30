@@ -1,95 +1,296 @@
+import hmac
+import secrets
 from typing import Annotated
 from uuid import UUID, uuid7
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Cookie,
+    Depends,
+    Query,
+    Request,
+    Response,
+    status,
+)
+from fastapi.responses import RedirectResponse
 
 from adapters.api.dependencies import (
+    get_cookie_manager,
     get_current_admin,
     get_current_user,
+    get_google_oauth_client,
     get_payment_service,
+    get_telegram_oauth_client,
+    get_transaction_service,
     get_user_service,
+    get_wallet_service,
 )
 from adapters.api.routes.crud import domain_error_to_http
 from adapters.api.schemas.auth import (
     GoogleAuthSchema,
-    RefreshTokenSchema,
     TelegramAuthSchema,
-    TokenResponseSchema,
 )
 from adapters.api.schemas.payment import (
     PaymentSchema,
     StarsInvoiceCreateSchema,
     StarsInvoiceSchema,
 )
+from adapters.api.schemas.transaction import TransactionSchema
 from adapters.api.schemas.user import (
     UserCreateSchema,
     UserProfileUpdateSchema,
     UserSchema,
     UserUpdateSchema,
 )
-from domain.entities import Admin, TokenResponse as DomainTokenResponse, User
-from domain.enums import PaymentStatus
+from adapters.api.schemas.wallet import WalletSchema
+from adapters.api.security import (
+    OAUTH_STATE_COOKIE,
+    USER_REFRESH_COOKIE,
+    AuthCookieManager,
+)
+from adapters.oauth import GoogleOAuthClient, TelegramOAuthClient
+from adapters.settings import settings
+from domain.entities import Admin, Transaction, User, Wallet
+from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import DomainError, PaymentNotFoundError
-from ports.services import PaymentServiceInterface, UserServiceInterface
+from ports.services import (
+    PaymentServiceInterface,
+    TransactionServiceInterface,
+    UserServiceInterface,
+    WalletServiceInterface,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-def _token_response(tokens: DomainTokenResponse) -> TokenResponseSchema:
-    return TokenResponseSchema(
-        access_token=tokens.access_token,
-        refresh_token=tokens.refresh_token,
-    )
-
-
-@router.post("/auth/telegram", response_model=TokenResponseSchema)
+@router.post("/auth/telegram", status_code=status.HTTP_204_NO_CONTENT)
 async def login_telegram(
     payload: TelegramAuthSchema,
+    response: Response,
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-) -> TokenResponseSchema:
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+) -> Response:
     try:
         tokens = await service.login_telegram(
             payload.model_dump(exclude_none=True)
         )
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
-    return _token_response(tokens)
+    cookie_manager.set_user_cookies(response, tokens)
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
-@router.post("/auth/google", response_model=TokenResponseSchema)
+@router.post("/auth/google", status_code=status.HTTP_204_NO_CONTENT)
 async def login_google(
     payload: GoogleAuthSchema,
+    response: Response,
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-) -> TokenResponseSchema:
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+) -> Response:
     try:
         tokens = await service.login_google(payload.credential)
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
-    return _token_response(tokens)
+    cookie_manager.set_user_cookies(response, tokens)
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
-@router.post("/auth/refresh", response_model=TokenResponseSchema)
-async def refresh(
-    payload: RefreshTokenSchema,
-    service: Annotated[UserServiceInterface, Depends(get_user_service)],
-) -> TokenResponseSchema:
+def _oauth_state_error(cookie_manager: AuthCookieManager) -> Response:
+    response = cookie_manager.error_response(
+        status_code=400,
+        detail="Invalid OAuth state",
+        admin=False,
+    )
+    cookie_manager.clear_oauth_state_cookie(response)
+    return response
+
+
+@router.get("/auth/google/start", status_code=status.HTTP_302_FOUND)
+async def google_auth_start(
+    oauth_client: Annotated[
+        GoogleOAuthClient, Depends(get_google_oauth_client)
+    ],
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+) -> Response:
+    state = secrets.token_urlsafe(32)
     try:
-        tokens = await service.refresh(payload.refresh_token)
+        url = oauth_client.authorization_url(state)
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
-    return _token_response(tokens)
+    response = RedirectResponse(url, status_code=status.HTTP_302_FOUND)
+    cookie_manager.set_oauth_state_cookie(response, state)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/auth/google/callback", status_code=status.HTTP_302_FOUND)
+async def google_auth_callback(
+    code: Annotated[str, Query(min_length=1)],
+    state: Annotated[str, Query(min_length=1)],
+    oauth_client: Annotated[
+        GoogleOAuthClient, Depends(get_google_oauth_client)
+    ],
+    service: Annotated[UserServiceInterface, Depends(get_user_service)],
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+    state_cookie: Annotated[
+        str | None, Cookie(alias=OAUTH_STATE_COOKIE)
+    ] = None,
+) -> Response:
+    if (
+        not state_cookie
+        or not hmac.compare_digest(state, state_cookie)
+    ):
+        return _oauth_state_error(cookie_manager)
+    try:
+        credential = await oauth_client.exchange_code(code)
+        tokens = await service.login_google(credential)
+    except DomainError as exc:
+        http_exc = domain_error_to_http(exc)
+        response = cookie_manager.error_response(
+            status_code=http_exc.status_code,
+            detail=http_exc.detail,
+            admin=False,
+        )
+        cookie_manager.clear_oauth_state_cookie(response)
+        return response
+    response = RedirectResponse(
+        settings.COOKIE_SETTINGS.FRONTEND_AUTH_SUCCESS_URL,
+        status_code=status.HTTP_302_FOUND,
+    )
+    cookie_manager.clear_oauth_state_cookie(response)
+    cookie_manager.set_user_cookies(response, tokens)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/auth/telegram/start", status_code=status.HTTP_302_FOUND)
+async def telegram_auth_start(
+    oauth_client: Annotated[
+        TelegramOAuthClient, Depends(get_telegram_oauth_client)
+    ],
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+) -> Response:
+    state = secrets.token_urlsafe(32)
+    try:
+        url = oauth_client.authorization_url(state)
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc
+    response = RedirectResponse(url, status_code=status.HTTP_302_FOUND)
+    cookie_manager.set_oauth_state_cookie(response, state)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/auth/telegram/callback", status_code=status.HTTP_302_FOUND)
+async def telegram_auth_callback(
+    request: Request,
+    service: Annotated[UserServiceInterface, Depends(get_user_service)],
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+    state_cookie: Annotated[
+        str | None, Cookie(alias=OAUTH_STATE_COOKIE)
+    ] = None,
+) -> Response:
+    state = request.query_params.get("state")
+    if (
+        not state
+        or not state_cookie
+        or not hmac.compare_digest(state, state_cookie)
+    ):
+        return _oauth_state_error(cookie_manager)
+    payload = {
+        key: value
+        for key, value in request.query_params.items()
+        if key != "state" and value
+    }
+    try:
+        tokens = await service.login_telegram(payload)
+    except DomainError as exc:
+        http_exc = domain_error_to_http(exc)
+        response = cookie_manager.error_response(
+            status_code=http_exc.status_code,
+            detail=http_exc.detail,
+            admin=False,
+        )
+        cookie_manager.clear_oauth_state_cookie(response)
+        return response
+    response = RedirectResponse(
+        settings.COOKIE_SETTINGS.FRONTEND_AUTH_SUCCESS_URL,
+        status_code=status.HTTP_302_FOUND,
+    )
+    cookie_manager.clear_oauth_state_cookie(response)
+    cookie_manager.set_user_cookies(response, tokens)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.post("/auth/refresh", status_code=status.HTTP_204_NO_CONTENT)
+async def refresh(
+    response: Response,
+    service: Annotated[UserServiceInterface, Depends(get_user_service)],
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+    refresh_token: Annotated[
+        str | None, Cookie(alias=USER_REFRESH_COOKIE)
+    ] = None,
+) -> Response:
+    if not refresh_token:
+        return cookie_manager.error_response(
+            status_code=401,
+            detail="Refresh token required",
+            admin=False,
+        )
+    try:
+        tokens = await service.refresh(refresh_token)
+    except DomainError as exc:
+        http_exc = domain_error_to_http(exc)
+        return cookie_manager.error_response(
+            status_code=http_exc.status_code,
+            detail=http_exc.detail,
+            admin=False,
+        )
+    cookie_manager.set_user_cookies(response, tokens)
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
-    payload: RefreshTokenSchema,
+    response: Response,
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+    refresh_token: Annotated[
+        str | None, Cookie(alias=USER_REFRESH_COOKIE)
+    ] = None,
 ) -> Response:
     try:
-        await service.logout(payload.refresh_token)
+        if refresh_token:
+            await service.logout(refresh_token)
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    cookie_manager.clear_user_cookies(response)
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.get("/me", response_model=UserSchema)
@@ -97,6 +298,58 @@ async def get_me(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> User:
     return current_user
+
+
+@router.get("/me/wallet", response_model=WalletSchema)
+async def get_my_wallet(
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[WalletServiceInterface, Depends(get_wallet_service)],
+) -> Wallet:
+    try:
+        return await service.get_for_user(current_user.id)
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc
+
+
+@router.get("/me/transactions", response_model=list[TransactionSchema])
+async def list_my_transactions(
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[
+        TransactionServiceInterface, Depends(get_transaction_service)
+    ],
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=500),
+    transaction_type: TransactionType | None = Query(
+        default=None, alias="type"
+    ),
+) -> list[Transaction]:
+    try:
+        return await service.list_for_user(
+            current_user.id,
+            skip=skip,
+            limit=limit,
+            type=transaction_type,
+        )
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc
+
+
+@router.get("/me/transactions/count", response_model=int)
+async def count_my_transactions(
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[
+        TransactionServiceInterface, Depends(get_transaction_service)
+    ],
+    transaction_type: TransactionType | None = Query(
+        default=None, alias="type"
+    ),
+) -> int:
+    try:
+        return await service.count_for_user(
+            current_user.id, type=transaction_type
+        )
+    except DomainError as exc:
+        raise domain_error_to_http(exc) from exc
 
 
 @router.patch("/me", response_model=UserSchema)

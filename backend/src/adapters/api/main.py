@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from adapters.api.routes import (
     admin_router,
@@ -16,6 +17,7 @@ from adapters.api.routes import (
     live_channel_router,
     live_channel_user_router,
     live_event_router,
+    live_event_user_router,
     live_trigger_router,
     live_trigger_user_router,
     overlay_router,
@@ -29,7 +31,9 @@ from adapters.api.routes import (
     user_router,
     wallet_router,
 )
+from adapters.api.security import CSRFMiddleware
 from adapters.payments import close_telegram_stars_payments
+from adapters.settings import settings
 
 API_PREFIX = "/api/v1"
 
@@ -46,6 +50,16 @@ def create_app() -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+    app.add_middleware(CSRFMiddleware)
+    origins = settings.COOKIE_SETTINGS.frontend_origins
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+            allow_headers=["Content-Type", "X-CSRF-Token"],
+        )
     routers = [
         admin_router,
         user_router,
@@ -58,6 +72,7 @@ def create_app() -> FastAPI:
         overlay_user_router,
         stream_session_user_router,
         live_trigger_user_router,
+        live_event_user_router,
         character_router,
         animation_router,
         collection_router,

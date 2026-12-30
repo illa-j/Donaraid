@@ -1,10 +1,11 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Cookie, Depends, Query, Response, status
 
 from adapters.api.dependencies import (
     get_admin_service,
+    get_cookie_manager,
     get_current_admin,
     get_current_owner,
 )
@@ -13,57 +14,89 @@ from adapters.api.schemas.admin import AdminCreateSchema, AdminSchema, AdminUpda
 from adapters.api.schemas.auth import (
     AdminLoginSchema,
     ChangePasswordSchema,
-    RefreshTokenSchema,
-    TokenResponseSchema,
 )
-from domain.entities import Admin, TokenResponse as DomainTokenResponse
+from adapters.api.security import (
+    ADMIN_REFRESH_COOKIE,
+    AuthCookieManager,
+)
+from domain.entities import Admin
 from domain.exceptions import DomainError, ForbiddenError
 from ports.services import AdminServiceInterface
 
 router = APIRouter(prefix="/admins", tags=["admins"])
 
 
-def _token_response(tokens: DomainTokenResponse) -> TokenResponseSchema:
-    return TokenResponseSchema(
-        access_token=tokens.access_token,
-        refresh_token=tokens.refresh_token,
-    )
-
-
-@router.post("/login", response_model=TokenResponseSchema)
+@router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
 async def login(
     payload: AdminLoginSchema,
+    response: Response,
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
-) -> TokenResponseSchema:
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+) -> Response:
     try:
         tokens = await service.login(payload.username, payload.password)
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
-    return _token_response(tokens)
+    cookie_manager.set_admin_cookies(response, tokens)
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
-@router.post("/refresh", response_model=TokenResponseSchema)
+@router.post("/refresh", status_code=status.HTTP_204_NO_CONTENT)
 async def refresh(
-    payload: RefreshTokenSchema,
+    response: Response,
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
-) -> TokenResponseSchema:
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+    refresh_token: Annotated[
+        str | None, Cookie(alias=ADMIN_REFRESH_COOKIE)
+    ] = None,
+) -> Response:
+    if not refresh_token:
+        return cookie_manager.error_response(
+            status_code=401,
+            detail="Refresh token required",
+            admin=True,
+        )
     try:
-        tokens = await service.refresh(payload.refresh_token)
+        tokens = await service.refresh(refresh_token)
     except DomainError as exc:
-        raise domain_error_to_http(exc) from exc
-    return _token_response(tokens)
+        http_exc = domain_error_to_http(exc)
+        return cookie_manager.error_response(
+            status_code=http_exc.status_code,
+            detail=http_exc.detail,
+            admin=True,
+        )
+    cookie_manager.set_admin_cookies(response, tokens)
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
-    payload: RefreshTokenSchema,
+    response: Response,
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
+    refresh_token: Annotated[
+        str | None, Cookie(alias=ADMIN_REFRESH_COOKIE)
+    ] = None,
 ) -> Response:
     try:
-        await service.logout(payload.refresh_token)
+        if refresh_token:
+            await service.logout(refresh_token)
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    cookie_manager.clear_admin_cookies(response)
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.get("/me", response_model=AdminSchema)
@@ -76,8 +109,12 @@ async def get_me(
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
 async def change_password(
     payload: ChangePasswordSchema,
+    response: Response,
     current_admin: Annotated[Admin, Depends(get_current_admin)],
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
+    cookie_manager: Annotated[
+        AuthCookieManager, Depends(get_cookie_manager)
+    ],
 ) -> Response:
     try:
         if current_admin.id is None:
@@ -89,7 +126,10 @@ async def change_password(
         )
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    cookie_manager.clear_admin_cookies(response)
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.post(

@@ -1,7 +1,9 @@
 from datetime import datetime
 from uuid import UUID
 
+from adapters.api.schemas.animation import AnimationSchema
 from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
+from adapters.api.schemas.character import CharacterSchema
 from adapters.api.schemas.fields import BoolField, OverlayTokenField
 
 
@@ -33,3 +35,11 @@ class OverlaySchema(ApiSchema):
     is_active: bool
     created_at: datetime | None
     updated_at: datetime | None
+
+
+class PublicOverlaySchema(ApiSchema):
+    id: UUID
+    character_id: UUID
+    is_active: bool
+    character: CharacterSchema
+    animations: list[AnimationSchema]

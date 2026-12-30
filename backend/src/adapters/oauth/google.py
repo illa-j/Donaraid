@@ -1,7 +1,9 @@
 import asyncio
 import time
 from typing import Any
+from urllib.parse import urlencode
 
+import httpx
 import jwt
 from jwt import PyJWKClient
 
@@ -11,6 +13,82 @@ from domain.exceptions import GoogleAuthError
 from ports.services import GoogleAuthVerifierInterface
 
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+
+class GoogleOAuthClient:
+    def __init__(
+        self,
+        *,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        redirect_uri: str | None = None,
+        scopes: str | None = None,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        google = settings.GOOGLE_SETTINGS
+        self._client_id = (
+            client_id if client_id is not None else google.GOOGLE_CLIENT_ID
+        ).strip()
+        self._client_secret = (
+            client_secret
+            if client_secret is not None
+            else google.GOOGLE_CLIENT_SECRET
+        ).strip()
+        self._redirect_uri = (
+            redirect_uri if redirect_uri is not None else google.GOOGLE_REDIRECT_URI
+        )
+        self._scopes = (
+            scopes if scopes is not None else google.GOOGLE_OAUTH_SCOPES
+        )
+        self._client = client
+
+    @property
+    def configured(self) -> bool:
+        return bool(self._client_id)
+
+    def authorization_url(self, state: str) -> str:
+        if not self._client_id:
+            raise GoogleAuthError("Google login is not configured")
+        params = {
+            "client_id": self._client_id,
+            "redirect_uri": self._redirect_uri,
+            "response_type": "code",
+            "scope": self._scopes,
+            "state": state,
+            "access_type": "offline",
+            "prompt": "select_account",
+        }
+        return f"{GOOGLE_AUTH_URL}?{urlencode(params)}"
+
+    async def exchange_code(self, code: str) -> str:
+        if not self._client_id or not self._client_secret:
+            raise GoogleAuthError("Google OAuth is not configured")
+        if not code:
+            raise GoogleAuthError("Missing Google authorization code")
+        data = {
+            "code": code,
+            "client_id": self._client_id,
+            "client_secret": self._client_secret,
+            "redirect_uri": self._redirect_uri,
+            "grant_type": "authorization_code",
+        }
+        try:
+            if self._client is not None:
+                response = await self._client.post(GOOGLE_TOKEN_URL, data=data)
+            else:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    response = await client.post(GOOGLE_TOKEN_URL, data=data)
+            payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise GoogleAuthError("Google token exchange failed") from exc
+        if not response.is_success or not isinstance(payload, dict):
+            raise GoogleAuthError("Google token exchange failed")
+        id_token = payload.get("id_token")
+        if not isinstance(id_token, str) or not id_token:
+            raise GoogleAuthError("Google token exchange returned no id_token")
+        return id_token
 
 
 class GoogleIdTokenVerifier(GoogleAuthVerifierInterface):

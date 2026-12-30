@@ -163,3 +163,46 @@ class CollectionRepository(
             raise DatabaseError(
                 "Failed to list public collection characters", cause=e
             ) from e
+
+    async def list_character_ids(
+        self, collection_id: UUID
+    ) -> list[UUID]:
+        try:
+            result = await self.db.scalars(
+                select(collection_characters.c.character_id).where(
+                    collection_characters.c.collection_id == collection_id
+                )
+            )
+            return list(result.all())
+        except SQLAlchemyError as e:
+            raise DatabaseError(
+                "Failed to list collection character ids", cause=e
+            ) from e
+
+    async def replace_characters(
+        self, collection_id: UUID, character_ids: list[UUID]
+    ) -> None:
+        try:
+            await self.db.execute(
+                delete(collection_characters).where(
+                    collection_characters.c.collection_id == collection_id
+                )
+            )
+            unique_ids = list(dict.fromkeys(character_ids))
+            if unique_ids:
+                await self.db.execute(
+                    pg_insert(collection_characters).values(
+                        [
+                            {
+                                "collection_id": collection_id,
+                                "character_id": character_id,
+                            }
+                            for character_id in unique_ids
+                        ]
+                    )
+                )
+            await self.db.flush()
+        except SQLAlchemyError as e:
+            raise DatabaseError(
+                "Failed to replace collection characters", cause=e
+            ) from e
