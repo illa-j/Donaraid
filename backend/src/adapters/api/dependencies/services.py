@@ -2,13 +2,20 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from adapters.api.dependencies.database import DbDep
-from adapters.api.dependencies.security import (
+from adapters.api.dependencies import (
+    DbDep,
     get_google_verifier,
     get_jwt_provider,
     get_password_hasher,
     get_payment_provider,
     get_telegram_verifier,
+)
+from adapters.container import (
+    build_payment_service,
+    build_user_service,
+    build_wallet_service,
+    refresh_token_days,
+    token_ttl_seconds,
 )
 from adapters.database.repositories import (
     AdminRefreshTokenRepository,
@@ -21,14 +28,9 @@ from adapters.database.repositories import (
     LiveEventRepository,
     LiveTriggerRepository,
     OverlayRepository,
-    PaymentRepository,
     StreamSessionRepository,
     TransactionRepository,
-    UserRefreshTokenRepository,
-    UserRepository,
-    WalletRepository,
 )
-from adapters.settings import settings
 from domain.services import (
     AdminService,
     AnimationService,
@@ -39,11 +41,8 @@ from domain.services import (
     LiveEventService,
     LiveTriggerService,
     OverlayService,
-    PaymentService,
     StreamSessionService,
     TransactionService,
-    UserService,
-    WalletService,
 )
 from ports.security import PasswordHasherInterface
 from ports.services import (
@@ -68,36 +67,19 @@ from ports.services import (
 from ports.tokens import JwtProviderInterface
 
 
-def _refresh_token_days() -> int:
-    minutes = settings.JWT_TOKEN_SETTINGS.REFRESH_KEY_TIMEDELTA_MINUTES
-    return max(minutes // (24 * 60), 1)
-
-
-def _token_ttl_seconds() -> tuple[int, int]:
-    jwt = settings.JWT_TOKEN_SETTINGS
-    return (
-        jwt.ACCESS_KEY_TIMEDELTA_MINUTES * 60,
-        jwt.REFRESH_KEY_TIMEDELTA_MINUTES * 60,
-    )
-
-
 def get_admin_service(
     db: DbDep,
-    jwt_provider: Annotated[
-        JwtProviderInterface, Depends(get_jwt_provider)
-    ],
-    password_hasher: Annotated[
-        PasswordHasherInterface, Depends(get_password_hasher)
-    ],
+    jwt_provider: Annotated[JwtProviderInterface, Depends(get_jwt_provider)],
+    password_hasher: Annotated[PasswordHasherInterface, Depends(get_password_hasher)],
 ) -> AdminServiceInterface:
-    access_ttl, refresh_ttl = _token_ttl_seconds()
+    access_ttl, refresh_ttl = token_ttl_seconds()
     return AdminService(
         AdminRepository(db),
         AdminRefreshTokenRepository(db),
         jwt_provider,
         password_hasher,
         db,
-        refresh_token_days=_refresh_token_days(),
+        refresh_token_days=refresh_token_days(),
         access_expires_in=access_ttl,
         refresh_expires_in=refresh_ttl,
     )
@@ -105,9 +87,7 @@ def get_admin_service(
 
 def get_user_service(
     db: DbDep,
-    jwt_provider: Annotated[
-        JwtProviderInterface, Depends(get_jwt_provider)
-    ],
+    jwt_provider: Annotated[JwtProviderInterface, Depends(get_jwt_provider)],
     telegram_verifier: Annotated[
         TelegramAuthVerifierInterface, Depends(get_telegram_verifier)
     ],
@@ -115,19 +95,7 @@ def get_user_service(
         GoogleAuthVerifierInterface, Depends(get_google_verifier)
     ],
 ) -> UserServiceInterface:
-    access_ttl, refresh_ttl = _token_ttl_seconds()
-    return UserService(
-        UserRepository(db),
-        WalletRepository(db),
-        UserRefreshTokenRepository(db),
-        jwt_provider,
-        telegram_verifier,
-        google_verifier,
-        db,
-        refresh_token_days=_refresh_token_days(),
-        access_expires_in=access_ttl,
-        refresh_expires_in=refresh_ttl,
-    )
+    return build_user_service(db, jwt_provider, telegram_verifier, google_verifier)
 
 
 def get_character_service(db: DbDep) -> CharacterServiceInterface:
@@ -135,15 +103,11 @@ def get_character_service(db: DbDep) -> CharacterServiceInterface:
 
 
 def get_animation_service(db: DbDep) -> AnimationServiceInterface:
-    return AnimationService(
-        AnimationRepository(db), CharacterRepository(db), db
-    )
+    return AnimationService(AnimationRepository(db), CharacterRepository(db), db)
 
 
 def get_collection_service(db: DbDep) -> CollectionServiceInterface:
-    return CollectionService(
-        CollectionRepository(db), CharacterRepository(db), db
-    )
+    return CollectionService(CollectionRepository(db), CharacterRepository(db), db)
 
 
 def get_generation_service(db: DbDep) -> GenerationServiceInterface:
@@ -156,26 +120,14 @@ def get_generation_service(db: DbDep) -> GenerationServiceInterface:
 
 
 def get_wallet_service(db: DbDep) -> WalletServiceInterface:
-    return WalletService(WalletRepository(db), db)
+    return build_wallet_service(db)
 
 
 def get_payment_service(
     db: DbDep,
-    provider: Annotated[
-        PaymentProviderInterface, Depends(get_payment_provider)
-    ],
+    provider: Annotated[PaymentProviderInterface, Depends(get_payment_provider)],
 ) -> PaymentServiceInterface:
-    stars = settings.STARS_SETTINGS
-    return PaymentService(
-        PaymentRepository(db),
-        UserRepository(db),
-        WalletRepository(db),
-        provider,
-        db,
-        stars_per_credit=stars.STARS_PER_CREDIT,
-        min_credits=stars.MIN_CREDITS,
-        max_credits=stars.MAX_CREDITS,
-    )
+    return build_payment_service(db, provider)
 
 
 def get_transaction_service(db: DbDep) -> TransactionServiceInterface:

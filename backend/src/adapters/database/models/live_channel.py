@@ -11,7 +11,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import (
     LIVE_PLATFORM,
     STRING_255,
@@ -100,7 +100,7 @@ class LiveChannelModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, channel: LiveChannel) -> "LiveChannelModel":
+    def from_entity(cls, channel: LiveChannel) -> LiveChannelModel:
         return cls(
             id=channel.id,
             user_id=channel.user_id,

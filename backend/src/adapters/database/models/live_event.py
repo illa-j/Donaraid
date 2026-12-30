@@ -13,7 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import (
     BIGINT,
     LIVE_EVENT_STATUS,
@@ -89,9 +89,7 @@ class LiveEventModel(TimestampMixin, Base):
 
     platform: Mapped[LivePlatform] = mapped_column(LIVE_PLATFORM)
     event_type: Mapped[LiveEventType] = mapped_column(LIVE_EVENT_TYPE)
-    external_event_id: Mapped[STRING_255 | None] = mapped_column(
-        nullable=True
-    )
+    external_event_id: Mapped[STRING_255 | None] = mapped_column(nullable=True)
     event_key: Mapped[STRING_100]
     event_name: Mapped[STRING_100]
 
@@ -101,9 +99,7 @@ class LiveEventModel(TimestampMixin, Base):
 
     quantity: Mapped[int | None] = mapped_column(nullable=True)
     coin_value: Mapped[BIGINT | None] = mapped_column(nullable=True)
-    amount: Mapped[Decimal | None] = mapped_column(
-        Numeric(18, 2), nullable=True
-    )
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     currency: Mapped[STRING_8 | None] = mapped_column(nullable=True)
 
     trigger_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -125,7 +121,9 @@ class LiveEventModel(TimestampMixin, Base):
 
     @validates("event_key", "event_name")
     def validate_event_text(self, key: str, value: str) -> str:
-        return TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+        return (
+            TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+        )
 
     @validates(
         "external_event_id",
@@ -154,7 +152,8 @@ class LiveEventModel(TimestampMixin, Base):
     def validate_amount(self, key: str, value: Decimal | None) -> Decimal | None:
         if value is None:
             return None
-        return NumberValidator.validate_number(key, value, gt=0)
+        NumberValidator.validate_number(key, value, gt=0)
+        return value
 
     @validates("currency")
     def validate_currency(self, key: str, value: str | None) -> str | None:
@@ -187,7 +186,7 @@ class LiveEventModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, event: LiveEvent) -> "LiveEventModel":
+    def from_entity(cls, event: LiveEvent) -> LiveEventModel:
         return cls(
             id=event.id,
             session_id=event.session_id,

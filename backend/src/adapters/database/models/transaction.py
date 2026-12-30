@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import BIGINT, STRING_500, UUID_PRIMARY_KEY
 from domain.entities import Transaction
 from domain.enums import TransactionType
@@ -93,9 +93,7 @@ class TransactionModel(TimestampMixin, Base):
 
     @validates("description")
     def validate_description(self, key: str, value: str | None) -> str | None:
-        return TextValidator.validate_text(
-            key, value, max_length=500, allow_none=True
-        )
+        return TextValidator.validate_text(key, value, max_length=500, allow_none=True)
 
     def to_entity(self) -> Transaction:
         return Transaction(
@@ -112,7 +110,7 @@ class TransactionModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, transaction: Transaction) -> "TransactionModel":
+    def from_entity(cls, transaction: Transaction) -> TransactionModel:
         return cls(
             id=transaction.id,
             wallet_id=transaction.wallet_id,

@@ -2,7 +2,7 @@ from abc import abstractmethod
 from uuid import UUID
 
 from domain.entities import Character, Collection
-from ports.services.owned import UserOwnedServiceInterface
+from ports.services import UserOwnedServiceInterface
 
 
 class CollectionServiceInterface(UserOwnedServiceInterface[Collection]):

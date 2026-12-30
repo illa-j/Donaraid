@@ -27,9 +27,7 @@ async def test_create_invoice_link_calls_bot_api() -> None:
         )
 
     async with _mock_client(handler) as client:
-        provider = TelegramStarsPayments(
-            bot_token="123456:secret", client=client
-        )
+        provider = TelegramStarsPayments(bot_token="123456:secret", client=client)
         assert provider.bot_id == 123456
         link = await provider.create_invoice_link(
             title="Credits",
@@ -57,9 +55,7 @@ async def test_pre_checkout_answer_calls_bot_api() -> None:
         return httpx.Response(200, json={"ok": True, "result": True})
 
     async with _mock_client(handler) as client:
-        provider = TelegramStarsPayments(
-            bot_token="123456:secret", client=client
-        )
+        provider = TelegramStarsPayments(bot_token="123456:secret", client=client)
         answered = await provider.answer_pre_checkout_query(
             "q1", ok=False, error_message="Bad amount"
         )
@@ -89,7 +85,9 @@ async def test_unconfigured_provider_raises() -> None:
 
 
 async def test_provider_error_responses_and_validation() -> None:
-    async with _mock_client(lambda request: httpx.Response(200, content=b"broken")) as client:
+    async with _mock_client(
+        lambda request: httpx.Response(200, content=b"broken")
+    ) as client:
         provider = TelegramStarsPayments(bot_token="123456:secret", client=client)
         with pytest.raises(PaymentProviderError, match="Telegram API request failed"):
             await provider.create_invoice_link(
@@ -170,8 +168,8 @@ async def test_pre_checkout_ok_without_error_message() -> None:
 async def test_provider_close_and_singleton(monkeypatch) -> None:
     import adapters.payments.telegram as telegram_module
 
-    class ClosingClient:
-        closed = False
+    class ClosingClient(httpx.AsyncClient):
+        closed: bool = False
 
         async def aclose(self) -> None:
             self.closed = True
@@ -184,7 +182,7 @@ async def test_provider_close_and_singleton(monkeypatch) -> None:
 
     owned_client = ClosingClient()
     owned = TelegramStarsPayments(bot_token="123456:secret")
-    owned._client = owned_client  # type: ignore[assignment]
+    owned._client = owned_client
     owned._owns_client = True
     await owned.close()
     assert owned_client.closed is True

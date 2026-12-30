@@ -1,6 +1,6 @@
 from pydantic import model_validator
 
-from adapters.settings.base import BaseAppSettings
+from adapters.settings import BaseAppSettings
 
 MIN_SECRET_LENGTH = 32
 MIN_REFRESH_MINUTES = 24 * 60
@@ -14,7 +14,7 @@ class JwtTokenSettings(BaseAppSettings):
     SECRET_KEY_REFRESH: str
 
     @model_validator(mode="after")
-    def _check_fail_fast(self) -> "JwtTokenSettings":
+    def _check_fail_fast(self) -> JwtTokenSettings:
         if (
             len(self.SECRET_KEY_ACCESS) < MIN_SECRET_LENGTH
             or len(self.SECRET_KEY_REFRESH) < MIN_SECRET_LENGTH
@@ -29,10 +29,7 @@ class JwtTokenSettings(BaseAppSettings):
                 "REFRESH_KEY_TIMEDELTA_MINUTES is in minutes and must be at least "
                 f"{MIN_REFRESH_MINUTES}"
             )
-        if (
-            self.REFRESH_KEY_TIMEDELTA_MINUTES
-            < self.ACCESS_KEY_TIMEDELTA_MINUTES
-        ):
+        if self.REFRESH_KEY_TIMEDELTA_MINUTES < self.ACCESS_KEY_TIMEDELTA_MINUTES:
             raise ValueError(
                 "REFRESH_KEY_TIMEDELTA_MINUTES must not be shorter than "
                 "ACCESS_KEY_TIMEDELTA_MINUTES"

@@ -1,7 +1,7 @@
 from abc import abstractmethod
 
 from domain.entities import Overlay
-from ports.repositories.owned import UserOwnedRepositoryInterface
+from ports.repositories import UserOwnedRepositoryInterface
 
 
 class OverlayRepositoryInterface(UserOwnedRepositoryInterface[Overlay]):

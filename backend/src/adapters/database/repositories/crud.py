@@ -4,14 +4,12 @@ import uuid
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from adapters.database.database_manager import DatabaseManager
+from adapters.database import DatabaseManager
 from domain.exceptions import DatabaseError
 from ports.repositories import CrudRepositoryInterface, OrmModel
 
 
-class CrudRepository[ModelT: OrmModel, EntityT](
-    CrudRepositoryInterface[EntityT]
-):
+class CrudRepository[ModelT: OrmModel, EntityT](CrudRepositoryInterface[EntityT]):
     model_class: type[ModelT]
     entity_class: type[EntityT]
 

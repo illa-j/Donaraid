@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from domain.entities import User
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories import CrudRepositoryInterface
 
 
 class UserRepositoryInterface(CrudRepositoryInterface[User]):
@@ -25,6 +25,4 @@ class UserRepositoryInterface(CrudRepositoryInterface[User]):
     ) -> bool: ...
 
     @abstractmethod
-    async def set_blocked(
-        self, user_id: UUID, is_blocked: bool
-    ) -> User | None: ...
+    async def set_blocked(self, user_id: UUID, is_blocked: bool) -> User | None: ...

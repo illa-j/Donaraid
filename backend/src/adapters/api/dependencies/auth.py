@@ -3,10 +3,10 @@ from uuid import UUID
 
 from fastapi import Cookie, Depends
 
-from adapters.api.dependencies.errors import domain_error_to_http
-from adapters.api.dependencies.security import get_jwt_provider
-from adapters.api.dependencies.services import (
+from adapters.api.dependencies import (
+    domain_error_to_http,
     get_admin_service,
+    get_jwt_provider,
     get_user_service,
 )
 from adapters.api.security import (
@@ -33,18 +33,12 @@ def _require_token(token: str | None) -> str:
 
 
 async def get_current_admin(
-    jwt_provider: Annotated[
-        JwtProviderInterface, Depends(get_jwt_provider)
-    ],
+    jwt_provider: Annotated[JwtProviderInterface, Depends(get_jwt_provider)],
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
-    access_token: Annotated[
-        str | None, Cookie(alias=ADMIN_ACCESS_COOKIE)
-    ] = None,
+    access_token: Annotated[str | None, Cookie(alias=ADMIN_ACCESS_COOKIE)] = None,
 ) -> Admin:
     try:
-        payload = jwt_provider.decode_access_token(
-            _require_token(access_token)
-        )
+        payload = jwt_provider.decode_access_token(_require_token(access_token))
         raw_id = payload.get("admin_id")
         if raw_id is None:
             raise InvalidTokenError()
@@ -69,18 +63,12 @@ async def get_current_owner(
 
 
 async def get_current_user(
-    jwt_provider: Annotated[
-        JwtProviderInterface, Depends(get_jwt_provider)
-    ],
+    jwt_provider: Annotated[JwtProviderInterface, Depends(get_jwt_provider)],
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-    access_token: Annotated[
-        str | None, Cookie(alias=USER_ACCESS_COOKIE)
-    ] = None,
+    access_token: Annotated[str | None, Cookie(alias=USER_ACCESS_COOKIE)] = None,
 ) -> User:
     try:
-        payload = jwt_provider.decode_access_token(
-            _require_token(access_token)
-        )
+        payload = jwt_provider.decode_access_token(_require_token(access_token))
         raw_id = payload.get("user_id")
         if raw_id is None:
             raise InvalidTokenError()

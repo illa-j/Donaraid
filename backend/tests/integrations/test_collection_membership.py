@@ -12,9 +12,7 @@ async def test_collection_membership_and_character_ids(
     bob_cookies, _ = await login_user(5202, "Bob")
     alice_one = await create_character(alice_cookies, name="Alice one")
     alice_two = await create_character(alice_cookies, name="Alice two")
-    bob_public = await create_character(
-        bob_cookies, name="Bob public", is_public=True
-    )
+    bob_public = await create_character(bob_cookies, name="Bob public", is_public=True)
     bob_private = await create_character(
         bob_cookies, name="Bob private", is_public=False
     )
@@ -113,18 +111,14 @@ async def test_collection_membership_and_character_ids(
     )
     public_id = public_collection.json()["id"]
     await client.post(
-        f"{API_PREFIX}/users/me/collections/{public_id}/characters/"
-        f"{alice_one['id']}",
+        f"{API_PREFIX}/users/me/collections/{public_id}/characters/{alice_one['id']}",
         cookies=alice_cookies,
     )
     await client.post(
-        f"{API_PREFIX}/users/me/collections/{public_id}/characters/"
-        f"{bob_public['id']}",
+        f"{API_PREFIX}/users/me/collections/{public_id}/characters/{bob_public['id']}",
         cookies=alice_cookies,
     )
-    public_detail = await client.get(
-        f"{API_PREFIX}/public/collections/{public_id}"
-    )
+    public_detail = await client.get(f"{API_PREFIX}/public/collections/{public_id}")
     assert public_detail.status_code == 200
     assert public_detail.json()["character_ids"] == [bob_public["id"]]
     assert [item["id"] for item in public_detail.json()["characters"]] == [
@@ -153,15 +147,13 @@ async def test_admin_membership_and_collection_error_edges(
     collection_id = collection.json()["id"]
 
     added = await client.post(
-        f"{API_PREFIX}/collections/{collection_id}/characters/"
-        f"{character['id']}",
+        f"{API_PREFIX}/collections/{collection_id}/characters/{character['id']}",
         cookies=admin_cookies,
     )
     assert added.status_code == 200
     assert added.json()["character_ids"] == [character["id"]]
     removed = await client.delete(
-        f"{API_PREFIX}/collections/{collection_id}/characters/"
-        f"{character['id']}",
+        f"{API_PREFIX}/collections/{collection_id}/characters/{character['id']}",
         cookies=admin_cookies,
     )
     assert removed.status_code == 200
@@ -169,22 +161,19 @@ async def test_admin_membership_and_collection_error_edges(
 
     assert (
         await client.post(
-            f"{API_PREFIX}/collections/{uuid7()}/characters/"
-            f"{character['id']}",
+            f"{API_PREFIX}/collections/{uuid7()}/characters/{character['id']}",
             cookies=admin_cookies,
         )
     ).status_code == 404
     assert (
         await client.delete(
-            f"{API_PREFIX}/collections/{uuid7()}/characters/"
-            f"{character['id']}",
+            f"{API_PREFIX}/collections/{uuid7()}/characters/{character['id']}",
             cookies=admin_cookies,
         )
     ).status_code == 404
     assert (
         await client.delete(
-            f"{API_PREFIX}/users/me/collections/{uuid7()}/characters/"
-            f"{character['id']}",
+            f"{API_PREFIX}/users/me/collections/{uuid7()}/characters/{character['id']}",
             cookies=other_cookies,
         )
     ).status_code == 404

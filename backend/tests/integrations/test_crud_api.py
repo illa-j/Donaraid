@@ -1,15 +1,11 @@
-from uuid import uuid7
-
 import httpx
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.main import API_PREFIX
+from adapters.database import DatabaseManager
 from adapters.database.repositories import (
-    AdminRepository,
     WalletRepository,
 )
-from domain.entities import Admin
 
 RESOURCE_PREFIXES = [
     "admins",
@@ -29,37 +25,6 @@ RESOURCE_PREFIXES = [
 ]
 
 
-async def _create_admin(
-    db_session: AsyncSession,
-    username: str = "root",
-    password: str = "StrongPass1",
-    is_owner: bool = True,
-) -> Admin:
-    return await AdminRepository(db_session).create(
-        Admin(
-            id=uuid7(),
-            username=username,
-            password=password,
-            is_owner=is_owner,
-        )
-    )
-
-
-async def _login_admin(
-    client: httpx.AsyncClient,
-    username: str = "root",
-    password: str = "StrongPass1",
-) -> dict[str, str]:
-    response = await client.post(
-        f"{API_PREFIX}/admins/login",
-        json={"username": username, "password": password},
-    )
-    assert response.status_code == 204, response.text
-    cookies = dict(response.cookies)
-    client.cookies.clear()
-    return cookies
-
-
 def test_openapi_contains_all_crud_routes(app: FastAPI) -> None:
     paths = set(app.openapi()["paths"])
     for resource in RESOURCE_PREFIXES:
@@ -70,10 +35,10 @@ def test_openapi_contains_all_crud_routes(app: FastAPI) -> None:
 
 
 async def test_all_resource_routes_create_and_read(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db: DatabaseManager, create_admin, login_admin
 ) -> None:
-    admin = await _create_admin(db_session)
-    admin_cookies = await _login_admin(client)
+    admin = await create_admin()
+    admin_cookies = await login_admin()
 
     user_response = await client.post(
         f"{API_PREFIX}/users",
@@ -82,7 +47,7 @@ async def test_all_resource_routes_create_and_read(
     )
     assert user_response.status_code == 201, user_response.text
     user_id = user_response.json()["id"]
-    wallet = await WalletRepository(db_session).get_by_user_id(user_id)
+    wallet = await WalletRepository(db).get_by_user_id(user_id)
     assert wallet is not None
     wallet_id = str(wallet.id)
 
@@ -268,10 +233,10 @@ async def test_all_resource_routes_create_and_read(
 
 
 async def test_generic_crud_route_permissions(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, create_admin, login_admin
 ) -> None:
-    await _create_admin(db_session)
-    admin_cookies = await _login_admin(client)
+    await create_admin()
+    admin_cookies = await login_admin()
 
     user_login = await client.post(
         f"{API_PREFIX}/users/auth/telegram",
@@ -288,20 +253,14 @@ async def test_generic_crud_route_permissions(
 
     assert (await client.get(f"{API_PREFIX}/characters")).status_code == 401
     assert (
-        await client.get(
-            f"{API_PREFIX}/characters", cookies=user_cookies
-        )
+        await client.get(f"{API_PREFIX}/characters", cookies=user_cookies)
     ).status_code == 401
     assert (
         await client.get(f"{API_PREFIX}/characters", cookies=admin_cookies)
     ).status_code == 200
+    assert (await client.get(f"{API_PREFIX}/users/me/characters")).status_code == 401
     assert (
-        await client.get(f"{API_PREFIX}/users/me/characters")
-    ).status_code == 401
-    assert (
-        await client.get(
-            f"{API_PREFIX}/users/me/characters", cookies=user_cookies
-        )
+        await client.get(f"{API_PREFIX}/users/me/characters", cookies=user_cookies)
     ).status_code == 200
     assert (
         await client.get(f"{API_PREFIX}/wallets", cookies=user_cookies)
@@ -309,13 +268,10 @@ async def test_generic_crud_route_permissions(
     assert (
         await client.get(f"{API_PREFIX}/wallets", cookies=admin_cookies)
     ).status_code == 200
-    assert (
-        await client.get(f"{API_PREFIX}/payments")
-    ).status_code == 401
+    assert (await client.get(f"{API_PREFIX}/payments")).status_code == 401
     assert (
         await client.get(f"{API_PREFIX}/transactions", cookies=user_cookies)
     ).status_code == 401
     assert (
         await client.get(f"{API_PREFIX}/live-events", cookies=user_cookies)
     ).status_code == 401
-

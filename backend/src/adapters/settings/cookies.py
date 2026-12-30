@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from adapters.settings.base import BaseAppSettings
+from adapters.settings import BaseAppSettings
 
 
 class CookieSettings(BaseAppSettings):
@@ -21,7 +21,7 @@ class CookieSettings(BaseAppSettings):
         ]
 
     @model_validator(mode="after")
-    def validate_samesite(self) -> "CookieSettings":
+    def validate_samesite(self) -> CookieSettings:
         if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
             raise ValueError("SameSite=None cookies require COOKIE_SECURE=true")
         return self

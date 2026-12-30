@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import BIGINT, UUID_PRIMARY_KEY
 from domain.entities import Wallet
 from domain.validators import NumberValidator
@@ -53,7 +53,7 @@ class WalletModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, wallet: Wallet) -> "WalletModel":
+    def from_entity(cls, wallet: Wallet) -> WalletModel:
         return cls(
             id=wallet.id,
             user_id=wallet.user_id,

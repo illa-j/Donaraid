@@ -2,7 +2,7 @@ from uuid import UUID
 
 from domain.entities import Generation
 from domain.exceptions import NotFoundError, ValidationError
-from domain.services.owned import UserOwnedService
+from domain.services import UserOwnedService
 from ports.repositories import (
     AnimationRepositoryInterface,
     CharacterRepositoryInterface,
@@ -12,9 +12,7 @@ from ports.repositories import (
 from ports.services import GenerationServiceInterface
 
 
-class GenerationService(
-    UserOwnedService[Generation], GenerationServiceInterface
-):
+class GenerationService(UserOwnedService[Generation], GenerationServiceInterface):
     repository: GenerationRepositoryInterface
 
     def __init__(
@@ -46,10 +44,7 @@ class GenerationService(
             )
             if animation is None:
                 raise NotFoundError("Animation not found")
-            if (
-                character_id is not None
-                and animation.character_id != character_id
-            ):
+            if character_id is not None and animation.character_id != character_id:
                 raise ValidationError(
                     "animation_id",
                     "Animation does not belong to the selected character",
@@ -65,16 +60,8 @@ class GenerationService(
     ) -> None:
         if "character_id" not in fields and "animation_id" not in fields:
             return
-        character_id = (
-            fields["character_id"]
-            if "character_id" in fields
-            else entity.character_id
-        )
-        animation_id = (
-            fields["animation_id"]
-            if "animation_id" in fields
-            else entity.animation_id
-        )
+        character_id = fields.get("character_id", entity.character_id)
+        animation_id = fields.get("animation_id", entity.animation_id)
         await self._validate_links(
             entity.user_id,
             character_id,  # type: ignore[arg-type]

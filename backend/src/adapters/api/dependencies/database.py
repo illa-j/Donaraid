@@ -3,8 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from adapters.database.database_manager import DatabaseManager
-from adapters.database.database_session import get_async_db
+from adapters.database import DatabaseManager, get_async_db
 
 
 async def get_db_manager(

@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import UserModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import User
 from domain.exceptions import DatabaseError
 from ports.repositories import UserRepositoryInterface
@@ -75,7 +75,9 @@ class UserRepository(CrudRepository[UserModel, User], UserRepositoryInterface):
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to update user blocked state", cause=e) from e
 
-    async def _find_one(self, condition: object, error_message: str) -> User | None:
+    async def _find_one(
+        self, condition: ColumnElement[bool], error_message: str
+    ) -> User | None:
         try:
             model = await self.db.scalar(select(UserModel).where(condition))
             return model.to_entity() if model else None

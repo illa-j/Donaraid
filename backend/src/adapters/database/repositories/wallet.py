@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import TransactionModel, WalletModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import Transaction, Wallet
 from domain.enums import TransactionType
 from domain.exceptions import (
@@ -17,9 +17,7 @@ from domain.validators import NumberValidator
 from ports.repositories import WalletRepositoryInterface
 
 
-class WalletRepository(
-    CrudRepository[WalletModel, Wallet], WalletRepositoryInterface
-):
+class WalletRepository(CrudRepository[WalletModel, Wallet], WalletRepositoryInterface):
     model_class = WalletModel
     entity_class = Wallet
 
@@ -86,9 +84,7 @@ class WalletRepository(
     ) -> Transaction:
         amount = int(NumberValidator.validate_number("amount", amount, gt=0))
         if type not in (TransactionType.SPEND, TransactionType.ADJUSTMENT):
-            raise ValidationError(
-                "type", "debit type must be spend or adjustment"
-            )
+            raise ValidationError("type", "debit type must be spend or adjustment")
         try:
             wallet = await self._get_wallet_for_update(user_id)
             if wallet.balance < amount:
@@ -111,9 +107,7 @@ class WalletRepository(
 
     async def _get_wallet_for_update(self, user_id: UUID) -> WalletModel:
         wallet = await self.db.scalar(
-            select(WalletModel)
-            .where(WalletModel.user_id == user_id)
-            .with_for_update()
+            select(WalletModel).where(WalletModel.user_id == user_id).with_for_update()
         )
         if wallet is None:
             raise NotFoundError("Wallet not found")

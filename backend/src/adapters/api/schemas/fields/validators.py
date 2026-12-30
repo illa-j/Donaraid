@@ -30,7 +30,7 @@ def _validate_url(value: str, *, max_length: int) -> str:
     if not parsed.hostname or "." not in parsed.hostname:
         raise URLValidationError("URL must contain a valid domain.")
     try:
-        parsed.port
+        _ = parsed.port
     except ValueError as exc:
         raise URLValidationError("URL contains an invalid port.") from exc
     return result
@@ -63,14 +63,10 @@ def validate_email(value: str) -> str:
     ):
         raise TextValidationError("Email", "must be a valid email address.")
     labels = domain.split(".")
-    if len(labels) < 2 or any(
-        not _EMAIL_LABEL.fullmatch(label) for label in labels
-    ):
+    if len(labels) < 2 or any(not _EMAIL_LABEL.fullmatch(label) for label in labels):
         raise TextValidationError("Email", "must be a valid email address.")
     if not _EMAIL_TLD.fullmatch(labels[-1]):
-        raise TextValidationError(
-            "Email", "must contain a valid top-level domain."
-        )
+        raise TextValidationError("Email", "must contain a valid top-level domain.")
     return result
 
 

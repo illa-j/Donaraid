@@ -1,7 +1,7 @@
 from abc import abstractmethod
 
 from domain.entities import Animation, Character, Overlay
-from ports.services.owned import UserOwnedServiceInterface
+from ports.services import UserOwnedServiceInterface
 
 
 class OverlayServiceInterface(UserOwnedServiceInterface[Overlay]):

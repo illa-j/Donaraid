@@ -1,5 +1,5 @@
 from domain.entities import LiveTrigger
-from ports.services.owned import UserOwnedServiceInterface
+from ports.services import UserOwnedServiceInterface
 
 
 class LiveTriggerServiceInterface(UserOwnedServiceInterface[LiveTrigger]):

@@ -8,12 +8,12 @@ import pytest
 from adapters.oauth import TelegramAuthVerifier
 from adapters.passwords import Argon2PasswordHasher
 from adapters.tokens import JwtProvider
-from domain.security import TokenManager
 from domain.exceptions import (
     InvalidTokenError,
     TelegramAuthError,
     TokenExpiredError,
 )
+from domain.security import TokenManager
 
 
 def _sign_telegram_payload(payload: dict, bot_token: str) -> str:
@@ -133,13 +133,15 @@ async def test_telegram_verifier_rejects_malformed_payloads() -> None:
             )
         )
     with pytest.raises(TelegramAuthError):
+        await verifier.verify(signed({"first_name": "Alice", "auth_date": now}))
+    with pytest.raises(TelegramAuthError, match="Invalid Telegram hash"):
+        await verifier.verify({**missing_hash, "hash": "z" * 64})
+    with pytest.raises(TelegramAuthError, match="Invalid Telegram auth_date"):
         await verifier.verify(
-            signed({"first_name": "Alice", "auth_date": now})
+            signed({"id": 1001, "first_name": "Alice", "auth_date": "bad"})
         )
     with pytest.raises(TelegramAuthError):
-        await verifier.verify(
-            signed({"id": 1001, "auth_date": now})
-        )
+        await verifier.verify(signed({"id": 1001, "auth_date": now}))
     with pytest.raises(TelegramAuthError):
         await verifier.verify(
             signed(

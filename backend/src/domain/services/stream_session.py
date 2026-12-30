@@ -2,7 +2,7 @@ from uuid import UUID
 
 from domain.entities import StreamSession
 from domain.exceptions import NotFoundError
-from domain.services.owned import UserOwnedService
+from domain.services import UserOwnedService
 from ports.repositories import (
     CharacterRepositoryInterface,
     LiveChannelRepositoryInterface,
@@ -38,14 +38,10 @@ class StreamSessionService(
         overlay_id: UUID,
         character_id: UUID,
     ) -> None:
-        channel = await self.channel_repository.find_by_id_for_user(
-            channel_id, user_id
-        )
+        channel = await self.channel_repository.find_by_id_for_user(channel_id, user_id)
         if channel is None:
             raise NotFoundError("Live channel not found")
-        overlay = await self.overlay_repository.find_by_id_for_user(
-            overlay_id, user_id
-        )
+        overlay = await self.overlay_repository.find_by_id_for_user(overlay_id, user_id)
         if overlay is None:
             raise NotFoundError("Overlay not found")
         character = await self.character_repository.find_by_id_for_user(

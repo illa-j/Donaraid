@@ -1,9 +1,9 @@
 from uuid import uuid7
 
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.main import API_PREFIX
+from adapters.database import DatabaseManager
 from adapters.database.repositories import WalletRepository
 from adapters.tokens import JwtProvider
 
@@ -38,13 +38,11 @@ async def test_invalid_access_token_claims(
 
 async def test_auth_and_missing_resource_error_edges(
     client: httpx.AsyncClient,
-    db_session: AsyncSession,
+    db: DatabaseManager,
     admin_cookies: dict[str, str],
     login_user,
 ) -> None:
-    assert (
-        await client.post(f"{API_PREFIX}/admins/refresh")
-    ).status_code == 401
+    assert (await client.post(f"{API_PREFIX}/admins/refresh")).status_code == 401
 
     moderator = await client.post(
         f"{API_PREFIX}/admins",
@@ -59,9 +57,7 @@ async def test_auth_and_missing_resource_error_edges(
     assert moderator_login.status_code == 204
     moderator_cookies = dict(moderator_login.cookies)
     client.cookies.clear()
-    owner = await client.get(
-        f"{API_PREFIX}/admins/me", cookies=admin_cookies
-    )
+    owner = await client.get(f"{API_PREFIX}/admins/me", cookies=admin_cookies)
     forbidden_update = await client.patch(
         f"{API_PREFIX}/admins/{owner.json()['id']}",
         cookies=moderator_cookies,
@@ -71,9 +67,7 @@ async def test_auth_and_missing_resource_error_edges(
 
     missing_id = uuid7()
     assert (
-        await client.delete(
-            f"{API_PREFIX}/users/{missing_id}", cookies=admin_cookies
-        )
+        await client.delete(f"{API_PREFIX}/users/{missing_id}", cookies=admin_cookies)
     ).status_code == 404
     assert (
         await client.post(
@@ -94,19 +88,15 @@ async def test_auth_and_missing_resource_error_edges(
         )
     ).status_code == 404
     assert (
-        await client.delete(
-            f"{API_PREFIX}/characters/{uuid7()}", cookies=admin_cookies
-        )
+        await client.delete(f"{API_PREFIX}/characters/{uuid7()}", cookies=admin_cookies)
     ).status_code == 404
 
     user_cookies, user_id = await login_user(6101, "Alice")
-    wallets = WalletRepository(db_session)
+    wallets = WalletRepository(db)
     wallet = await wallets.get_by_user_id(user_id)
     assert wallet is not None
     assert await wallets.delete(wallet.id) is True
-    await db_session.commit()
+    await db.commit()
     assert (
-        await client.get(
-            f"{API_PREFIX}/users/me/wallet", cookies=user_cookies
-        )
+        await client.get(f"{API_PREFIX}/users/me/wallet", cookies=user_cookies)
     ).status_code == 404

@@ -5,7 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import PaymentModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import Payment
 from domain.enums import PaymentStatus
 from domain.exceptions import DatabaseError
@@ -97,9 +97,7 @@ class PaymentRepository(
             await self.db.flush()
             return int(result.rowcount or 0) == 1
         except SQLAlchemyError as e:
-            raise DatabaseError(
-                "Failed to transition payment status", cause=e
-            ) from e
+            raise DatabaseError("Failed to transition payment status", cause=e) from e
 
     async def mark_completed(
         self,

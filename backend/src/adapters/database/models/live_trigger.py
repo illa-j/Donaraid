@@ -10,7 +10,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import (
     LIVE_EVENT_TYPE,
     LIVE_PLATFORM,
@@ -106,7 +106,9 @@ class LiveTriggerModel(TimestampMixin, Base):
 
     @validates("event_key", "event_name")
     def validate_event_text(self, key: str, value: str) -> str:
-        return TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+        return (
+            TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+        )
 
     @validates("line")
     def validate_line(self, key: str, value: str | None) -> str | None:
@@ -137,7 +139,7 @@ class LiveTriggerModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, trigger: LiveTrigger) -> "LiveTriggerModel":
+    def from_entity(cls, trigger: LiveTrigger) -> LiveTriggerModel:
         return cls(
             id=trigger.id,
             user_id=trigger.user_id,

@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import (
     BIGINT,
     STRING_255,
@@ -67,9 +67,7 @@ class PaymentModel(TimestampMixin, Base):
     telegram_payment_charge_id: Mapped[STRING_255 | None] = mapped_column(
         unique=True, index=True, nullable=True
     )
-    provider_payment_charge_id: Mapped[STRING_255 | None] = mapped_column(
-        nullable=True
-    )
+    provider_payment_charge_id: Mapped[STRING_255 | None] = mapped_column(nullable=True)
     payment_link: Mapped[STRING_1024 | None] = mapped_column(nullable=True)
     payer_telegram_id: Mapped[BIGINT | None] = mapped_column(nullable=True)
     telegram_bot_id: Mapped[BIGINT | None] = mapped_column(nullable=True)
@@ -87,7 +85,9 @@ class PaymentModel(TimestampMixin, Base):
 
     @validates("payload")
     def validate_payload(self, key: str, value: str) -> str:
-        return TextValidator.validate_text(key, value, min_length=1, max_length=255) or ""
+        return (
+            TextValidator.validate_text(key, value, min_length=1, max_length=255) or ""
+        )
 
     @validates("telegram_payment_charge_id", "provider_payment_charge_id")
     def validate_charge_id(self, key: str, value: str | None) -> str | None:
@@ -121,7 +121,7 @@ class PaymentModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, payment: Payment) -> "PaymentModel":
+    def from_entity(cls, payment: Payment) -> PaymentModel:
         return cls(
             id=payment.id,
             user_id=payment.user_id,

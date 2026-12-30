@@ -29,9 +29,7 @@ async def test_user_can_update_and_delete_own_resources(
         },
     )
     assert generation.status_code == 201
-    channel, overlay, trigger = await create_live_setup(
-        cookies, character["id"]
-    )
+    channel, overlay, trigger = await create_live_setup(cookies, character["id"])
     session = await client.post(
         f"{API_PREFIX}/users/me/stream-sessions",
         cookies=cookies,

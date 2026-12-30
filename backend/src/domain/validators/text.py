@@ -43,7 +43,7 @@ class TextValidator:
 
     @staticmethod
     def validate_username(
-        value: str,
+        value: str | None,
         min_length: int = 2,
         max_length: int = 100,
         field_username: str = "Username",
@@ -90,13 +90,9 @@ class TextValidator:
 
         stripped = value.strip()
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", stripped):
-            raise TextValidationError(
-                field_name, "must be a valid email address."
-            )
+            raise TextValidationError(field_name, "must be a valid email address.")
         if len(stripped) > 320:
-            raise TextValidationError(
-                field_name, "must not exceed 320 character(s)."
-            )
+            raise TextValidationError(field_name, "must not exceed 320 character(s).")
 
         return stripped
 

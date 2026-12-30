@@ -2,7 +2,7 @@ from abc import abstractmethod
 from uuid import UUID
 
 from domain.entities import Animation
-from ports.repositories.owned import UserOwnedRepositoryInterface
+from ports.repositories import UserOwnedRepositoryInterface
 
 
 class AnimationRepositoryInterface(UserOwnedRepositoryInterface[Animation]):
@@ -12,6 +12,4 @@ class AnimationRepositoryInterface(UserOwnedRepositoryInterface[Animation]):
     ) -> list[Animation]: ...
 
     @abstractmethod
-    async def find_public_by_id(
-        self, animation_id: UUID
-    ) -> Animation | None: ...
+    async def find_public_by_id(self, animation_id: UUID) -> Animation | None: ...

@@ -1,4 +1,5 @@
 from decimal import Decimal
+from typing import cast
 from uuid import UUID, uuid7
 
 import pytest
@@ -12,24 +13,35 @@ from domain.entities import (
 )
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import (
+    ConflictError,
     PaymentNotFoundError,
     PaymentNotPendingError,
     PaymentProviderError,
     PendingInvoiceExistsError,
     ValidationError,
 )
-from domain.services.payment import (
+from domain.services import (
     PaymentService,
-    payment_id_from_payload,
     payload_for_payment,
+    payment_id_from_payload,
 )
+from ports.repositories import (
+    PaymentRepositoryInterface,
+    UnitOfWorkInterface,
+    UserRepositoryInterface,
+    WalletRepositoryInterface,
+)
+from ports.services import PaymentProviderInterface
 
 
 class FakePaymentRepository:
     def __init__(self) -> None:
         self.payments: dict[UUID, Payment] = {}
+        self.create_error: Exception | None = None
 
     async def create(self, payment: Payment) -> Payment:
+        if self.create_error is not None:
+            raise self.create_error
         self.payments[payment.id] = payment
         return payment
 
@@ -113,6 +125,8 @@ class FakeWalletRepository:
     def __init__(self) -> None:
         self.wallets: dict[UUID, Wallet] = {}
         self.credit_calls: list[tuple[UUID, int, dict[str, object]]] = []
+        self.transactions: list[Transaction] = []
+        self.credit_error: Exception | None = None
 
     async def get_by_user_id(self, user_id: UUID) -> Wallet | None:
         return self.wallets.get(user_id)
@@ -131,10 +145,12 @@ class FakeWalletRepository:
         payment_id: UUID | None = None,
         generation_id: UUID | None = None,
     ) -> Transaction:
+        if self.credit_error is not None:
+            raise self.credit_error
         wallet = self.wallets[user_id]
         wallet.balance += amount
         self.credit_calls.append((user_id, amount, {"type": type}))
-        return Transaction(
+        transaction = Transaction(
             id=uuid7(),
             wallet_id=wallet.id,
             type=type,
@@ -144,6 +160,8 @@ class FakeWalletRepository:
             payment_id=payment_id,
             generation_id=generation_id,
         )
+        self.transactions.append(transaction)
+        return transaction
 
 
 class FakeProvider:
@@ -185,6 +203,29 @@ class FakeUnitOfWork:
         self.rollbacks += 1
 
 
+def _build_service(
+    payments: FakePaymentRepository,
+    users: FakeUserRepository,
+    wallets: FakeWalletRepository,
+    provider: FakeProvider,
+    uow: FakeUnitOfWork,
+    *,
+    stars_per_credit: Decimal | int = 1,
+    min_credits: int = 1,
+    max_credits: int = 10_000,
+) -> PaymentService:
+    return PaymentService(
+        cast(PaymentRepositoryInterface, payments),
+        cast(UserRepositoryInterface, users),
+        cast(WalletRepositoryInterface, wallets),
+        cast(PaymentProviderInterface, provider),
+        cast(UnitOfWorkInterface, uow),
+        stars_per_credit=stars_per_credit,
+        min_credits=min_credits,
+        max_credits=max_credits,
+    )
+
+
 def _service(
     *,
     user: User | None = None,
@@ -204,7 +245,7 @@ def _service(
     wallets.wallets[user.id] = Wallet(id=uuid7(), user_id=user.id, balance=0)
     provider = FakeProvider()
     uow = FakeUnitOfWork()
-    service = PaymentService(
+    service = _build_service(
         payments,
         users,
         wallets,
@@ -222,27 +263,66 @@ def test_payment_service_constructor_and_helpers() -> None:
     provider = FakeProvider()
     uow = FakeUnitOfWork()
 
-    with pytest.raises(ValueError):
-        PaymentService(
-            payments, user_repository, wallets, provider, uow,
+    with pytest.raises(ValueError, match="Invalid Stars pricing or credit limits"):
+        _build_service(
+            payments,
+            user_repository,
+            wallets,
+            provider,
+            uow,
             stars_per_credit=0,
         )
-    with pytest.raises(ValueError):
-        PaymentService(
-            payments, user_repository, wallets, provider, uow,
+    with pytest.raises(ValueError, match="Invalid Stars pricing or credit limits"):
+        _build_service(
+            payments,
+            user_repository,
+            wallets,
+            provider,
+            uow,
             min_credits=0,
         )
-    with pytest.raises(ValueError):
-        PaymentService(
-            payments, user_repository, wallets, provider, uow,
-            min_credits=10, max_credits=5,
+    with pytest.raises(ValueError, match="Invalid Stars pricing or credit limits"):
+        _build_service(
+            payments,
+            user_repository,
+            wallets,
+            provider,
+            uow,
+            min_credits=10,
+            max_credits=5,
         )
 
+    defaults = PaymentService(
+        cast(PaymentRepositoryInterface, payments),
+        cast(UserRepositoryInterface, user_repository),
+        cast(WalletRepositoryInterface, wallets),
+        cast(PaymentProviderInterface, provider),
+        cast(UnitOfWorkInterface, uow),
+    )
+    assert defaults.min_credits == 1
+    assert defaults.max_credits == 10_000
+    assert defaults.stars_for(1) == 1
+
+    equal_bounds = _build_service(
+        payments,
+        user_repository,
+        wallets,
+        provider,
+        uow,
+        min_credits=10,
+        max_credits=10,
+    )
+    assert equal_bounds.min_credits == 10
+    assert equal_bounds.max_credits == 10
+
     service, *_ = _service(stars_per_credit=Decimal("1.5"))
+    assert service.min_credits == 1
+    assert service.max_credits == 10_000
     assert service.stars_for(1) == 2
     assert service.stars_for(3) == 5
     payment_id = uuid7()
     payload = payload_for_payment(payment_id)
+    assert payload == f'{{"payment_id":"{payment_id}"}}'
     assert payment_id_from_payload(payload) == payment_id
     assert payment_id_from_payload("not-json") is None
     assert payment_id_from_payload('{"other": 1}') is None
@@ -254,9 +334,7 @@ async def test_create_invoice_branches() -> None:
     service, payments, _, _, provider, uow = _service(user=user)
 
     with pytest.raises(ValidationError):
-        await service.create_stars_invoice(
-            user, 0, title="Credits", description="desc"
-        )
+        await service.create_stars_invoice(user, 0, title="Credits", description="desc")
     with pytest.raises(ValidationError):
         await service.create_stars_invoice(
             user, 10001, title="Credits", description="desc"
@@ -277,7 +355,7 @@ async def test_create_invoice_branches() -> None:
 
     payments.payments.clear()
     provider.error = RuntimeError("provider down")
-    with pytest.raises(PaymentProviderError):
+    with pytest.raises(PaymentProviderError, match="Failed to create"):
         await service.create_stars_invoice(
             user, 10, title="Credits", description="desc"
         )
@@ -285,14 +363,52 @@ async def test_create_invoice_branches() -> None:
     payments.payments.clear()
 
     provider.error = None
+    payments.create_error = ConflictError("duplicate payment")
+    with pytest.raises(ConflictError, match="duplicate payment"):
+        await service.create_stars_invoice(
+            user, 10, title="Credits", description="desc"
+        )
+    assert uow.rollbacks == 2
+    payments.create_error = None
+    payments.payments.clear()
+
+    for credits in (1, 10_000):
+        boundary_service, boundary_payments, _, _, boundary_provider, boundary_uow = (
+            _service(user=user)
+        )
+        invoice = await boundary_service.create_stars_invoice(
+            user, credits, title="Credits", description="desc"
+        )
+        assert invoice.credits == credits
+        assert invoice.stars == credits
+        assert (
+            boundary_payments.payments[invoice.payment_id].status
+            is PaymentStatus.PENDING
+        )
+        assert boundary_uow.commits == 1
+        assert boundary_provider.calls == [
+            {
+                "title": "Credits",
+                "description": "desc",
+                "payload": payload_for_payment(invoice.payment_id),
+                "stars": credits,
+            }
+        ]
+
     invoice = await service.create_stars_invoice(
         user, 10, title="Credits", description="desc"
     )
     assert invoice.stars == 10
     assert invoice.credits == 10
+    assert invoice.invoice_link == "https://t.me/invoice/1"
     assert len(provider.calls) == 1
+    assert provider.calls[0]["title"] == "Credits"
+    assert provider.calls[0]["description"] == "desc"
+    assert provider.calls[0]["payload"] == payload_for_payment(invoice.payment_id)
+    assert provider.calls[0]["stars"] == 10
     payment = payments.payments[invoice.payment_id]
     assert payment.payment_link == "https://t.me/invoice/1"
+    assert payment.status is PaymentStatus.PENDING
     assert uow.commits == 1
 
 
@@ -309,14 +425,9 @@ async def test_validate_pre_checkout_all_branches() -> None:
         await service.validate_pre_checkout(payload, 10, "USD")
         == "Unsupported currency"
     )
+    assert await service.validate_pre_checkout("bad", 10, "XTR") == "Unknown invoice"
     assert (
-        await service.validate_pre_checkout("bad", 10, "XTR")
-        == "Unknown invoice"
-    )
-    assert (
-        await service.validate_pre_checkout(
-            payload_for_payment(uuid7()), 10, "XTR"
-        )
+        await service.validate_pre_checkout(payload_for_payment(uuid7()), 10, "XTR")
         == "Unknown invoice"
     )
 
@@ -334,9 +445,7 @@ async def test_validate_pre_checkout_all_branches() -> None:
     user.is_blocked = False
 
     assert (
-        await service.validate_pre_checkout(
-            payload, 10, "XTR", payer_telegram_id=9999
-        )
+        await service.validate_pre_checkout(payload, 10, "XTR", payer_telegram_id=9999)
         == "This invoice belongs to another account"
     )
     assert (
@@ -350,9 +459,7 @@ async def test_validate_pre_checkout_all_branches() -> None:
         == "This invoice belongs to another bot"
     )
     assert (
-        await service.validate_pre_checkout(
-            payload, 9, "XTR", payer_telegram_id=7777
-        )
+        await service.validate_pre_checkout(payload, 9, "XTR", payer_telegram_id=7777)
         == "Invoice amount mismatch"
     )
     assert (
@@ -366,11 +473,23 @@ async def test_validate_pre_checkout_all_branches() -> None:
         is None
     )
 
-    payment.status = PaymentStatus.CANCELLED
+    payment.payer_telegram_id = None
     assert (
         await service.validate_pre_checkout(
-            payload, 10, "XTR", payer_telegram_id=7777
+            payload, 10, "XTR", payer_telegram_id=9999, telegram_bot_id=provider.bot_id
         )
+        == "This invoice belongs to another account"
+    )
+    assert (
+        await service.validate_pre_checkout(
+            payload, 10, "XTR", payer_telegram_id=7777, telegram_bot_id=provider.bot_id
+        )
+        is None
+    )
+
+    payment.status = PaymentStatus.CANCELLED
+    assert (
+        await service.validate_pre_checkout(payload, 10, "XTR", payer_telegram_id=7777)
         == "This invoice is no longer payable"
     )
 
@@ -484,18 +603,35 @@ async def test_handle_successful_payment_branches() -> None:
     success = StarsPaymentResult(
         payload=payment.payload,
         telegram_payment_charge_id="charge-success",
+        provider_payment_charge_id="provider-charge-success",
         total_amount=10,
         currency="XTR",
-        payer_telegram_id=7777,
+        payer_telegram_id=None,
         telegram_bot_id=provider.bot_id,
     )
     completed = await service.handle_successful_payment(success)
     assert completed is not None
+    assert completed.payment_id == payment.id
     assert completed.credits == 10
     assert completed.balance == 10
+    assert completed.telegram_id == 7777
     assert user.id in wallets.wallets
+    assert isinstance(wallets.wallets[user.id].id, UUID)
+    assert payment.status is PaymentStatus.COMPLETED
+    assert payment.completed_at is not None
+    assert payment.telegram_payment_charge_id == "charge-success"
+    assert payment.provider_payment_charge_id == "provider-charge-success"
+    assert payment.payer_telegram_id == 7777
+    assert payment.telegram_bot_id == provider.bot_id
+    assert len(wallets.transactions) == 1
+    transaction = wallets.transactions[0]
+    assert transaction.type is TransactionType.TOP_UP
+    assert transaction.description == f"Telegram Stars payment {payment.id}"
+    assert transaction.payment_id == payment.id
     assert uow.commits >= 1
+    rollbacks_before_replay = uow.rollbacks
     assert await service.handle_successful_payment(success) is None
+    assert uow.rollbacks == rollbacks_before_replay
 
 
 async def test_cancel_and_lookup_payment_branches() -> None:
@@ -511,11 +647,28 @@ async def test_cancel_and_lookup_payment_branches() -> None:
     assert await service.get_user_payment(uuid7(), payment.id) is None
     assert len(await service.list_user_payments(user.id)) == 1
     assert (
-        await service.list_user_payments(
-            user.id, status=PaymentStatus.COMPLETED
-        )
-        == []
+        await service.list_user_payments(user.id, status=PaymentStatus.COMPLETED) == []
     )
+    second_pending = Payment(
+        id=uuid7(),
+        user_id=user.id,
+        credits=20,
+        stars_amount=20,
+        payload="payload-2",
+    )
+    third_pending = Payment(
+        id=uuid7(),
+        user_id=user.id,
+        credits=30,
+        stars_amount=30,
+        payload="payload-3",
+    )
+    await payments.create(second_pending)
+    await payments.create(third_pending)
+    page = await service.list_user_payments(user.id, skip=1, limit=1)
+    assert page == [second_pending]
+    payments.payments.pop(second_pending.id)
+    payments.payments.pop(third_pending.id)
 
     with pytest.raises(PaymentNotFoundError):
         await service.cancel_pending(uuid7(), payment.id)
@@ -539,3 +692,49 @@ async def test_cancel_and_lookup_payment_branches() -> None:
     with pytest.raises(PaymentNotPendingError):
         await service.cancel_pending(user.id, second_invoice.payment_id)
     payments.cancel_pending = original  # type: ignore[method-assign]
+
+
+async def test_handle_successful_payment_rolls_back_on_wallet_error() -> None:
+    user = User(id=uuid7(), first_name="Alice", telegram_id=7777)
+    service, payments, _, wallets, provider, uow = _service(user=user)
+    invoice = await service.create_stars_invoice(
+        user, 10, title="Credits", description="desc"
+    )
+    payment = payments.payments[invoice.payment_id]
+    result = StarsPaymentResult(
+        payload=payment.payload,
+        telegram_payment_charge_id="charge-wallet-fail",
+        total_amount=10,
+        currency="XTR",
+        payer_telegram_id=7777,
+        telegram_bot_id=provider.bot_id,
+    )
+    wallets.credit_error = RuntimeError("credit failed")
+    with pytest.raises(RuntimeError, match="credit failed"):
+        await service.handle_successful_payment(result)
+    assert uow.rollbacks >= 1
+
+
+async def test_handle_successful_payment_credits_existing_wallet() -> None:
+    user = User(id=uuid7(), first_name="Alice", telegram_id=7777)
+    service, payments, _, wallets, provider, uow = _service(user=user)
+    invoice = await service.create_stars_invoice(
+        user, 10, title="Credits", description="desc"
+    )
+    payment = payments.payments[invoice.payment_id]
+    wallet = wallets.wallets[user.id]
+    wallet.balance = 5
+    result = StarsPaymentResult(
+        payload=payment.payload,
+        telegram_payment_charge_id="charge-existing-wallet",
+        total_amount=10,
+        currency="XTR",
+        payer_telegram_id=7777,
+        telegram_bot_id=provider.bot_id,
+    )
+    completed = await service.handle_successful_payment(result)
+    assert completed is not None
+    assert completed.balance == 15
+    assert wallets.wallets[user.id] is wallet
+    assert wallet.balance == 15
+    assert uow.commits >= 1

@@ -1,6 +1,7 @@
+# ruff: noqa: I001
+from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.models.admin import AdminModel, AdminRefreshTokenModel
 from adapters.database.models.animation import AnimationModel
-from adapters.database.models.base import Base, TimestampMixin
 from adapters.database.models.character import CharacterModel
 from adapters.database.models.collection import CollectionModel, collection_characters
 from adapters.database.models.generation import GenerationModel

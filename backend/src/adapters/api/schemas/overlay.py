@@ -1,9 +1,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from adapters.api.schemas.animation import AnimationSchema
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
-from adapters.api.schemas.character import CharacterSchema
+from adapters.api.schemas import (
+    AnimationSchema,
+    ApiSchema,
+    CharacterSchema,
+    PartialUpdateSchema,
+)
 from adapters.api.schemas.fields import BoolField, OverlayTokenField
 
 

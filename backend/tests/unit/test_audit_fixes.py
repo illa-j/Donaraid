@@ -36,7 +36,6 @@ from domain.enums import (
     GenerationType,
     LiveEventType,
     LivePlatform,
-    StreamStatus,
 )
 from domain.exceptions import DatabaseError
 

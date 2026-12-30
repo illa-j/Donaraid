@@ -1,5 +1,4 @@
-from domain.exceptions.base import DomainError
-from domain.exceptions.business import ConflictError, NotFoundError
+from domain.exceptions import ConflictError, DomainError, NotFoundError
 
 
 class PaymentError(DomainError):

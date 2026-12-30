@@ -4,13 +4,13 @@ from uuid import UUID, uuid7
 from fastapi import APIRouter, Depends, Query
 
 from adapters.api.dependencies import (
+    domain_error_to_http,
     get_current_admin,
     get_current_user,
     get_live_event_service,
 )
-from adapters.api.dependencies.errors import domain_error_to_http
-from adapters.api.routes.crud import create_crud_router
-from adapters.api.schemas.live_event import (
+from adapters.api.routes import create_crud_router
+from adapters.api.schemas import (
     LiveEventCreateSchema,
     LiveEventSchema,
     LiveEventUpdateSchema,
@@ -45,16 +45,12 @@ user_router = APIRouter(prefix="/users/me/live-events", tags=["live-events"])
 @user_router.get("", response_model=list[LiveEventSchema])
 async def list_my_live_events(
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        LiveEventServiceInterface, Depends(get_live_event_service)
-    ],
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=500),
-    session_id: UUID | None = Query(default=None),
-    event_status: LiveEventStatus | None = Query(
-        default=None, alias="status"
-    ),
-    event_type: LiveEventType | None = Query(default=None),
+    service: Annotated[LiveEventServiceInterface, Depends(get_live_event_service)],
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    session_id: Annotated[UUID | None, Query()] = None,
+    event_status: Annotated[LiveEventStatus | None, Query(alias="status")] = None,
+    event_type: Annotated[LiveEventType | None, Query()] = None,
 ) -> list[LiveEvent]:
     try:
         return await service.list_for_user(
@@ -72,14 +68,10 @@ async def list_my_live_events(
 @user_router.get("/count", response_model=int)
 async def count_my_live_events(
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        LiveEventServiceInterface, Depends(get_live_event_service)
-    ],
-    session_id: UUID | None = Query(default=None),
-    event_status: LiveEventStatus | None = Query(
-        default=None, alias="status"
-    ),
-    event_type: LiveEventType | None = Query(default=None),
+    service: Annotated[LiveEventServiceInterface, Depends(get_live_event_service)],
+    session_id: Annotated[UUID | None, Query()] = None,
+    event_status: Annotated[LiveEventStatus | None, Query(alias="status")] = None,
+    event_type: Annotated[LiveEventType | None, Query()] = None,
 ) -> int:
     try:
         return await service.count_for_user(
@@ -96,9 +88,7 @@ async def count_my_live_events(
 async def get_my_live_event(
     event_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        LiveEventServiceInterface, Depends(get_live_event_service)
-    ],
+    service: Annotated[LiveEventServiceInterface, Depends(get_live_event_service)],
 ) -> LiveEvent:
     try:
         return await service.get_for_user(current_user.id, event_id)

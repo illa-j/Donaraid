@@ -1,7 +1,7 @@
 from abc import abstractmethod
 
 from domain.entities import Admin
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories import CrudRepositoryInterface
 
 
 class AdminRepositoryInterface(CrudRepositoryInterface[Admin]):

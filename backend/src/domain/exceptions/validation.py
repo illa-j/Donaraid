@@ -1,4 +1,4 @@
-from domain.exceptions.base import DomainError
+from domain.exceptions import DomainError
 
 
 class ValidationError(DomainError, ValueError):

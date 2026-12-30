@@ -1,7 +1,7 @@
 import pytest
 from fastapi import HTTPException
 
-from adapters.api.dependencies.errors import domain_error_to_http
+from adapters.api.dependencies import domain_error_to_http
 from domain.exceptions import (
     ConflictError,
     DatabaseError,

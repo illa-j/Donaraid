@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from pydantic import Field
 
-from adapters.settings.base import BaseAppSettings
+from adapters.settings import BaseAppSettings
 
 
 class StarsSettings(BaseAppSettings):

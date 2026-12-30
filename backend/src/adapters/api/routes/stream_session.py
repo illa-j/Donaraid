@@ -4,15 +4,15 @@ from uuid import UUID, uuid7
 from fastapi import Depends, Query
 
 from adapters.api.dependencies import (
+    domain_error_to_http,
     get_current_admin,
     get_current_user,
     get_live_event_service,
     get_stream_session_service,
 )
-from adapters.api.dependencies.errors import domain_error_to_http
-from adapters.api.routes.crud import create_crud_router, create_user_crud_router
-from adapters.api.schemas.live_event import LiveEventSchema
-from adapters.api.schemas.stream_session import (
+from adapters.api.routes import create_crud_router, create_user_crud_router
+from adapters.api.schemas import (
+    LiveEventSchema,
     StreamSessionCreateSchema,
     StreamSessionSchema,
     StreamSessionUpdateSchema,

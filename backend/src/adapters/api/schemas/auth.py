@@ -1,6 +1,6 @@
 from pydantic import Field, model_validator
 
-from adapters.api.schemas.base import ApiSchema
+from adapters.api.schemas import ApiSchema
 from adapters.api.schemas.fields import (
     AdminUsernameField,
     LanguageCodeField,
@@ -24,16 +24,14 @@ class ChangePasswordSchema(ApiSchema):
     new_password: PasswordField
 
     @model_validator(mode="after")
-    def validate_new_password(self) -> "ChangePasswordSchema":
+    def validate_new_password(self) -> ChangePasswordSchema:
         if self.new_password == self.current_password:
             raise ValueError("New password must differ from the current password")
         return self
 
 
 class GoogleAuthSchema(ApiSchema):
-    credential: str = Field(
-        min_length=1, max_length=4096, pattern=r"^\S+$"
-    )
+    credential: str = Field(min_length=1, max_length=4096, pattern=r"^\S+$")
 
 
 class TelegramAuthSchema(ApiSchema):

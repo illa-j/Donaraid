@@ -21,7 +21,7 @@ from domain.exceptions import (
     PendingInvoiceExistsError,
     ValidationError,
 )
-from domain.services.crud import CrudService
+from domain.services import CrudService
 from ports.repositories import (
     PaymentRepositoryInterface,
     UnitOfWorkInterface,
@@ -46,7 +46,7 @@ def payment_id_from_payload(payload: str) -> UUID | None:
     try:
         raw = json.loads(payload)["payment_id"]
         return UUID(str(raw))
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+    except json.JSONDecodeError, KeyError, TypeError, ValueError:
         return None
 
 
@@ -71,11 +71,7 @@ class PaymentService(CrudService[Payment], PaymentServiceInterface):
         self.stars_per_credit = Decimal(str(stars_per_credit))
         self._min_credits = min_credits
         self._max_credits = max_credits
-        if (
-            self.stars_per_credit <= 0
-            or min_credits <= 0
-            or max_credits < min_credits
-        ):
+        if self.stars_per_credit <= 0 or min_credits <= 0 or max_credits < min_credits:
             raise ValueError("Invalid Stars pricing or credit limits")
 
     @property
@@ -88,9 +84,7 @@ class PaymentService(CrudService[Payment], PaymentServiceInterface):
 
     def stars_for(self, credits: int) -> int:
         return int(
-            (self.stars_per_credit * credits).to_integral_value(
-                rounding=ROUND_HALF_UP
-            )
+            (self.stars_per_credit * credits).to_integral_value(rounding=ROUND_HALF_UP)
         )
 
     async def create_stars_invoice(
@@ -259,8 +253,7 @@ class PaymentService(CrudService[Payment], PaymentServiceInterface):
                 telegram_payment_charge_id=result.telegram_payment_charge_id,
                 provider_payment_charge_id=result.provider_payment_charge_id,
                 payer_telegram_id=payer_telegram_id,
-                telegram_bot_id=result.telegram_bot_id
-                or payment.telegram_bot_id,
+                telegram_bot_id=result.telegram_bot_id or payment.telegram_bot_id,
             )
             if not claimed:
                 await self.uow.rollback()
@@ -316,9 +309,7 @@ class PaymentService(CrudService[Payment], PaymentServiceInterface):
         try:
             cancelled = await self.repository.cancel_pending(payment_id)
             if not cancelled:
-                raise PaymentNotPendingError(
-                    "The invoice is no longer pending"
-                )
+                raise PaymentNotPendingError("The invoice is no longer pending")
             await self.uow.commit()
         except Exception:
             await self.uow.rollback()
@@ -335,9 +326,7 @@ class PaymentService(CrudService[Payment], PaymentServiceInterface):
             user_id, skip=skip, limit=limit, status=status
         )
 
-    async def get_user_payment(
-        self, user_id: UUID, payment_id: UUID
-    ) -> Payment | None:
+    async def get_user_payment(self, user_id: UUID, payment_id: UUID) -> Payment | None:
         payment = await self.repository.get_by_id(payment_id)
         if payment is None or payment.user_id != user_id:
             return None

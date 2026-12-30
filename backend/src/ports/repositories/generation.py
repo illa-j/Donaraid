@@ -4,7 +4,7 @@ from uuid import UUID
 
 from domain.entities import Generation
 from domain.enums import GenerationStatus, GenerationType
-from ports.repositories.owned import UserOwnedRepositoryInterface
+from ports.repositories import UserOwnedRepositoryInterface
 
 
 class GenerationRepositoryInterface(UserOwnedRepositoryInterface[Generation]):
@@ -14,9 +14,7 @@ class GenerationRepositoryInterface(UserOwnedRepositoryInterface[Generation]):
     ) -> Generation | None: ...
 
     @abstractmethod
-    async def find_by_runpod_job_id(
-        self, runpod_job_id: str
-    ) -> Generation | None: ...
+    async def find_by_runpod_job_id(self, runpod_job_id: str) -> Generation | None: ...
 
     @abstractmethod
     async def list_by_user(

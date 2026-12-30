@@ -5,7 +5,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import LiveEventModel, StreamSessionModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import LiveEvent
 from domain.enums import LiveEventStatus, LiveEventType
 from domain.exceptions import DatabaseError
@@ -78,15 +78,11 @@ class LiveEventRepository(
             .where(StreamSessionModel.user_id == user_id)
         )
         if session_id is not None:
-            statement = statement.where(
-                LiveEventModel.session_id == session_id
-            )
+            statement = statement.where(LiveEventModel.session_id == session_id)
         if status is not None:
             statement = statement.where(LiveEventModel.status == status)
         if event_type is not None:
-            statement = statement.where(
-                LiveEventModel.event_type == event_type
-            )
+            statement = statement.where(LiveEventModel.event_type == event_type)
         return statement
 
     async def list_by_user(
@@ -183,9 +179,7 @@ class LiveEventRepository(
                 "Failed to transition live event status", cause=e
             ) from e
 
-    async def set_trigger(
-        self, event_id: UUID, trigger_id: UUID | None
-    ) -> bool:
+    async def set_trigger(self, event_id: UUID, trigger_id: UUID | None) -> bool:
         try:
             result = await self.db.execute(
                 update(LiveEventModel)

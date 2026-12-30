@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from adapters.database.database_manager import DatabaseManager
+from adapters.database import DatabaseManager
 from adapters.database.models import AdminRefreshTokenModel
 from domain.entities import AdminRefreshToken
 from domain.exceptions import DatabaseError
@@ -36,9 +36,7 @@ class AdminRefreshTokenRepository(AdminRefreshTokenRepositoryInterface):
         try:
             hashed = TokenManager.hash_token(token)
             model = await self.db.scalar(
-                select(self.model_class).where(
-                    self.model_class.hashed_token == hashed
-                )
+                select(self.model_class).where(self.model_class.hashed_token == hashed)
             )
             return model.to_entity() if model else None
         except SQLAlchemyError as e:

@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import Response
 from starlette.responses import JSONResponse
 
-from adapters.settings.cookies import CookieSettings
+from adapters.settings import CookieSettings
 from domain.entities import TokenResponse
 
 USER_ACCESS_COOKIE = "donaraid_access"
@@ -79,9 +79,7 @@ class AuthCookieManager:
             httponly=False,
         )
 
-    def set_oauth_state_cookie(
-        self, response: Response, state: str
-    ) -> None:
+    def set_oauth_state_cookie(self, response: Response, state: str) -> None:
         self._set(
             response,
             OAUTH_STATE_COOKIE,
@@ -93,9 +91,7 @@ class AuthCookieManager:
     def clear_oauth_state_cookie(self, response: Response) -> None:
         self._delete(response, OAUTH_STATE_COOKIE, path=OAUTH_STATE_PATH)
 
-    def set_user_cookies(
-        self, response: Response, tokens: TokenResponse
-    ) -> None:
+    def set_user_cookies(self, response: Response, tokens: TokenResponse) -> None:
         self._set(
             response,
             USER_ACCESS_COOKIE,
@@ -115,9 +111,7 @@ class AuthCookieManager:
             tokens.refresh_expires_in or DEFAULT_CSRF_MAX_AGE,
         )
 
-    def set_admin_cookies(
-        self, response: Response, tokens: TokenResponse
-    ) -> None:
+    def set_admin_cookies(self, response: Response, tokens: TokenResponse) -> None:
         self._set(
             response,
             ADMIN_ACCESS_COOKIE,
@@ -139,15 +133,11 @@ class AuthCookieManager:
 
     def clear_user_cookies(self, response: Response) -> None:
         self._delete(response, USER_ACCESS_COOKIE, path=API_COOKIE_PATH)
-        self._delete(
-            response, USER_REFRESH_COOKIE, path=USER_REFRESH_PATH
-        )
+        self._delete(response, USER_REFRESH_COOKIE, path=USER_REFRESH_PATH)
 
     def clear_admin_cookies(self, response: Response) -> None:
         self._delete(response, ADMIN_ACCESS_COOKIE, path=API_COOKIE_PATH)
-        self._delete(
-            response, ADMIN_REFRESH_COOKIE, path=ADMIN_REFRESH_PATH
-        )
+        self._delete(response, ADMIN_REFRESH_COOKIE, path=ADMIN_REFRESH_PATH)
 
     def error_response(
         self,

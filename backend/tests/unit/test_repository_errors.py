@@ -1,9 +1,10 @@
-from datetime import UTC, datetime
-from uuid import UUID, uuid7
+from typing import cast
+from uuid import uuid7
 
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
+from adapters.database import DatabaseManager
 from adapters.database.repositories import (
     AdminRefreshTokenRepository,
     AdminRepository,
@@ -63,7 +64,7 @@ async def _expect_db_error(awaitable) -> None:
 
 
 async def test_crud_character_animation_repository_errors() -> None:
-    db = BrokenDB()
+    db = cast(DatabaseManager, BrokenDB())
     user_id = uuid7()
     character_id = uuid7()
     base = CharacterRepository(db)
@@ -94,7 +95,7 @@ async def test_crud_character_animation_repository_errors() -> None:
 
 
 async def test_collection_and_generation_repository_errors() -> None:
-    db = BrokenDB()
+    db = cast(DatabaseManager, BrokenDB())
     user_id = uuid7()
     collection_id = uuid7()
     character_id = uuid7()
@@ -104,13 +105,9 @@ async def test_collection_and_generation_repository_errors() -> None:
     await _expect_db_error(collections.count_by_user(user_id))
     await _expect_db_error(collections.list_public())
     await _expect_db_error(collections.find_public_by_id(collection_id))
-    await _expect_db_error(
-        collections.find_by_id_for_user(collection_id, user_id)
-    )
+    await _expect_db_error(collections.find_by_id_for_user(collection_id, user_id))
     await _expect_db_error(collections.add_character(collection_id, character_id))
-    await _expect_db_error(
-        collections.remove_character(collection_id, character_id)
-    )
+    await _expect_db_error(collections.remove_character(collection_id, character_id))
     await _expect_db_error(collections.list_characters(collection_id))
     await _expect_db_error(collections.list_public_characters(collection_id))
     await _expect_db_error(collections.list_character_ids(collection_id))
@@ -120,12 +117,8 @@ async def test_collection_and_generation_repository_errors() -> None:
 
     generations = GenerationRepository(db)
     await _expect_db_error(generations.find_by_id(generation_id))
-    await _expect_db_error(
-        generations.find_by_id(generation_id, for_update=True)
-    )
-    await _expect_db_error(
-        generations.find_by_id_for_user(generation_id, user_id)
-    )
+    await _expect_db_error(generations.find_by_id(generation_id, for_update=True))
+    await _expect_db_error(generations.find_by_id_for_user(generation_id, user_id))
     await _expect_db_error(generations.find_by_runpod_job_id("job-1"))
     await _expect_db_error(generations.list_by_user(user_id))
     await _expect_db_error(generations.count_by_user(user_id))
@@ -141,7 +134,7 @@ async def test_collection_and_generation_repository_errors() -> None:
 
 
 async def test_live_repository_errors() -> None:
-    db = BrokenDB()
+    db = cast(DatabaseManager, BrokenDB())
     user_id = uuid7()
     character_id = uuid7()
     channel_id = uuid7()
@@ -152,9 +145,7 @@ async def test_live_repository_errors() -> None:
 
     channels = LiveChannelRepository(db)
     await _expect_db_error(
-        channels.find_by_external_id(
-            LivePlatform.TIKTOK_LIVE, "channel-1"
-        )
+        channels.find_by_external_id(LivePlatform.TIKTOK_LIVE, "channel-1")
     )
     await _expect_db_error(channels.find_by_id_for_user(channel_id, user_id))
     await _expect_db_error(channels.count_by_user(user_id))
@@ -168,19 +159,13 @@ async def test_live_repository_errors() -> None:
 
     sessions = StreamSessionRepository(db)
     await _expect_db_error(sessions.list_by_user(user_id))
-    await _expect_db_error(
-        sessions.find_by_id_for_user(session_id, user_id)
-    )
+    await _expect_db_error(sessions.find_by_id_for_user(session_id, user_id))
     await _expect_db_error(sessions.count_by_user(user_id))
     await _expect_db_error(sessions.find_active_for_overlay(overlay_id))
     await _expect_db_error(
-        sessions.find_by_external_stream_id(
-            LivePlatform.TIKTOK_LIVE, "stream-1"
-        )
+        sessions.find_by_external_stream_id(LivePlatform.TIKTOK_LIVE, "stream-1")
     )
-    await _expect_db_error(
-        sessions.update_status(session_id, StreamStatus.LIVE)
-    )
+    await _expect_db_error(sessions.update_status(session_id, StreamStatus.LIVE))
 
     triggers = LiveTriggerRepository(db)
     await _expect_db_error(
@@ -191,17 +176,13 @@ async def test_live_repository_errors() -> None:
             "rose",
         )
     )
-    await _expect_db_error(
-        triggers.find_by_id_for_user(trigger_id, user_id)
-    )
+    await _expect_db_error(triggers.find_by_id_for_user(trigger_id, user_id))
     await _expect_db_error(triggers.list_by_character(character_id))
     await _expect_db_error(triggers.count_by_user(user_id))
     await _expect_db_error(triggers.list_by_user(user_id))
 
     events = LiveEventRepository(db)
-    await _expect_db_error(
-        events.find_by_external_event_id(session_id, "event-1")
-    )
+    await _expect_db_error(events.find_by_external_event_id(session_id, "event-1"))
     await _expect_db_error(events.list_by_session(session_id))
     await _expect_db_error(events.list_by_user(user_id))
     await _expect_db_error(events.count_by_user(user_id))
@@ -217,7 +198,7 @@ async def test_live_repository_errors() -> None:
 
 
 async def test_payment_wallet_user_and_token_repository_errors() -> None:
-    db = BrokenDB()
+    db = cast(DatabaseManager, BrokenDB())
     user_id = uuid7()
     payment_id = uuid7()
     wallet_id = uuid7()
@@ -225,9 +206,7 @@ async def test_payment_wallet_user_and_token_repository_errors() -> None:
 
     payments = PaymentRepository(db)
     await _expect_db_error(payments.find_by_payload("payload"))
-    await _expect_db_error(
-        payments.find_by_telegram_charge_id("charge")
-    )
+    await _expect_db_error(payments.find_by_telegram_charge_id("charge"))
     await _expect_db_error(payments.find_pending_by_user(user_id))
     await _expect_db_error(payments.list_by_user(user_id))
     await _expect_db_error(
@@ -238,9 +217,7 @@ async def test_payment_wallet_user_and_token_repository_errors() -> None:
         )
     )
     await _expect_db_error(
-        payments.mark_completed(
-            payment_id, telegram_payment_charge_id="charge"
-        )
+        payments.mark_completed(payment_id, telegram_payment_charge_id="charge")
     )
     await _expect_db_error(payments.cancel_pending(payment_id))
 

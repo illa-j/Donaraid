@@ -1,8 +1,8 @@
 from uuid import UUID, uuid7
 
 from adapters.api.dependencies import get_character_service, get_current_admin
-from adapters.api.routes.crud import create_crud_router, create_user_crud_router
-from adapters.api.schemas.character import (
+from adapters.api.routes import create_crud_router, create_user_crud_router
+from adapters.api.schemas import (
     CharacterCreateSchema,
     CharacterSchema,
     CharacterUpdateSchema,

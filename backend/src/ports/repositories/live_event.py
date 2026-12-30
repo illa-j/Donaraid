@@ -4,7 +4,7 @@ from uuid import UUID
 
 from domain.entities import LiveEvent
 from domain.enums import LiveEventStatus, LiveEventType
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories import CrudRepositoryInterface
 
 
 class LiveEventRepositoryInterface(CrudRepositoryInterface[LiveEvent]):
@@ -59,6 +59,4 @@ class LiveEventRepositoryInterface(CrudRepositoryInterface[LiveEvent]):
     ) -> bool: ...
 
     @abstractmethod
-    async def set_trigger(
-        self, event_id: UUID, trigger_id: UUID | None
-    ) -> bool: ...
+    async def set_trigger(self, event_id: UUID, trigger_id: UUID | None) -> bool: ...

@@ -1,19 +1,15 @@
 from abc import abstractmethod
 from uuid import UUID
 
-from ports.services.crud import CrudServiceInterface
+from ports.services import CrudServiceInterface
 
 
 class UserOwnedServiceInterface[EntityT](CrudServiceInterface[EntityT]):
     @abstractmethod
-    async def create_for_user(
-        self, user_id: UUID, entity: EntityT
-    ) -> EntityT: ...
+    async def create_for_user(self, user_id: UUID, entity: EntityT) -> EntityT: ...
 
     @abstractmethod
-    async def get_for_user(
-        self, user_id: UUID, record_id: UUID
-    ) -> EntityT: ...
+    async def get_for_user(self, user_id: UUID, record_id: UUID) -> EntityT: ...
 
     @abstractmethod
     async def list_for_user(
@@ -29,6 +25,4 @@ class UserOwnedServiceInterface[EntityT](CrudServiceInterface[EntityT]):
     ) -> EntityT: ...
 
     @abstractmethod
-    async def delete_for_user(
-        self, user_id: UUID, record_id: UUID
-    ) -> None: ...
+    async def delete_for_user(self, user_id: UUID, record_id: UUID) -> None: ...

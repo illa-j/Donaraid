@@ -19,14 +19,16 @@ from domain.enums import (
     StreamStatus,
 )
 from domain.exceptions import NotFoundError
-from domain.services.animation import AnimationService
-from domain.services.character import CharacterService
-from domain.services.crud import CrudService
-from domain.services.generation import GenerationService
-from domain.services.live_trigger import LiveTriggerService
-from domain.services.overlay import OverlayService
-from domain.services.stream_session import StreamSessionService
-from domain.services.wallet import WalletService
+from domain.services import (
+    AnimationService,
+    CharacterService,
+    CrudService,
+    GenerationService,
+    LiveTriggerService,
+    OverlayService,
+    StreamSessionService,
+    WalletService,
+)
 
 
 async def test_crud_service_rolls_back_on_errors() -> None:
@@ -63,8 +65,9 @@ async def test_owned_and_wallet_service_not_found_and_rollback() -> None:
         await service.update_for_user(user_id, character.id, name="New")
     uow.rollback.assert_awaited()
 
-    wallet_service = WalletService(AsyncMock(), uow)
-    wallet_service.repository.get_by_user_id.return_value = None
+    wallet_repository = AsyncMock()
+    wallet_service = WalletService(wallet_repository, uow)
+    wallet_repository.get_by_user_id.return_value = None
     with pytest.raises(NotFoundError):
         await wallet_service.get_for_user(user_id)
 
@@ -73,9 +76,7 @@ async def test_animation_and_overlay_validation_branches() -> None:
     animation_repo = AsyncMock()
     character_repo = AsyncMock()
     uow = AsyncMock()
-    animation_service = AnimationService(
-        animation_repo, character_repo, uow
-    )
+    animation_service = AnimationService(animation_repo, character_repo, uow)
     animation = Animation(
         id=uuid7(),
         character_id=uuid7(),
@@ -86,14 +87,10 @@ async def test_animation_and_overlay_validation_branches() -> None:
     with pytest.raises(NotFoundError):
         await animation_service.validate_create(animation)
     with pytest.raises(NotFoundError):
-        await animation_service.validate_update(
-            animation, {"character_id": uuid7()}
-        )
+        await animation_service.validate_update(animation, {"character_id": uuid7()})
 
     overlay_repo = AsyncMock()
-    overlay_service = OverlayService(
-        overlay_repo, character_repo, animation_repo, uow
-    )
+    overlay_service = OverlayService(overlay_repo, character_repo, animation_repo, uow)
     user_id = uuid7()
     overlay = Overlay(
         id=uuid7(),
@@ -104,9 +101,7 @@ async def test_animation_and_overlay_validation_branches() -> None:
     )
     character_repo.find_by_id_for_user.return_value = None
     with pytest.raises(NotFoundError):
-        await overlay_service.validate_update(
-            overlay, {"character_id": uuid7()}
-        )
+        await overlay_service.validate_update(overlay, {"character_id": uuid7()})
     overlay_repo.find_by_token.return_value = overlay
     character_repo.get_by_id.return_value = None
     with pytest.raises(NotFoundError):
@@ -125,9 +120,7 @@ async def test_generation_trigger_and_session_validation_branches() -> None:
     char_repo = AsyncMock()
     anim_repo = AsyncMock()
     uow = AsyncMock()
-    generation_service = GenerationService(
-        generation_repo, char_repo, anim_repo, uow
-    )
+    generation_service = GenerationService(generation_repo, char_repo, anim_repo, uow)
     char_repo.find_by_id_for_user.return_value = character
     anim_repo.find_by_id_for_user.return_value = None
     generation = Generation(
@@ -140,9 +133,7 @@ async def test_generation_trigger_and_session_validation_branches() -> None:
     with pytest.raises(NotFoundError):
         await generation_service.validate_create(generation)
 
-    trigger_service = LiveTriggerService(
-        AsyncMock(), char_repo, anim_repo, uow
-    )
+    trigger_service = LiveTriggerService(AsyncMock(), char_repo, anim_repo, uow)
     trigger = LiveTrigger(
         id=uuid7(),
         user_id=user_id,
@@ -185,9 +176,7 @@ async def test_generation_trigger_and_session_validation_branches() -> None:
         token="b" * 32,
     )
     char_repo.find_by_id_for_user.return_value = character
-    await session_service.validate_update(
-        session, {"channel_id": channel_id}
-    )
+    await session_service.validate_update(session, {"channel_id": channel_id})
     char_repo.find_by_id_for_user.return_value = None
     with pytest.raises(NotFoundError):
         await session_service.validate_create(session)

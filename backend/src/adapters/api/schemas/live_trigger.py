@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
+from adapters.api.schemas import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.fields import (
     BoolField,
     DescriptionField,
@@ -28,11 +28,9 @@ class LiveTriggerCreateSchema(ApiSchema):
     is_enabled: BoolField = True
 
     @model_validator(mode="after")
-    def validate_action(self) -> "LiveTriggerCreateSchema":
+    def validate_action(self) -> LiveTriggerCreateSchema:
         if self.animation_id is None and self.line is None:
-            raise ValueError(
-                "Either animation_id or line must be provided"
-            )
+            raise ValueError("Either animation_id or line must be provided")
         return self
 
 
@@ -49,11 +47,9 @@ class UserLiveTriggerCreateSchema(ApiSchema):
     is_enabled: BoolField = True
 
     @model_validator(mode="after")
-    def validate_action(self) -> "UserLiveTriggerCreateSchema":
+    def validate_action(self) -> UserLiveTriggerCreateSchema:
         if self.animation_id is None and self.line is None:
-            raise ValueError(
-                "Either animation_id or line must be provided"
-            )
+            raise ValueError("Either animation_id or line must be provided")
         return self
 
 
@@ -81,12 +77,13 @@ class LiveTriggerUpdateSchema(PartialUpdateSchema):
     is_enabled: BoolField | None = None
 
     @model_validator(mode="after")
-    def validate_action(self) -> "LiveTriggerUpdateSchema":
-        if {"animation_id", "line"} <= self.model_fields_set:
-            if self.animation_id is None and self.line is None:
-                raise ValueError(
-                    "Either animation_id or line must be provided"
-                )
+    def validate_action(self) -> LiveTriggerUpdateSchema:
+        if (
+            {"animation_id", "line"} <= self.model_fields_set
+            and self.animation_id is None
+            and self.line is None
+        ):
+            raise ValueError("Either animation_id or line must be provided")
         return self
 
 

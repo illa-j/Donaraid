@@ -1,5 +1,5 @@
 from domain.entities import StreamSession
-from ports.services.owned import UserOwnedServiceInterface
+from ports.services import UserOwnedServiceInterface
 
 
 class StreamSessionServiceInterface(UserOwnedServiceInterface[StreamSession]):

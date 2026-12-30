@@ -1,3 +1,5 @@
+from enum import StrEnum
+
 from sqlalchemy import Enum
 
 from domain.enums import (
@@ -8,7 +10,7 @@ from domain.enums import (
 )
 
 
-def _values(enum: type) -> list[str]:
+def _values(enum: type[StrEnum]) -> list[str]:
     return [item.value for item in enum]
 
 

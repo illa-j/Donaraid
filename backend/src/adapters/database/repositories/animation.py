@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import AnimationModel, CharacterModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import Animation
 from domain.exceptions import DatabaseError
 from ports.repositories import AnimationRepositoryInterface
@@ -65,9 +65,7 @@ class AnimationRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to count user animations", cause=e) from e
 
-    async def find_public_by_id(
-        self, animation_id: UUID
-    ) -> Animation | None:
+    async def find_public_by_id(self, animation_id: UUID) -> Animation | None:
         try:
             model = await self.db.scalar(
                 select(AnimationModel)

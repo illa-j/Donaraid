@@ -2,7 +2,7 @@ from uuid import UUID
 
 from domain.entities import Wallet
 from domain.exceptions import NotFoundError
-from domain.services.crud import CrudService
+from domain.services import CrudService
 from ports.repositories import WalletRepositoryInterface
 from ports.services import WalletServiceInterface
 

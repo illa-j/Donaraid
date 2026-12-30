@@ -9,7 +9,7 @@ from adapters.database.models import (
     CollectionModel,
     collection_characters,
 )
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import Character, Collection
 from domain.exceptions import DatabaseError
 from ports.repositories import CollectionRepositoryInterface
@@ -47,9 +47,7 @@ class CollectionRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to count user collections", cause=e) from e
 
-    async def list_public(
-        self, skip: int = 0, limit: int = 100
-    ) -> list[Collection]:
+    async def list_public(self, skip: int = 0, limit: int = 100) -> list[Collection]:
         try:
             result = await self.db.scalars(
                 select(CollectionModel)
@@ -62,9 +60,7 @@ class CollectionRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list public collections", cause=e) from e
 
-    async def find_public_by_id(
-        self, collection_id: UUID
-    ) -> Collection | None:
+    async def find_public_by_id(self, collection_id: UUID) -> Collection | None:
         try:
             model = await self.db.scalar(
                 select(CollectionModel).where(
@@ -102,9 +98,7 @@ class CollectionRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to add character to collection", cause=e) from e
 
-    async def remove_character(
-        self, collection_id: UUID, character_id: UUID
-    ) -> bool:
+    async def remove_character(self, collection_id: UUID, character_id: UUID) -> bool:
         try:
             result = await self.db.execute(
                 delete(collection_characters)
@@ -164,9 +158,7 @@ class CollectionRepository(
                 "Failed to list public collection characters", cause=e
             ) from e
 
-    async def list_character_ids(
-        self, collection_id: UUID
-    ) -> list[UUID]:
+    async def list_character_ids(self, collection_id: UUID) -> list[UUID]:
         try:
             result = await self.db.scalars(
                 select(collection_characters.c.character_id).where(

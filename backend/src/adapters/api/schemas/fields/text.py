@@ -2,12 +2,12 @@ from typing import Annotated
 
 from pydantic import AfterValidator, Field
 
-from adapters.api.schemas.fields.validators import (
+from adapters.api.schemas.fields import (
     validate_admin_username,
     validate_email,
     validate_single_line,
-    validate_url_1024,
     validate_url_512,
+    validate_url_1024,
 )
 from domain.validators import AuthValidator
 

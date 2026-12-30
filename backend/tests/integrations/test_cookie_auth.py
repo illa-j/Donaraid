@@ -6,8 +6,7 @@ from adapters.api.main import API_PREFIX
 
 def _set_cookie_names(response: httpx.Response) -> set[str]:
     return {
-        header.split("=", 1)[0]
-        for header in response.headers.get_list("set-cookie")
+        header.split("=", 1)[0] for header in response.headers.get_list("set-cookie")
     }
 
 
@@ -26,9 +25,9 @@ async def test_login_sets_cookies_without_tokens_in_body(
     )
     assert response.status_code == 204
     assert response.content == b""
-    assert "access_token" not in response.headers.get(
-        "set-cookie", ""
-    ).lower().replace("donaraid_access", "")
+    assert "access_token" not in response.headers.get("set-cookie", "").lower().replace(
+        "donaraid_access", ""
+    )
     client.cookies.clear()
 
     names = _set_cookie_names(response)
@@ -44,9 +43,7 @@ async def test_login_sets_cookies_without_tokens_in_body(
     refresh = next(
         header for header in set_cookies if header.startswith("donaraid_refresh=")
     )
-    csrf = next(
-        header for header in set_cookies if header.startswith("donaraid_csrf=")
-    )
+    csrf = next(header for header in set_cookies if header.startswith("donaraid_csrf="))
     assert "HttpOnly" in access
     assert "HttpOnly" in refresh
     assert "HttpOnly" not in csrf
@@ -82,9 +79,7 @@ async def test_user_and_admin_cookie_names_are_isolated(
     assert (
         await client.get(f"{API_PREFIX}/admins/me", cookies=user_cookies)
     ).status_code == 401
-    assert (
-        await client.get(f"{API_PREFIX}/users/me")
-    ).status_code == 401
+    assert (await client.get(f"{API_PREFIX}/users/me")).status_code == 401
     assert (
         await client.get(
             f"{API_PREFIX}/users/me",
@@ -98,20 +93,13 @@ async def test_refresh_rotates_cookies_and_clears_on_failure(
     login_user,
 ) -> None:
     cookies, _ = await login_user(4301, "Alice")
-    refreshed = await client.post(
-        f"{API_PREFIX}/users/auth/refresh", cookies=cookies
-    )
+    refreshed = await client.post(f"{API_PREFIX}/users/auth/refresh", cookies=cookies)
     assert refreshed.status_code == 204
     new_cookies = dict(refreshed.cookies)
     client.cookies.clear()
-    assert (
-        new_cookies["donaraid_refresh"]
-        != cookies["donaraid_refresh"]
-    )
+    assert new_cookies["donaraid_refresh"] != cookies["donaraid_refresh"]
 
-    reused = await client.post(
-        f"{API_PREFIX}/users/auth/refresh", cookies=cookies
-    )
+    reused = await client.post(f"{API_PREFIX}/users/auth/refresh", cookies=cookies)
     assert reused.status_code == 401
     assert "Max-Age=0" in " ".join(reused.headers.get_list("set-cookie"))
     assert reused.headers["cache-control"] == "no-store"
@@ -126,15 +114,11 @@ async def test_logout_clears_cookies_and_revokes_refresh(
     login_user,
 ) -> None:
     cookies, _ = await login_user(4401, "Alice")
-    logout = await client.post(
-        f"{API_PREFIX}/users/auth/logout", cookies=cookies
-    )
+    logout = await client.post(f"{API_PREFIX}/users/auth/logout", cookies=cookies)
     assert logout.status_code == 204
     assert "Max-Age=0" in " ".join(logout.headers.get_list("set-cookie"))
     assert (
-        await client.post(
-            f"{API_PREFIX}/users/auth/refresh", cookies=cookies
-        )
+        await client.post(f"{API_PREFIX}/users/auth/refresh", cookies=cookies)
     ).status_code == 401
 
 
@@ -154,9 +138,7 @@ async def test_csrf_required_for_cookie_authenticated_mutations(
     cookies = dict(login.cookies)
     raw_client.cookies.clear()
 
-    ok_get = await raw_client.get(
-        f"{API_PREFIX}/users/me", cookies=cookies
-    )
+    ok_get = await raw_client.get(f"{API_PREFIX}/users/me", cookies=cookies)
     assert ok_get.status_code == 200
 
     no_header = await raw_client.post(
@@ -205,10 +187,7 @@ async def test_cors_preflight_allows_configured_origin(
         },
     )
     assert preflight.status_code == 200
-    assert (
-        preflight.headers["access-control-allow-origin"]
-        == "http://localhost:3000"
-    )
+    assert preflight.headers["access-control-allow-origin"] == "http://localhost:3000"
     assert preflight.headers["access-control-allow-credentials"] == "true"
 
     disallowed = await client.options(

@@ -84,9 +84,7 @@ async def _create_channel(
     )
 
 
-async def _create_overlay(
-    db: DatabaseManager, user_id, character_id
-) -> Overlay:
+async def _create_overlay(db: DatabaseManager, user_id, character_id) -> Overlay:
     return await OverlayRepository(db).create(
         Overlay(
             id=uuid7(),
@@ -130,15 +128,10 @@ async def test_live_channel_repository(db: DatabaseManager) -> None:
     channel = await _create_channel(db, user.id)
 
     assert (
-        await channels.find_by_external_id(
-            LivePlatform.TIKTOK_LIVE, "channel-1"
-        )
+        await channels.find_by_external_id(LivePlatform.TIKTOK_LIVE, "channel-1")
         == channel
     )
-    assert (
-        await channels.find_by_external_id(LivePlatform.YOUTUBE, "channel-1")
-        is None
-    )
+    assert await channels.find_by_external_id(LivePlatform.YOUTUBE, "channel-1") is None
     assert await channels.find_by_id_for_user(channel.id, user.id) == channel
     assert await channels.find_by_id_for_user(channel.id, other.id) is None
     assert [item.id for item in await channels.list_by_user(user.id)] == [channel.id]
@@ -190,20 +183,18 @@ async def test_stream_session_repository(db: DatabaseManager) -> None:
     channel = await _create_channel(db, user.id)
     overlay = await _create_overlay(db, user.id, character.id)
     sessions = StreamSessionRepository(db)
-    session = await _create_session(
-        db, user.id, channel.id, overlay.id, character.id
-    )
+    session = await _create_session(db, user.id, channel.id, overlay.id, character.id)
 
-    assert await sessions.find_by_external_stream_id(
-        LivePlatform.TIKTOK_LIVE, "stream-1"
-    ) == session
-    assert await sessions.find_by_external_stream_id(
-        LivePlatform.YOUTUBE, "stream-1"
-    ) is None
+    assert (
+        await sessions.find_by_external_stream_id(LivePlatform.TIKTOK_LIVE, "stream-1")
+        == session
+    )
+    assert (
+        await sessions.find_by_external_stream_id(LivePlatform.YOUTUBE, "stream-1")
+        is None
+    )
     assert await sessions.find_active_for_overlay(overlay.id) is None
-    assert [item.id for item in await sessions.list_by_user(user.id)] == [
-        session.id
-    ]
+    assert [item.id for item in await sessions.list_by_user(user.id)] == [session.id]
     assert await sessions.list_by_user(user.id, status=StreamStatus.LIVE) == []
 
     started_at = datetime.now(UTC)
@@ -365,9 +356,7 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
     character = await _create_character(db, user.id)
     channel = await _create_channel(db, user.id)
     overlay = await _create_overlay(db, user.id, character.id)
-    session = await _create_session(
-        db, user.id, channel.id, overlay.id, character.id
-    )
+    session = await _create_session(db, user.id, channel.id, overlay.id, character.id)
     trigger = await LiveTriggerRepository(db).create(
         LiveTrigger(
             id=uuid7(),
@@ -433,9 +422,7 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
     )
 
     assert await events.get_by_id(gift_event.id) == gift_event
-    assert (
-        await events.find_by_external_event_id(session.id, "event-1") == gift_event
-    )
+    assert await events.find_by_external_event_id(session.id, "event-1") == gift_event
     assert await events.find_by_external_event_id(session.id, "missing") is None
 
     session_events = await events.list_by_session(session.id)
@@ -450,9 +437,7 @@ async def test_live_event_repository(db: DatabaseManager) -> None:
             session.id, event_type=LiveEventType.PAID_SUBSCRIPTION
         )
     ] == [paid_event.id]
-    assert await events.list_by_session(
-        session.id, status=LiveEventStatus.PLAYED
-    ) == []
+    assert await events.list_by_session(session.id, status=LiveEventStatus.PLAYED) == []
 
     processed_at = datetime.now(UTC)
     assert (

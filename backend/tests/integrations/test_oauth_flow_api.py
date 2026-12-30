@@ -119,16 +119,20 @@ async def test_telegram_oauth_start_and_callback(
         follow_redirects=False,
     )
     assert start.status_code == 302
-    assert start.headers["location"].startswith(
-        "https://oauth.telegram.org/auth"
-    )
+    assert start.headers["location"].startswith("https://oauth.telegram.org/auth")
     state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
     assert start.cookies["donaraid_oauth_state"] == state
     client.cookies.clear()
 
     bad_state = await client.get(
         f"{API_PREFIX}/users/auth/telegram/callback",
-        params={"id": 5501, "first_name": "Alice", "auth_date": 0, "hash": "a" * 64, "state": "wrong"},
+        params={
+            "id": 5501,
+            "first_name": "Alice",
+            "auth_date": 0,
+            "hash": "a" * 64,
+            "state": "wrong",
+        },
         cookies={"donaraid_oauth_state": state},
         follow_redirects=False,
     )
@@ -203,13 +207,11 @@ async def test_oauth_error_edges(
         f"{API_PREFIX}/users/auth/telegram/start",
         follow_redirects=False,
     )
-    telegram_state = parse_qs(
-        urlparse(telegram_start.headers["location"]).query
-    )["state"][0]
+    telegram_state = parse_qs(urlparse(telegram_start.headers["location"]).query)[
+        "state"
+    ][0]
     client.cookies.clear()
-    app.dependency_overrides[get_telegram_verifier] = (
-        lambda: FailingTelegramVerifier()
-    )
+    app.dependency_overrides[get_telegram_verifier] = lambda: FailingTelegramVerifier()
     failed_telegram_callback = await client.get(
         f"{API_PREFIX}/users/auth/telegram/callback",
         params={

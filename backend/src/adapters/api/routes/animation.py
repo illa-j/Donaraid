@@ -1,8 +1,8 @@
 from uuid import UUID, uuid7
 
 from adapters.api.dependencies import get_animation_service, get_current_admin
-from adapters.api.routes.crud import create_crud_router, create_user_crud_router
-from adapters.api.schemas.animation import (
+from adapters.api.routes import create_crud_router, create_user_crud_router
+from adapters.api.schemas import (
     AnimationCreateSchema,
     AnimationSchema,
     AnimationUpdateSchema,
@@ -15,9 +15,7 @@ def _build_animation(payload: AnimationCreateSchema) -> Animation:
     return Animation(id=uuid7(), **payload.model_dump())
 
 
-def _build_user_animation(
-    payload: UserAnimationCreateSchema, _: UUID
-) -> Animation:
+def _build_user_animation(payload: UserAnimationCreateSchema, _: UUID) -> Animation:
     return Animation(id=uuid7(), **payload.model_dump())
 
 

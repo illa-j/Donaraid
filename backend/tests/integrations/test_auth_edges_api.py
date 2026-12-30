@@ -64,13 +64,9 @@ async def test_user_access_token_invalid_expired_and_deleted(
     assert blocked_resource.status_code == 403
 
     assert (
-        await client.delete(
-            f"{API_PREFIX}/users/{user_id}", cookies=admin_cookies
-        )
+        await client.delete(f"{API_PREFIX}/users/{user_id}", cookies=admin_cookies)
     ).status_code == 204
-    deleted_user = await client.get(
-        f"{API_PREFIX}/users/me", cookies=user_cookies
-    )
+    deleted_user = await client.get(f"{API_PREFIX}/users/me", cookies=user_cookies)
     assert deleted_user.status_code == 401
 
 
@@ -190,9 +186,7 @@ async def test_admin_refresh_and_update_edges(
             },
         )
     ).status_code == 401
-    assert (
-        await client.post(f"{API_PREFIX}/admins/logout")
-    ).status_code == 204
+    assert (await client.post(f"{API_PREFIX}/admins/logout")).status_code == 204
 
     moderator = await client.post(
         f"{API_PREFIX}/admins",
@@ -230,9 +224,7 @@ async def test_admin_refresh_and_update_edges(
     assert updated.status_code == 200
     assert updated.json()["is_owner"] is True
     assert (
-        await client.post(
-            f"{API_PREFIX}/admins/refresh", cookies=moderator_cookies
-        )
+        await client.post(f"{API_PREFIX}/admins/refresh", cookies=moderator_cookies)
     ).status_code == 401
     relogin = await client.post(
         f"{API_PREFIX}/admins/login",
@@ -241,8 +233,6 @@ async def test_admin_refresh_and_update_edges(
     assert relogin.status_code == 204
     new_cookies = dict(relogin.cookies)
     client.cookies.clear()
-    new_me = await client.get(
-        f"{API_PREFIX}/admins/me", cookies=new_cookies
-    )
+    new_me = await client.get(f"{API_PREFIX}/admins/me", cookies=new_cookies)
     assert new_me.status_code == 200
     assert new_me.json()["is_owner"] is True

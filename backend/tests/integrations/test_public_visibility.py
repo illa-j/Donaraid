@@ -1,15 +1,15 @@
 from uuid import UUID
 
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.main import API_PREFIX
+from adapters.database import DatabaseManager
 from adapters.database.repositories import CollectionRepository
 
 
 async def test_public_visibility_for_characters_animations_and_collections(
     client: httpx.AsyncClient,
-    db_session: AsyncSession,
+    db: DatabaseManager,
     login_user,
     create_character,
     create_animation,
@@ -47,24 +47,20 @@ async def test_public_visibility_for_characters_animations_and_collections(
     assert private_collection_response.status_code == 201
     private_collection = private_collection_response.json()
 
-    collections = CollectionRepository(db_session)
+    collections = CollectionRepository(db)
     assert await collections.add_character(
         UUID(public_collection["id"]), UUID(public_character["id"])
     )
     assert await collections.add_character(
         UUID(public_collection["id"]), UUID(private_character["id"])
     )
-    await db_session.commit()
+    await db.commit()
 
     characters = await client.get(f"{API_PREFIX}/public/characters")
     assert characters.status_code == 200
-    assert {item["id"] for item in characters.json()} == {
-        public_character["id"]
-    }
+    assert {item["id"] for item in characters.json()} == {public_character["id"]}
     assert (
-        await client.get(
-            f"{API_PREFIX}/public/characters/{private_character['id']}"
-        )
+        await client.get(f"{API_PREFIX}/public/characters/{private_character['id']}")
     ).status_code == 404
     public_character_response = await client.get(
         f"{API_PREFIX}/public/characters/{public_character['id']}"
@@ -75,36 +71,26 @@ async def test_public_visibility_for_characters_animations_and_collections(
         f"{API_PREFIX}/public/characters/{public_character['id']}/animations"
     )
     assert public_animations.status_code == 200
-    assert [item["id"] for item in public_animations.json()] == [
-        public_animation["id"]
-    ]
+    assert [item["id"] for item in public_animations.json()] == [public_animation["id"]]
     assert (
         await client.get(
             f"{API_PREFIX}/public/characters/{private_character['id']}/animations"
         )
     ).status_code == 404
     assert (
-        await client.get(
-            f"{API_PREFIX}/public/animations/{public_animation['id']}"
-        )
+        await client.get(f"{API_PREFIX}/public/animations/{public_animation['id']}")
     ).status_code == 200
     assert (
-        await client.get(
-            f"{API_PREFIX}/public/animations/{private_animation['id']}"
-        )
+        await client.get(f"{API_PREFIX}/public/animations/{private_animation['id']}")
     ).status_code == 404
 
-    collections_response = await client.get(
-        f"{API_PREFIX}/public/collections"
-    )
+    collections_response = await client.get(f"{API_PREFIX}/public/collections")
     assert collections_response.status_code == 200
     assert [item["id"] for item in collections_response.json()] == [
         public_collection["id"]
     ]
     assert (
-        await client.get(
-            f"{API_PREFIX}/public/collections/{private_collection['id']}"
-        )
+        await client.get(f"{API_PREFIX}/public/collections/{private_collection['id']}")
     ).status_code == 404
     detail = await client.get(
         f"{API_PREFIX}/public/collections/{public_collection['id']}"
@@ -121,12 +107,8 @@ async def test_public_visibility_for_characters_animations_and_collections(
     )
     assert hidden.status_code == 200
     assert (
-        await client.get(
-            f"{API_PREFIX}/public/characters/{public_character['id']}"
-        )
+        await client.get(f"{API_PREFIX}/public/characters/{public_character['id']}")
     ).status_code == 404
     assert (
-        await client.get(
-            f"{API_PREFIX}/public/animations/{public_animation['id']}"
-        )
+        await client.get(f"{API_PREFIX}/public/animations/{public_animation['id']}")
     ).status_code == 404

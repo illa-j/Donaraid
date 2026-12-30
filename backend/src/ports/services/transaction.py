@@ -3,7 +3,7 @@ from uuid import UUID
 
 from domain.entities import Transaction
 from domain.enums import TransactionType
-from ports.services.crud import CrudServiceInterface
+from ports.services import CrudServiceInterface
 
 
 class TransactionServiceInterface(CrudServiceInterface[Transaction]):

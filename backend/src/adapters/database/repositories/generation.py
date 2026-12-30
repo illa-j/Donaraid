@@ -5,7 +5,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import GenerationModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import Generation
 from domain.enums import GenerationStatus, GenerationType
 from domain.exceptions import DatabaseError
@@ -52,13 +52,9 @@ class GenerationRepository(
             )
             return model.to_entity() if model else None
         except SQLAlchemyError as e:
-            raise DatabaseError(
-                "Failed to find user generation", cause=e
-            ) from e
+            raise DatabaseError("Failed to find user generation", cause=e) from e
 
-    async def find_by_runpod_job_id(
-        self, runpod_job_id: str
-    ) -> Generation | None:
+    async def find_by_runpod_job_id(self, runpod_job_id: str) -> Generation | None:
         try:
             model = await self.db.scalar(
                 select(GenerationModel).where(

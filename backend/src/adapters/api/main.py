@@ -3,6 +3,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from guard import SecurityConfig, SecurityMiddleware
+from guard.lifespan import make_lifespan
 
 from adapters.api.routes import (
     admin_router,
@@ -26,12 +29,11 @@ from adapters.api.routes import (
     public_router,
     stream_session_router,
     stream_session_user_router,
-    telegram_webhook_router,
     transaction_router,
     user_router,
     wallet_router,
 )
-from adapters.api.security import CSRFMiddleware
+from adapters.api.security import CSRFMiddleware, build_security_config
 from adapters.payments import close_telegram_stars_payments
 from adapters.settings import settings
 
@@ -44,12 +46,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await close_telegram_stars_payments()
 
 
-def create_app() -> FastAPI:
+def create_app(*, security_config: SecurityConfig | None = None) -> FastAPI:
+    security_settings = settings.SECURITY_SETTINGS
+    if security_config is None and security_settings.SECURITY_ENABLED:
+        security_config = build_security_config()
+    expose_docs = security_settings.SECURITY_EXPOSE_DOCS
+    app_lifespan = make_lifespan(lifespan) if security_config is not None else lifespan
     app = FastAPI(
         title="Donaraid API",
         version="0.1.0",
-        lifespan=lifespan,
+        lifespan=app_lifespan,
+        docs_url="/docs" if expose_docs else None,
+        redoc_url="/redoc" if expose_docs else None,
+        openapi_url="/openapi.json" if expose_docs else None,
     )
+    app.state.security_config = security_config
     app.add_middleware(CSRFMiddleware)
     origins = settings.COOKIE_SETTINGS.frontend_origins
     if origins:
@@ -59,6 +70,14 @@ def create_app() -> FastAPI:
             allow_credentials=True,
             allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
             allow_headers=["Content-Type", "X-CSRF-Token"],
+        )
+    if security_config is not None:
+        app.add_middleware(SecurityMiddleware, config=security_config)
+    allowed_hosts = security_settings.allowed_hosts
+    if allowed_hosts:
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=allowed_hosts,
         )
     routers = [
         admin_router,
@@ -79,7 +98,6 @@ def create_app() -> FastAPI:
         generation_router,
         wallet_router,
         payment_router,
-        telegram_webhook_router,
         transaction_router,
         live_channel_router,
         overlay_router,

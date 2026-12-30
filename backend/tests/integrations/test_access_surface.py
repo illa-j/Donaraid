@@ -25,19 +25,11 @@ async def test_admin_routes_and_user_routes_are_separated(
         admin_path = f"{API_PREFIX}/{resource}"
         me_path = f"{API_PREFIX}/users/me/{resource}"
         assert (await client.get(admin_path)).status_code == 401
-        assert (
-            await client.get(admin_path, cookies=user_cookies)
-        ).status_code == 401
-        assert (
-            await client.get(admin_path, cookies=admin_cookies)
-        ).status_code == 200
+        assert (await client.get(admin_path, cookies=user_cookies)).status_code == 401
+        assert (await client.get(admin_path, cookies=admin_cookies)).status_code == 200
         assert (await client.get(me_path)).status_code == 401
-        assert (
-            await client.get(me_path, cookies=admin_cookies)
-        ).status_code == 401
-        assert (
-            await client.get(me_path, cookies=user_cookies)
-        ).status_code == 200
+        assert (await client.get(me_path, cookies=admin_cookies)).status_code == 401
+        assert (await client.get(me_path, cookies=user_cookies)).status_code == 200
 
     public_paths = [
         f"{API_PREFIX}/public/characters",

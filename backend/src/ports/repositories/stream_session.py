@@ -4,7 +4,7 @@ from uuid import UUID
 
 from domain.entities import StreamSession
 from domain.enums import LivePlatform, StreamStatus
-from ports.repositories.owned import UserOwnedRepositoryInterface
+from ports.repositories import UserOwnedRepositoryInterface
 
 
 class StreamSessionRepositoryInterface(UserOwnedRepositoryInterface[StreamSession]):

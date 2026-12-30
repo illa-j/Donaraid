@@ -15,7 +15,7 @@ from domain.exceptions import (
     ValidationError,
 )
 from domain.security import TokenManager
-from domain.services.crud import CrudService
+from domain.services import CrudService
 from ports.repositories import (
     UnitOfWorkInterface,
     UserRefreshTokenRepositoryInterface,
@@ -62,19 +62,15 @@ class UserService(CrudService[User], UserServiceInterface):
 
     async def _create_with_wallet(self, user: User) -> User:
         if user.telegram_id is None and user.google_sub is None:
-            raise ValidationError(
-                "identity", "At least one sign-in method is required"
-            )
+            raise ValidationError("identity", "At least one sign-in method is required")
         if (
             user.telegram_id is not None
-            and await self.repository.find_by_telegram_id(user.telegram_id)
-            is not None
+            and await self.repository.find_by_telegram_id(user.telegram_id) is not None
         ):
             raise ConflictError("Telegram account is already linked to another user")
         if (
             user.google_sub is not None
-            and await self.repository.find_by_google_sub(user.google_sub)
-            is not None
+            and await self.repository.find_by_google_sub(user.google_sub) is not None
         ):
             raise ConflictError("Google account is already linked to another user")
         created = await self.repository.create(user)
@@ -82,6 +78,56 @@ class UserService(CrudService[User], UserServiceInterface):
             Wallet(id=uuid7(), user_id=created.id, balance=0)
         )
         return created
+
+    async def ensure_bot_user(self, data: TelegramUserData) -> User:
+        existing = await self.repository.find_by_telegram_id(data.telegram_id)
+        if existing is not None:
+            if existing.is_blocked:
+                raise AccountBlockedError()
+            updates: dict[str, object] = {}
+            for field_name in (
+                "first_name",
+                "username",
+                "last_name",
+                "language_code",
+            ):
+                value = getattr(data, field_name)
+                if value is not None and getattr(existing, field_name) != value:
+                    updates[field_name] = value
+            if not updates:
+                return existing
+            try:
+                updated = await self.repository.update(existing, **updates)
+                await self.uow.commit()
+                return updated
+            except Exception:
+                await self.uow.rollback()
+                raise
+
+        user = User(
+            id=uuid7(),
+            first_name=data.first_name,
+            telegram_id=data.telegram_id,
+            username=data.username,
+            last_name=data.last_name,
+            language_code=data.language_code,
+            photo_url=data.photo_url,
+        )
+        try:
+            created = await self._create_with_wallet(user)
+            await self.uow.commit()
+            return created
+        except ConflictError:
+            await self.uow.rollback()
+            concurrent = await self.repository.find_by_telegram_id(data.telegram_id)
+            if concurrent is None:
+                raise
+            if concurrent.is_blocked:
+                raise AccountBlockedError() from None
+            return concurrent
+        except Exception:
+            await self.uow.rollback()
+            raise
 
     async def create(self, user: User) -> User:
         try:
@@ -195,14 +241,10 @@ class UserService(CrudService[User], UserServiceInterface):
 
         user = self._require_active(await self.repository.get_by_id(user_id))
         try:
-            if not await self.refresh_token_repository.delete_by_token(
-                refresh_token
-            ):
+            if not await self.refresh_token_repository.delete_by_token(refresh_token):
                 await self.refresh_token_repository.delete_by_user_id(user_id)
                 await self.uow.commit()
-                raise InvalidRefreshTokenError(
-                    "Refresh token has already been used"
-                )
+                raise InvalidRefreshTokenError("Refresh token has already been used")
             tokens = await self._issue_tokens(user)
             await self.uow.commit()
             return tokens

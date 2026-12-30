@@ -2,7 +2,7 @@ from uuid import UUID
 
 from domain.entities import Character, Collection
 from domain.exceptions import NotFoundError
-from domain.services.owned import UserOwnedService
+from domain.services import UserOwnedService
 from ports.repositories import (
     CharacterRepositoryInterface,
     CollectionRepositoryInterface,
@@ -13,9 +13,7 @@ from ports.services import CollectionServiceInterface
 _MISSING = object()
 
 
-class CollectionService(
-    UserOwnedService[Collection], CollectionServiceInterface
-):
+class CollectionService(UserOwnedService[Collection], CollectionServiceInterface):
     repository: CollectionRepositoryInterface
 
     def __init__(
@@ -33,9 +31,7 @@ class CollectionService(
         )
         return collection
 
-    async def _enrich_many(
-        self, collections: list[Collection]
-    ) -> list[Collection]:
+    async def _enrich_many(self, collections: list[Collection]) -> list[Collection]:
         return [await self._enrich(item) for item in collections]
 
     async def _require_accessible_character(
@@ -51,19 +47,11 @@ class CollectionService(
     async def get(self, record_id: UUID) -> Collection:
         return await self._enrich(await super().get(record_id))
 
-    async def get_for_user(
-        self, user_id: UUID, record_id: UUID
-    ) -> Collection:
-        return await self._enrich(
-            await super().get_for_user(user_id, record_id)
-        )
+    async def get_for_user(self, user_id: UUID, record_id: UUID) -> Collection:
+        return await self._enrich(await super().get_for_user(user_id, record_id))
 
-    async def list(
-        self, skip: int = 0, limit: int = 100
-    ) -> list[Collection]:
-        return await self._enrich_many(
-            await super().list(skip=skip, limit=limit)
-        )
+    async def list(self, skip: int = 0, limit: int = 100) -> list[Collection]:
+        return await self._enrich_many(await super().list(skip=skip, limit=limit))
 
     async def list_for_user(
         self, user_id: UUID, skip: int = 0, limit: int = 100
@@ -72,9 +60,7 @@ class CollectionService(
             await super().list_for_user(user_id, skip=skip, limit=limit)
         )
 
-    async def list_public(
-        self, skip: int = 0, limit: int = 100
-    ) -> list[Collection]:
+    async def list_public(self, skip: int = 0, limit: int = 100) -> list[Collection]:
         return await self._enrich_many(
             await self.repository.list_public(skip=skip, limit=limit)
         )
@@ -104,15 +90,11 @@ class CollectionService(
                 entity.user_id,
             )
 
-    async def _persist_update(
-        self, entity: Collection, **fields: object
-    ) -> Collection:
+    async def _persist_update(self, entity: Collection, **fields: object) -> Collection:
         character_ids = fields.pop("character_ids", _MISSING)
         try:
             updated = (
-                await self.repository.update(entity, **fields)
-                if fields
-                else entity
+                await self.repository.update(entity, **fields) if fields else entity
             )
             if character_ids is not _MISSING and character_ids is not None:
                 await self.repository.replace_characters(
@@ -129,9 +111,7 @@ class CollectionService(
         self, collection_id: UUID, character_id: UUID
     ) -> Collection:
         collection = await self.get(collection_id)
-        await self._require_accessible_character(
-            character_id, collection.user_id
-        )
+        await self._require_accessible_character(character_id, collection.user_id)
         try:
             await self.repository.add_character(collection_id, character_id)
             await self.uow.commit()
@@ -155,7 +135,7 @@ class CollectionService(
     async def add_character_for_user(
         self, user_id: UUID, collection_id: UUID, character_id: UUID
     ) -> Collection:
-        collection = await self.get_for_user(user_id, collection_id)
+        await self.get_for_user(user_id, collection_id)
         await self._require_accessible_character(character_id, user_id)
         try:
             await self.repository.add_character(collection_id, character_id)

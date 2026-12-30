@@ -1,11 +1,14 @@
 from abc import abstractmethod
 from uuid import UUID
 
-from domain.entities import TokenResponse, User
-from ports.services.crud import CrudServiceInterface
+from domain.entities import TelegramUserData, TokenResponse, User
+from ports.services import CrudServiceInterface
 
 
 class UserServiceInterface(CrudServiceInterface[User]):
+    @abstractmethod
+    async def ensure_bot_user(self, data: TelegramUserData) -> User: ...
+
     @abstractmethod
     async def login_telegram(self, payload: dict) -> TokenResponse: ...
 

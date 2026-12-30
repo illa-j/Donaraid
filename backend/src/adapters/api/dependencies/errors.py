@@ -24,9 +24,7 @@ def domain_error_to_http(exc: DomainError) -> HTTPException:
     if isinstance(exc, ForbiddenError):
         return HTTPException(status_code=403, detail=exc.message)
     if isinstance(exc, PaymentProviderError):
-        return HTTPException(
-            status_code=502, detail="Payment provider unavailable"
-        )
+        return HTTPException(status_code=502, detail="Payment provider unavailable")
     if isinstance(exc, DatabaseError):
         return HTTPException(status_code=500, detail="Internal server error")
     return HTTPException(status_code=400, detail=exc.message)

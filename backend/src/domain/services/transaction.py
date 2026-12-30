@@ -2,7 +2,7 @@ from uuid import UUID
 
 from domain.entities import Transaction
 from domain.enums import TransactionType
-from domain.services.crud import CrudService
+from domain.services import CrudService
 from ports.repositories import TransactionRepositoryInterface
 from ports.services import TransactionServiceInterface
 

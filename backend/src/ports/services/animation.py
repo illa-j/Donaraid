@@ -2,7 +2,7 @@ from abc import abstractmethod
 from uuid import UUID
 
 from domain.entities import Animation
-from ports.services.owned import UserOwnedServiceInterface
+from ports.services import UserOwnedServiceInterface
 
 
 class AnimationServiceInterface(UserOwnedServiceInterface[Animation]):

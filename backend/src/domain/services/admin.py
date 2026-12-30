@@ -8,7 +8,7 @@ from domain.exceptions import (
     InvalidRefreshTokenError,
 )
 from domain.security import TokenManager
-from domain.services.crud import CrudService
+from domain.services import CrudService
 from domain.validators import AuthValidator, TextValidator
 from ports.repositories import (
     AdminRefreshTokenRepositoryInterface,
@@ -80,9 +80,7 @@ class AdminService(CrudService[Admin], AdminServiceInterface):
             fields["username"] = normalized
         if raw_password is not None:
             AuthValidator.validate_password_strength(raw_password)
-            fields["hashed_password"] = self.password_hasher.hash_password(
-                raw_password
-            )
+            fields["hashed_password"] = self.password_hasher.hash_password(raw_password)
             revoke_tokens = True
         if is_owner is not None:
             fields["is_owner"] = is_owner
@@ -127,9 +125,7 @@ class AdminService(CrudService[Admin], AdminServiceInterface):
         if (
             admin is None
             or not admin.hashed_password
-            or not self.password_hasher.verify_password(
-                password, admin.hashed_password
-            )
+            or not self.password_hasher.verify_password(password, admin.hashed_password)
         ):
             raise InvalidCredentialsError()
 
@@ -173,14 +169,10 @@ class AdminService(CrudService[Admin], AdminServiceInterface):
             raise InvalidRefreshTokenError()
 
         try:
-            if not await self.refresh_token_repository.delete_by_token(
-                refresh_token
-            ):
+            if not await self.refresh_token_repository.delete_by_token(refresh_token):
                 await self.refresh_token_repository.delete_by_admin_id(admin_id)
                 await self.uow.commit()
-                raise InvalidRefreshTokenError(
-                    "Refresh token has already been used"
-                )
+                raise InvalidRefreshTokenError("Refresh token has already been used")
             tokens = await self._issue_tokens(admin)
             await self.uow.commit()
             return tokens
@@ -192,9 +184,7 @@ class AdminService(CrudService[Admin], AdminServiceInterface):
 
     async def logout(self, refresh_token: str) -> bool:
         try:
-            deleted = await self.refresh_token_repository.delete_by_token(
-                refresh_token
-            )
+            deleted = await self.refresh_token_repository.delete_by_token(refresh_token)
             await self.uow.commit()
             return deleted
         except Exception:
@@ -208,11 +198,8 @@ class AdminService(CrudService[Admin], AdminServiceInterface):
         new_password: str,
     ) -> None:
         admin = await self.get(admin_id)
-        if (
-            not admin.hashed_password
-            or not self.password_hasher.verify_password(
-                current_password, admin.hashed_password
-            )
+        if not admin.hashed_password or not self.password_hasher.verify_password(
+            current_password, admin.hashed_password
         ):
             raise InvalidCredentialsError("Current password is incorrect")
         AuthValidator.validate_password_strength(new_password)

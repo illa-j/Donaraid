@@ -1,9 +1,8 @@
 from abc import abstractmethod
-from uuid import UUID
 
 from domain.entities import LiveChannel
 from domain.enums import LivePlatform
-from ports.repositories.owned import UserOwnedRepositoryInterface
+from ports.repositories import UserOwnedRepositoryInterface
 
 
 class LiveChannelRepositoryInterface(UserOwnedRepositoryInterface[LiveChannel]):

@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
+from adapters.api.schemas import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.fields import (
     BigIntField,
     DescriptionField,
@@ -12,18 +12,14 @@ from adapters.api.schemas.fields import (
 from domain.enums import TransactionType
 
 
-def _validate_amount_for_type(
-    transaction_type: TransactionType, amount: int
-) -> None:
+def _validate_amount_for_type(transaction_type: TransactionType, amount: int) -> None:
     if transaction_type in (
         TransactionType.TOP_UP,
         TransactionType.REFUND,
         TransactionType.BONUS,
     ):
         if amount <= 0:
-            raise ValueError(
-                f"{transaction_type.value} amount must be positive"
-            )
+            raise ValueError(f"{transaction_type.value} amount must be positive")
     elif transaction_type is TransactionType.SPEND:
         if amount >= 0:
             raise ValueError("spend amount must be negative")
@@ -41,7 +37,7 @@ class TransactionCreateSchema(ApiSchema):
     generation_id: UUID | None = None
 
     @model_validator(mode="after")
-    def validate_amount(self) -> "TransactionCreateSchema":
+    def validate_amount(self) -> TransactionCreateSchema:
         _validate_amount_for_type(self.type, self.amount)
         return self
 
@@ -57,7 +53,7 @@ class TransactionUpdateSchema(PartialUpdateSchema):
     generation_id: UUID | None = None
 
     @model_validator(mode="after")
-    def validate_amount(self) -> "TransactionUpdateSchema":
+    def validate_amount(self) -> TransactionUpdateSchema:
         fields = self.model_fields_set
         if "amount" in fields and self.amount == 0:
             raise ValueError("amount cannot be zero")
@@ -81,6 +77,6 @@ class TransactionSchema(ApiSchema):
     updated_at: datetime | None = None
 
     @model_validator(mode="after")
-    def validate_amount(self) -> "TransactionSchema":
+    def validate_amount(self) -> TransactionSchema:
         _validate_amount_for_type(self.type, self.amount)
         return self

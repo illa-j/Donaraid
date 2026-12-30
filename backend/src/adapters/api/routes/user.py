@@ -25,24 +25,20 @@ from adapters.api.dependencies import (
     get_user_service,
     get_wallet_service,
 )
-from adapters.api.routes.crud import domain_error_to_http
-from adapters.api.schemas.auth import (
+from adapters.api.routes import domain_error_to_http
+from adapters.api.schemas import (
     GoogleAuthSchema,
-    TelegramAuthSchema,
-)
-from adapters.api.schemas.payment import (
     PaymentSchema,
     StarsInvoiceCreateSchema,
     StarsInvoiceSchema,
-)
-from adapters.api.schemas.transaction import TransactionSchema
-from adapters.api.schemas.user import (
+    TelegramAuthSchema,
+    TransactionSchema,
     UserCreateSchema,
     UserProfileUpdateSchema,
     UserSchema,
     UserUpdateSchema,
+    WalletSchema,
 )
-from adapters.api.schemas.wallet import WalletSchema
 from adapters.api.security import (
     OAUTH_STATE_COOKIE,
     USER_REFRESH_COOKIE,
@@ -68,14 +64,10 @@ async def login_telegram(
     payload: TelegramAuthSchema,
     response: Response,
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
 ) -> Response:
     try:
-        tokens = await service.login_telegram(
-            payload.model_dump(exclude_none=True)
-        )
+        tokens = await service.login_telegram(payload.model_dump(exclude_none=True))
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
     cookie_manager.set_user_cookies(response, tokens)
@@ -89,9 +81,7 @@ async def login_google(
     payload: GoogleAuthSchema,
     response: Response,
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
 ) -> Response:
     try:
         tokens = await service.login_google(payload.credential)
@@ -115,12 +105,8 @@ def _oauth_state_error(cookie_manager: AuthCookieManager) -> Response:
 
 @router.get("/auth/google/start", status_code=status.HTTP_302_FOUND)
 async def google_auth_start(
-    oauth_client: Annotated[
-        GoogleOAuthClient, Depends(get_google_oauth_client)
-    ],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
+    oauth_client: Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)],
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
 ) -> Response:
     state = secrets.token_urlsafe(32)
     try:
@@ -137,21 +123,12 @@ async def google_auth_start(
 async def google_auth_callback(
     code: Annotated[str, Query(min_length=1)],
     state: Annotated[str, Query(min_length=1)],
-    oauth_client: Annotated[
-        GoogleOAuthClient, Depends(get_google_oauth_client)
-    ],
+    oauth_client: Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)],
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
-    state_cookie: Annotated[
-        str | None, Cookie(alias=OAUTH_STATE_COOKIE)
-    ] = None,
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
+    state_cookie: Annotated[str | None, Cookie(alias=OAUTH_STATE_COOKIE)] = None,
 ) -> Response:
-    if (
-        not state_cookie
-        or not hmac.compare_digest(state, state_cookie)
-    ):
+    if not state_cookie or not hmac.compare_digest(state, state_cookie):
         return _oauth_state_error(cookie_manager)
     try:
         credential = await oauth_client.exchange_code(code)
@@ -177,12 +154,8 @@ async def google_auth_callback(
 
 @router.get("/auth/telegram/start", status_code=status.HTTP_302_FOUND)
 async def telegram_auth_start(
-    oauth_client: Annotated[
-        TelegramOAuthClient, Depends(get_telegram_oauth_client)
-    ],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
+    oauth_client: Annotated[TelegramOAuthClient, Depends(get_telegram_oauth_client)],
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
 ) -> Response:
     state = secrets.token_urlsafe(32)
     try:
@@ -199,19 +172,11 @@ async def telegram_auth_start(
 async def telegram_auth_callback(
     request: Request,
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
-    state_cookie: Annotated[
-        str | None, Cookie(alias=OAUTH_STATE_COOKIE)
-    ] = None,
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
+    state_cookie: Annotated[str | None, Cookie(alias=OAUTH_STATE_COOKIE)] = None,
 ) -> Response:
     state = request.query_params.get("state")
-    if (
-        not state
-        or not state_cookie
-        or not hmac.compare_digest(state, state_cookie)
-    ):
+    if not state or not state_cookie or not hmac.compare_digest(state, state_cookie):
         return _oauth_state_error(cookie_manager)
     payload = {
         key: value
@@ -243,12 +208,8 @@ async def telegram_auth_callback(
 async def refresh(
     response: Response,
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
-    refresh_token: Annotated[
-        str | None, Cookie(alias=USER_REFRESH_COOKIE)
-    ] = None,
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
+    refresh_token: Annotated[str | None, Cookie(alias=USER_REFRESH_COOKIE)] = None,
 ) -> Response:
     if not refresh_token:
         return cookie_manager.error_response(
@@ -275,12 +236,8 @@ async def refresh(
 async def logout(
     response: Response,
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
-    refresh_token: Annotated[
-        str | None, Cookie(alias=USER_REFRESH_COOKIE)
-    ] = None,
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
+    refresh_token: Annotated[str | None, Cookie(alias=USER_REFRESH_COOKIE)] = None,
 ) -> Response:
     try:
         if refresh_token:
@@ -314,14 +271,10 @@ async def get_my_wallet(
 @router.get("/me/transactions", response_model=list[TransactionSchema])
 async def list_my_transactions(
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        TransactionServiceInterface, Depends(get_transaction_service)
-    ],
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=500),
-    transaction_type: TransactionType | None = Query(
-        default=None, alias="type"
-    ),
+    service: Annotated[TransactionServiceInterface, Depends(get_transaction_service)],
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    transaction_type: Annotated[TransactionType | None, Query(alias="type")] = None,
 ) -> list[Transaction]:
     try:
         return await service.list_for_user(
@@ -337,17 +290,11 @@ async def list_my_transactions(
 @router.get("/me/transactions/count", response_model=int)
 async def count_my_transactions(
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        TransactionServiceInterface, Depends(get_transaction_service)
-    ],
-    transaction_type: TransactionType | None = Query(
-        default=None, alias="type"
-    ),
+    service: Annotated[TransactionServiceInterface, Depends(get_transaction_service)],
+    transaction_type: Annotated[TransactionType | None, Query(alias="type")] = None,
 ) -> int:
     try:
-        return await service.count_for_user(
-            current_user.id, type=transaction_type
-        )
+        return await service.count_for_user(current_user.id, type=transaction_type)
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
 
@@ -422,9 +369,7 @@ async def unlink_google(
 async def create_stars_invoice(
     payload: StarsInvoiceCreateSchema,
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        PaymentServiceInterface, Depends(get_payment_service)
-    ],
+    service: Annotated[PaymentServiceInterface, Depends(get_payment_service)],
 ) -> StarsInvoiceSchema:
     try:
         invoice = await service.create_stars_invoice(
@@ -446,12 +391,10 @@ async def create_stars_invoice(
 @router.get("/me/payments", response_model=list[PaymentSchema])
 async def list_my_payments(
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        PaymentServiceInterface, Depends(get_payment_service)
-    ],
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=500),
-    payment_status: PaymentStatus | None = Query(default=None, alias="status"),
+    service: Annotated[PaymentServiceInterface, Depends(get_payment_service)],
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    payment_status: Annotated[PaymentStatus | None, Query(alias="status")] = None,
 ) -> list:
     try:
         return await service.list_user_payments(
@@ -468,14 +411,10 @@ async def list_my_payments(
 async def get_my_payment(
     payment_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        PaymentServiceInterface, Depends(get_payment_service)
-    ],
+    service: Annotated[PaymentServiceInterface, Depends(get_payment_service)],
 ):
     try:
-        payment = await service.get_user_payment(
-            current_user.id, payment_id
-        )
+        payment = await service.get_user_payment(current_user.id, payment_id)
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
     if payment is None:
@@ -490,9 +429,7 @@ async def get_my_payment(
 async def cancel_my_payment(
     payment_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        PaymentServiceInterface, Depends(get_payment_service)
-    ],
+    service: Annotated[PaymentServiceInterface, Depends(get_payment_service)],
 ) -> Response:
     try:
         await service.cancel_pending(current_user.id, payment_id)
@@ -521,8 +458,8 @@ async def create_user(
 async def list_users(
     _: Annotated[Admin, Depends(get_current_admin)],
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=500),
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[User]:
     try:
         return await service.list(skip=skip, limit=limit)
@@ -561,9 +498,7 @@ async def update_user(
     service: Annotated[UserServiceInterface, Depends(get_user_service)],
 ) -> User:
     try:
-        return await service.update(
-            record_id, **payload.model_dump(exclude_unset=True)
-        )
+        return await service.update(record_id, **payload.model_dump(exclude_unset=True))
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
 

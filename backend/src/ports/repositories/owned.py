@@ -1,7 +1,7 @@
 from abc import abstractmethod
 from uuid import UUID
 
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories import CrudRepositoryInterface
 
 
 class UserOwnedRepositoryInterface[EntityT](CrudRepositoryInterface[EntityT]):

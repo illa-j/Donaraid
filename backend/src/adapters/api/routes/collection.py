@@ -1,16 +1,16 @@
 from typing import Annotated
 from uuid import UUID, uuid7
 
-from fastapi import APIRouter, Depends
+from fastapi import Depends
 
 from adapters.api.dependencies import (
+    domain_error_to_http,
     get_collection_service,
     get_current_admin,
     get_current_user,
 )
-from adapters.api.dependencies.errors import domain_error_to_http
-from adapters.api.routes.crud import create_crud_router, create_user_crud_router
-from adapters.api.schemas.collection import (
+from adapters.api.routes import create_crud_router, create_user_crud_router
+from adapters.api.schemas import (
     CollectionCreateSchema,
     CollectionSchema,
     CollectionUpdateSchema,
@@ -64,9 +64,7 @@ async def add_collection_character(
     collection_id: UUID,
     character_id: UUID,
     _: Annotated[object, Depends(get_current_admin)],
-    service: Annotated[
-        CollectionServiceInterface, Depends(get_collection_service)
-    ],
+    service: Annotated[CollectionServiceInterface, Depends(get_collection_service)],
 ) -> Collection:
     try:
         return await service.add_character(collection_id, character_id)
@@ -82,9 +80,7 @@ async def remove_collection_character(
     collection_id: UUID,
     character_id: UUID,
     _: Annotated[object, Depends(get_current_admin)],
-    service: Annotated[
-        CollectionServiceInterface, Depends(get_collection_service)
-    ],
+    service: Annotated[CollectionServiceInterface, Depends(get_collection_service)],
 ) -> Collection:
     try:
         return await service.remove_character(collection_id, character_id)
@@ -100,9 +96,7 @@ async def add_my_collection_character(
     collection_id: UUID,
     character_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        CollectionServiceInterface, Depends(get_collection_service)
-    ],
+    service: Annotated[CollectionServiceInterface, Depends(get_collection_service)],
 ) -> Collection:
     try:
         return await service.add_character_for_user(
@@ -120,9 +114,7 @@ async def remove_my_collection_character(
     collection_id: UUID,
     character_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        CollectionServiceInterface, Depends(get_collection_service)
-    ],
+    service: Annotated[CollectionServiceInterface, Depends(get_collection_service)],
 ) -> Collection:
     try:
         return await service.remove_character_for_user(

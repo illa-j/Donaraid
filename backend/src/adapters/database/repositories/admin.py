@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import AdminModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import Admin
 from domain.exceptions import DatabaseError
 from ports.repositories import AdminRepositoryInterface

@@ -1,5 +1,5 @@
 from domain.entities import Generation
-from ports.services.owned import UserOwnedServiceInterface
+from ports.services import UserOwnedServiceInterface
 
 
 class GenerationServiceInterface(UserOwnedServiceInterface[Generation]):

@@ -1,8 +1,8 @@
 from uuid import uuid7
 
 from adapters.api.dependencies import get_current_admin, get_payment_service
-from adapters.api.routes.crud import create_crud_router
-from adapters.api.schemas.payment import (
+from adapters.api.routes import create_crud_router
+from adapters.api.schemas import (
     PaymentCreateSchema,
     PaymentSchema,
     PaymentUpdateSchema,

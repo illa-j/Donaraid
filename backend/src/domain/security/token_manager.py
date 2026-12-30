@@ -13,7 +13,7 @@ class TokenManager:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
     @staticmethod
-    def verify_token(plain_token: str, hashed_token: str) -> bool:
+    def verify_token(plain_token: str, hashed_token: str | bytes) -> bool:
         if not plain_token or not hashed_token:
             return False
 

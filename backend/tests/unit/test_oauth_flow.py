@@ -12,16 +12,13 @@ def test_oauth_authorization_urls() -> None:
         client_id="client-id",
         client_secret="client-secret",
         redirect_uri="https://app.example/auth/google/callback",
-        scopes="openid email profile",
     )
     google_url = urlparse(google.authorization_url("state-1"))
     assert google_url.scheme == "https"
     assert google_url.netloc == "accounts.google.com"
     params = parse_qs(google_url.query)
     assert params["client_id"] == ["client-id"]
-    assert params["redirect_uri"] == [
-        "https://app.example/auth/google/callback"
-    ]
+    assert params["redirect_uri"] == ["https://app.example/auth/google/callback"]
     assert params["response_type"] == ["code"]
     assert params["state"] == ["state-1"]
     assert params["scope"] == ["openid email profile"]
@@ -43,6 +40,10 @@ def test_oauth_authorization_urls() -> None:
 
 
 def test_oauth_authorization_urls_require_configuration() -> None:
+    assert GoogleOAuthClient(client_id="client-id").configured is True
+    assert GoogleOAuthClient(client_id="").configured is False
+    assert TelegramOAuthClient(bot_token="123456:token").configured is True
+    assert TelegramOAuthClient(bot_token="").configured is False
     with pytest.raises(GoogleAuthError):
         GoogleOAuthClient(client_id="").authorization_url("state")
     with pytest.raises(TelegramAuthError):
@@ -70,9 +71,9 @@ async def test_google_oauth_exchange_code() -> None:
     assert "grant_type=authorization_code" in calls[0]
 
     with pytest.raises(GoogleAuthError):
-        await GoogleOAuthClient(
-            client_id="client-id", client_secret=""
-        ).exchange_code("code-1")
+        await GoogleOAuthClient(client_id="client-id", client_secret="").exchange_code(
+            "code-1"
+        )
     with pytest.raises(GoogleAuthError):
         await GoogleOAuthClient(
             client_id="client-id", client_secret="secret"
@@ -84,9 +85,7 @@ async def test_google_oauth_exchange_errors() -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             return response
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(handler)
-        ) as client:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             oauth = GoogleOAuthClient(
                 client_id="client-id",
                 client_secret="client-secret",
@@ -100,3 +99,28 @@ async def test_google_oauth_exchange_errors() -> None:
         await request_with_response(httpx.Response(200, json={}))
     with pytest.raises(GoogleAuthError):
         await request_with_response(httpx.Response(200, content=b"bad json"))
+
+
+async def test_google_oauth_exchange_with_default_http_client(monkeypatch) -> None:
+    import adapters.oauth.google as google_module
+
+    payloads: list[dict[str, str]] = []
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self) -> FakeAsyncClient:
+            return self
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+        async def post(self, url: str, *, data: dict[str, str]) -> httpx.Response:
+            payloads.append(data)
+            return httpx.Response(200, json={"id_token": "default-token"})
+
+    monkeypatch.setattr(google_module.httpx, "AsyncClient", FakeAsyncClient)
+    oauth = GoogleOAuthClient(client_id="client-id", client_secret="secret")
+    assert await oauth.exchange_code("code-default") == "default-token"
+    assert payloads[0]["code"] == "code-default"

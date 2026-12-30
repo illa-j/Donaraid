@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "aiogram>=3.34.0",
     "alembic>=1.20.1",
     "argon2-cffi>=25.1.0",
     "arq>=0.28.0",
@@ -25,9 +26,12 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "basedpyright>=1.40.3",
+    "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
     "testcontainers[postgres]>=4.16.0",
 ]
 
@@ -39,10 +43,60 @@ asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 pythonpath = ["src"]
 testpaths = ["tests"]
+filterwarnings = [
+    "error",
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
 
 [tool.coverage.run]
+branch = true
 source = ["src"]
 omit = ["src/adapters/database/migrations/*"]
 
 [tool.coverage.report]
 show_missing = true
+fail_under = 95
+
+[tool.ruff]
+line-length = 88
+target-version = "py314"
+extend-exclude = ["src/adapters/database/migrations/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "UP",
+    "B",
+    "SIM",
+    "RUF",
+    "ASYNC",
+    "FAST",
+    "DTZ",
+    "PT",
+]
+ignore = ["E501"]
+allowed-confusables = ["а", "б", "е", "о", "с", "у", "і", "ї", "Н", "У", "ℹ"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["adapters", "domain", "ports"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/adapters/api/routes/*.py" = ["B008"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.basedpyright]
+pythonVersion = "3.14"
+typeCheckingMode = "basic"
+include = ["src", "tests"]
+exclude = ["src/adapters/database/migrations"]
+reportImportCycles = "none"
+reportUninitializedInstanceVariable = "none"
+reportImplicitAbstractClass = "none"
+reportUnsafeMultipleInheritance = "none"
+reportIncompatibleVariableOverride = "none"
+reportIncompatibleMethodOverride = "none"

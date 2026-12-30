@@ -4,7 +4,7 @@ from uuid import UUID
 
 from domain.entities import Payment
 from domain.enums import PaymentStatus
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories import CrudRepositoryInterface
 
 
 class PaymentRepositoryInterface(CrudRepositoryInterface[Payment]):
@@ -12,9 +12,7 @@ class PaymentRepositoryInterface(CrudRepositoryInterface[Payment]):
     async def find_by_payload(self, payload: str) -> Payment | None: ...
 
     @abstractmethod
-    async def find_by_telegram_charge_id(
-        self, charge_id: str
-    ) -> Payment | None: ...
+    async def find_by_telegram_charge_id(self, charge_id: str) -> Payment | None: ...
 
     @abstractmethod
     async def find_pending_by_user(self, user_id: UUID) -> Payment | None: ...

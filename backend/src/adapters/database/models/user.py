@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, Index, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import (
     BIGINT,
     INTEGER_PRIMARY_KEY,
@@ -57,9 +57,7 @@ class UserModel(TimestampMixin, Base):
     google_sub: Mapped[STRING_255 | None] = mapped_column(
         unique=True, index=True, nullable=True
     )
-    google_email: Mapped[STRING_320 | None] = mapped_column(
-        index=True, nullable=True
-    )
+    google_email: Mapped[STRING_320 | None] = mapped_column(index=True, nullable=True)
     username: Mapped[STRING_255 | None] = mapped_column(nullable=True)
     first_name: Mapped[STRING_255] = mapped_column(index=True)
     last_name: Mapped[STRING_255 | None] = mapped_column(nullable=True)
@@ -125,7 +123,9 @@ class UserModel(TimestampMixin, Base):
 
     @validates("first_name")
     def validate_first_name(self, key: str, value: str) -> str:
-        return TextValidator.validate_text(key, value, min_length=1, max_length=255) or ""
+        return (
+            TextValidator.validate_text(key, value, min_length=1, max_length=255) or ""
+        )
 
     @validates("last_name", "username", "google_sub")
     def validate_optional_text(self, key: str, value: str | None) -> str | None:
@@ -191,9 +191,7 @@ class UserTokenBaseModel(Base):
     id: Mapped[INTEGER_PRIMARY_KEY]
     hashed_token: Mapped[STRING_64] = mapped_column(unique=True, index=True)
     expires_at: Mapped[TIMESTAMPTZ]
-    created_at: Mapped[TIMESTAMPTZ] = mapped_column(
-        server_default=func.now()
-    )
+    created_at: Mapped[TIMESTAMPTZ] = mapped_column(server_default=func.now())
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), index=True
     )

@@ -2,8 +2,8 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID, uuid7
 
+from sqlalchemy import UUID as SAUUID
 from sqlalchemy import (
-    UUID as SAUUID,
     BigInteger,
     DateTime,
     String,

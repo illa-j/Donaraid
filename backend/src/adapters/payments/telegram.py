@@ -19,7 +19,7 @@ class TelegramStarsPayments(PaymentProviderInterface):
         token = (
             bot_token
             if bot_token is not None
-            else settings.TELEGRAM_SETTINGS.TELEGRAM_BOT_TOKEN
+            else settings.TELEGRAM_SETTINGS.TELEGRAM_BOT_TOKEN.get_secret_value()
         )
         self._token = token.strip()
         self._client = client
@@ -41,9 +41,7 @@ class TelegramStarsPayments(PaymentProviderInterface):
             self._client = httpx.AsyncClient(timeout=15.0)
         return self._client
 
-    async def _call(
-        self, method: str, payload: dict[str, Any]
-    ) -> Any:
+    async def _call(self, method: str, payload: dict[str, Any]) -> Any:
         client = self._client_instance()
         url = f"{TELEGRAM_API_BASE}/bot{self._token}/{method}"
         try:
@@ -55,9 +53,7 @@ class TelegramStarsPayments(PaymentProviderInterface):
             ) from exc
         if not response.is_success or not data.get("ok"):
             description = data.get("description") if isinstance(data, dict) else None
-            raise PaymentProviderError(
-                description or f"Telegram API error: {method}"
-            )
+            raise PaymentProviderError(description or f"Telegram API error: {method}")
         return data.get("result")
 
     async def create_invoice_link(

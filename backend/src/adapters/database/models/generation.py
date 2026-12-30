@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import (
     BIGINT,
     STRING_255,
@@ -94,9 +94,7 @@ class GenerationModel(TimestampMixin, Base):
 
     @validates("prompt")
     def validate_prompt(self, key: str, value: str | None) -> str | None:
-        return TextValidator.validate_text(
-            key, value, max_length=1024, allow_none=True
-        )
+        return TextValidator.validate_text(key, value, max_length=1024, allow_none=True)
 
     @validates("input_image_url")
     def validate_input_image_url(self, key: str, value: str | None) -> str | None:
@@ -116,9 +114,7 @@ class GenerationModel(TimestampMixin, Base):
 
     @validates("error")
     def validate_error(self, key: str, value: str | None) -> str | None:
-        return TextValidator.validate_text(
-            key, value, max_length=500, allow_none=True
-        )
+        return TextValidator.validate_text(key, value, max_length=500, allow_none=True)
 
     def to_entity(self) -> Generation:
         return Generation(
@@ -141,7 +137,7 @@ class GenerationModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, generation: Generation) -> "GenerationModel":
+    def from_entity(cls, generation: Generation) -> GenerationModel:
         return cls(
             id=generation.id,
             user_id=generation.user_id,

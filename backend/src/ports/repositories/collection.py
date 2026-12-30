@@ -2,7 +2,7 @@ from abc import abstractmethod
 from uuid import UUID
 
 from domain.entities import Character, Collection
-from ports.repositories.owned import UserOwnedRepositoryInterface
+from ports.repositories import UserOwnedRepositoryInterface
 
 
 class CollectionRepositoryInterface(UserOwnedRepositoryInterface[Collection]):
@@ -12,9 +12,7 @@ class CollectionRepositoryInterface(UserOwnedRepositoryInterface[Collection]):
     ) -> list[Collection]: ...
 
     @abstractmethod
-    async def find_public_by_id(
-        self, collection_id: UUID
-    ) -> Collection | None: ...
+    async def find_public_by_id(self, collection_id: UUID) -> Collection | None: ...
 
     @abstractmethod
     async def add_character(self, collection_id: UUID, character_id: UUID) -> bool: ...
@@ -35,9 +33,7 @@ class CollectionRepositoryInterface(UserOwnedRepositoryInterface[Collection]):
     ) -> list[Character]: ...
 
     @abstractmethod
-    async def list_character_ids(
-        self, collection_id: UUID
-    ) -> list[UUID]: ...
+    async def list_character_ids(self, collection_id: UUID) -> list[UUID]: ...
 
     @abstractmethod
     async def replace_characters(

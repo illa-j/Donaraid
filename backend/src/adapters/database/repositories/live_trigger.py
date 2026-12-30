@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import LiveTriggerModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import LiveTrigger
 from domain.enums import LiveEventType, LivePlatform
 from domain.exceptions import DatabaseError

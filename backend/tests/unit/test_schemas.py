@@ -43,9 +43,7 @@ VALID_TELEGRAM_HASH = "a" * 64
 
 
 def test_admin_schema_validation() -> None:
-    admin = AdminCreateSchema(
-        username="  root-admin  ", password="StrongPass1"
-    )
+    admin = AdminCreateSchema(username="  root-admin  ", password="StrongPass1")
     assert admin.username == "root-admin"
 
     with pytest.raises(ValidationError):
@@ -106,9 +104,7 @@ def test_user_schema_validation() -> None:
     with pytest.raises(ValidationError):
         UserCreateSchema(first_name="Alice")
     with pytest.raises(ValidationError):
-        UserCreateSchema(
-            first_name="Alice", google_email="not-an-email", telegram_id=1
-        )
+        UserCreateSchema(first_name="Alice", google_email="not-an-email", telegram_id=1)
     with pytest.raises(ValidationError):
         UserCreateSchema(
             first_name="Alice",
@@ -216,9 +212,7 @@ def test_live_trigger_and_event_schema_validation() -> None:
         "occurred_at": now,
     }
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate(
-            {**base_event, "amount": "10.00"}
-        )
+        LiveEventCreateSchema.model_validate({**base_event, "amount": "10.00"})
     with pytest.raises(ValidationError):
         LiveEventCreateSchema.model_validate(
             {
@@ -228,9 +222,7 @@ def test_live_trigger_and_event_schema_validation() -> None:
             }
         )
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate(
-            {**base_event, "currency": "USD"}
-        )
+        LiveEventCreateSchema.model_validate({**base_event, "currency": "USD"})
     with pytest.raises(ValidationError):
         LiveEventCreateSchema.model_validate(
             {
@@ -241,9 +233,7 @@ def test_live_trigger_and_event_schema_validation() -> None:
             }
         )
     with pytest.raises(ValidationError):
-        LiveEventUpdateSchema.model_validate(
-            {"amount": "10.00", "currency": None}
-        )
+        LiveEventUpdateSchema.model_validate({"amount": "10.00", "currency": None})
 
 
 def test_overlay_and_session_schema_validation() -> None:
@@ -302,9 +292,7 @@ def test_payment_wallet_transaction_schema_validation() -> None:
     with pytest.raises(ValidationError):
         PaymentCreateSchema.model_validate({**base_payment, "credits": 0})
     with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate(
-            {**base_payment, "refunded_at": now}
-        )
+        PaymentCreateSchema.model_validate({**base_payment, "refunded_at": now})
     with pytest.raises(ValidationError):
         PaymentCreateSchema.model_validate(
             {
@@ -317,9 +305,7 @@ def test_payment_wallet_transaction_schema_validation() -> None:
         PaymentUpdateSchema.model_validate({})
 
     with pytest.raises(ValidationError):
-        WalletCreateSchema.model_validate(
-            {**{"user_id": user_id}, "balance": -1}
-        )
+        WalletCreateSchema.model_validate({**{"user_id": user_id}, "balance": -1})
 
     base_transaction = {
         "wallet_id": "00000000-0000-0000-0000-000000000002",
@@ -357,7 +343,6 @@ def test_payment_wallet_transaction_schema_validation() -> None:
 def test_strict_scalar_types_and_integer_bounds() -> None:
     user_id = "00000000-0000-0000-0000-000000000001"
     character_id = "00000000-0000-0000-0000-000000000002"
-
     with pytest.raises(ValidationError):
         CharacterCreateSchema.model_validate(
             {
@@ -380,13 +365,9 @@ def test_strict_scalar_types_and_integer_bounds() -> None:
     with pytest.raises(ValidationError):
         StarsInvoiceCreateSchema.model_validate({"credits": 2**31})
     with pytest.raises(ValidationError):
-        UserCreateSchema.model_validate(
-            {"first_name": "Alice", "telegram_id": "123"}
-        )
+        UserCreateSchema.model_validate({"first_name": "Alice", "telegram_id": "123"})
     with pytest.raises(ValidationError):
-        UserCreateSchema.model_validate(
-            {"first_name": "Alice", "telegram_id": 2**63}
-        )
+        UserCreateSchema.model_validate({"first_name": "Alice", "telegram_id": 2**63})
     with pytest.raises(ValidationError):
         AnimationCreateSchema.model_validate(
             {
@@ -405,9 +386,7 @@ def test_strict_scalar_types_and_integer_bounds() -> None:
             }
         )
     with pytest.raises(ValidationError):
-        WalletCreateSchema.model_validate(
-            {"user_id": user_id, "balance": 2**63}
-        )
+        WalletCreateSchema.model_validate({"user_id": user_id, "balance": 2**63})
     with pytest.raises(ValidationError):
         TransactionCreateSchema.model_validate(
             {
@@ -439,7 +418,6 @@ def test_strict_scalar_types_and_integer_bounds() -> None:
 
 def test_strict_text_formats_and_dates() -> None:
     user_id = "00000000-0000-0000-0000-000000000001"
-    character_id = "00000000-0000-0000-0000-000000000002"
 
     with pytest.raises(ValidationError):
         CharacterCreateSchema.model_validate(
@@ -556,9 +534,7 @@ def test_payment_state_and_live_event_money_validation() -> None:
         "payload": "payload",
     }
     with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate(
-            {**base_payment, "status": "completed"}
-        )
+        PaymentCreateSchema.model_validate({**base_payment, "status": "completed"})
     with pytest.raises(ValidationError):
         PaymentCreateSchema.model_validate(
             {**base_payment, "status": "pending", "completed_at": now}
@@ -581,17 +557,13 @@ def test_payment_state_and_live_event_money_validation() -> None:
     )
     assert refunded.status.value == "refunded"
     with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate(
-            {"status": "refunded", "refunded_at": None}
-        )
+        PaymentUpdateSchema.model_validate({"status": "refunded", "refunded_at": None})
     with pytest.raises(ValidationError):
         PaymentUpdateSchema.model_validate(
             {"status": "completed", "completed_at": None}
         )
     with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate(
-            {"status": "pending", "completed_at": now}
-        )
+        PaymentUpdateSchema.model_validate({"status": "pending", "completed_at": now})
 
     session_id = "00000000-0000-0000-0000-000000000003"
     base_event = {
@@ -620,17 +592,11 @@ def test_payment_state_and_live_event_money_validation() -> None:
             }
         )
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate(
-            {**base_event, "coin_value": -1}
-        )
+        LiveEventCreateSchema.model_validate({**base_event, "coin_value": -1})
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate(
-            {**base_event, "coin_value": 2**63}
-        )
+        LiveEventCreateSchema.model_validate({**base_event, "coin_value": 2**63})
     with pytest.raises(ValidationError):
-        LiveEventCreateSchema.model_validate(
-            {**base_event, "quantity": 2**31}
-        )
+        LiveEventCreateSchema.model_validate({**base_event, "quantity": 2**31})
 
 
 USER_ID = "00000000-0000-0000-0000-000000000001"
@@ -726,9 +692,7 @@ def test_auth_and_update_schema_edges() -> None:
     with pytest.raises(ValidationError):
         GoogleAuthSchema(credential="token with space")
     with pytest.raises(ValidationError):
-        UserUpdateSchema.model_validate(
-            {"telegram_id": None, "google_sub": None}
-        )
+        UserUpdateSchema.model_validate({"telegram_id": None, "google_sub": None})
     with pytest.raises(ValidationError):
         UserUpdateSchema.model_validate(
             {"google_sub": None, "google_email": "a@example.com"}
@@ -744,9 +708,12 @@ def test_auth_and_update_schema_edges() -> None:
                 "ended_at": now - timedelta(seconds=1),
             }
         )
-    assert StreamSessionUpdateSchema.model_validate(
-        {"started_at": now, "ended_at": now + timedelta(seconds=1)}
-    ).started_at == now
+    assert (
+        StreamSessionUpdateSchema.model_validate(
+            {"started_at": now, "ended_at": now + timedelta(seconds=1)}
+        ).started_at
+        == now
+    )
     with pytest.raises(ValidationError):
         PaymentUpdateSchema.model_validate(
             {
@@ -754,9 +721,12 @@ def test_auth_and_update_schema_edges() -> None:
                 "refunded_at": now - timedelta(seconds=1),
             }
         )
-    assert PaymentUpdateSchema.model_validate(
-        {"completed_at": now, "refunded_at": now}
-    ).refunded_at == now
+    assert (
+        PaymentUpdateSchema.model_validate(
+            {"completed_at": now, "refunded_at": now}
+        ).refunded_at
+        == now
+    )
     with pytest.raises(ValidationError):
         LiveEventUpdateSchema.model_validate(
             {
@@ -764,33 +734,38 @@ def test_auth_and_update_schema_edges() -> None:
                 "processed_at": now - timedelta(seconds=1),
             }
         )
-    assert LiveEventUpdateSchema.model_validate(
-        {"occurred_at": now, "processed_at": now}
-    ).processed_at == now
+    assert (
+        LiveEventUpdateSchema.model_validate(
+            {"occurred_at": now, "processed_at": now}
+        ).processed_at
+        == now
+    )
 
 
 def test_transaction_and_live_trigger_remaining_schema_branches() -> None:
     wallet_id = "00000000-0000-0000-0000-000000000001"
     base = {"wallet_id": wallet_id, "balance_after": 10}
     for transaction_type in ("refund", "bonus"):
-        assert TransactionCreateSchema.model_validate(
-            {**base, "type": transaction_type, "amount": 5}
-        ).amount == 5
-    assert TransactionCreateSchema.model_validate(
-        {**base, "type": "adjustment", "amount": -5}
-    ).amount == -5
+        assert (
+            TransactionCreateSchema.model_validate(
+                {**base, "type": transaction_type, "amount": 5}
+            ).amount
+            == 5
+        )
+    assert (
+        TransactionCreateSchema.model_validate(
+            {**base, "type": "adjustment", "amount": -5}
+        ).amount
+        == -5
+    )
     with pytest.raises(ValidationError):
         TransactionCreateSchema.model_validate(
             {**base, "type": "adjustment", "amount": 0}
         )
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
-            {**base, "type": "refund", "amount": -5}
-        )
+        TransactionCreateSchema.model_validate({**base, "type": "refund", "amount": -5})
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
-            {**base, "type": "spend", "amount": 0}
-        )
+        TransactionCreateSchema.model_validate({**base, "type": "spend", "amount": 0})
 
     from adapters.api.schemas.transaction import TransactionUpdateSchema
 
@@ -798,9 +773,10 @@ def test_transaction_and_live_trigger_remaining_schema_branches() -> None:
         TransactionUpdateSchema.model_validate({"amount": 0})
     with pytest.raises(ValidationError):
         TransactionUpdateSchema.model_validate({"type": "spend", "amount": 5})
-    assert TransactionUpdateSchema.model_validate(
-        {"type": "bonus", "amount": 5}
-    ).amount == 5
+    assert (
+        TransactionUpdateSchema.model_validate({"type": "bonus", "amount": 5}).amount
+        == 5
+    )
 
     trigger_base = {
         "character_id": "00000000-0000-0000-0000-000000000002",
@@ -811,15 +787,19 @@ def test_transaction_and_live_trigger_remaining_schema_branches() -> None:
     }
     with pytest.raises(ValidationError):
         UserLiveTriggerCreateSchema.model_validate(trigger_base)
-    assert UserLiveTriggerCreateSchema.model_validate(
-        {**trigger_base, "line": "Aww"}
-    ).line == "Aww"
-    assert UserLiveTriggerCreateSchema.model_validate(
-        {
-            **trigger_base,
-            "animation_id": "00000000-0000-0000-0000-000000000003",
-        }
-    ).animation_id is not None
+    assert (
+        UserLiveTriggerCreateSchema.model_validate({**trigger_base, "line": "Aww"}).line
+        == "Aww"
+    )
+    assert (
+        UserLiveTriggerCreateSchema.model_validate(
+            {
+                **trigger_base,
+                "animation_id": "00000000-0000-0000-0000-000000000003",
+            }
+        ).animation_id
+        is not None
+    )
 
 
 def test_payment_create_valid_state_transitions() -> None:
@@ -835,9 +815,7 @@ def test_payment_create_valid_state_transitions() -> None:
         {**base, "status": "completed", "completed_at": now}
     )
     assert completed.status is not None
-    failed = PaymentCreateSchema.model_validate(
-        {**base, "status": "failed"}
-    )
+    failed = PaymentCreateSchema.model_validate({**base, "status": "failed"})
     assert failed.status.value == "failed"
     with pytest.raises(ValidationError):
         PaymentUpdateSchema.model_validate(

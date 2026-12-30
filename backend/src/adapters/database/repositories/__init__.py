@@ -1,3 +1,5 @@
+# ruff: noqa: I001
+from adapters.database.repositories.crud import CrudRepository
 from adapters.database.repositories.admin import AdminRepository
 from adapters.database.repositories.admin_refresh_token import (
     AdminRefreshTokenRepository,
@@ -5,7 +7,6 @@ from adapters.database.repositories.admin_refresh_token import (
 from adapters.database.repositories.animation import AnimationRepository
 from adapters.database.repositories.character import CharacterRepository
 from adapters.database.repositories.collection import CollectionRepository
-from adapters.database.repositories.crud import CrudRepository
 from adapters.database.repositories.generation import GenerationRepository
 from adapters.database.repositories.live_channel import LiveChannelRepository
 from adapters.database.repositories.live_event import LiveEventRepository

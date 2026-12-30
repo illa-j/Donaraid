@@ -1,50 +1,15 @@
-from uuid import uuid7
-
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.main import API_PREFIX
+from adapters.database import DatabaseManager
 from adapters.database.repositories import (
-    AdminRepository,
     UserRepository,
     WalletRepository,
 )
-from domain.entities import Admin
-
-
-async def _create_admin(
-    db_session: AsyncSession,
-    username: str = "root",
-    password: str = "StrongPass1",
-    is_owner: bool = True,
-) -> Admin:
-    return await AdminRepository(db_session).create(
-        Admin(
-            id=uuid7(),
-            username=username,
-            password=password,
-            is_owner=is_owner,
-        )
-    )
-
-
-async def _login_admin(
-    client: httpx.AsyncClient,
-    username: str = "root",
-    password: str = "StrongPass1",
-) -> dict[str, str]:
-    response = await client.post(
-        f"{API_PREFIX}/admins/login",
-        json={"username": username, "password": password},
-    )
-    assert response.status_code == 204, response.text
-    cookies = dict(response.cookies)
-    client.cookies.clear()
-    return cookies
 
 
 async def test_user_telegram_and_google_auth(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db: DatabaseManager
 ) -> None:
     telegram_payload = {
         "id": 1001,
@@ -61,11 +26,11 @@ async def test_user_telegram_and_google_auth(
     cookies = dict(telegram_login.cookies)
     client.cookies.clear()
 
-    users = UserRepository(db_session)
+    users = UserRepository(db)
     user = await users.find_by_telegram_id(1001)
     assert user is not None
     assert user.first_name == "Alice"
-    wallet = await WalletRepository(db_session).get_by_user_id(user.id)
+    wallet = await WalletRepository(db).get_by_user_id(user.id)
     assert wallet is not None
     assert wallet.balance == 0
 
@@ -93,20 +58,14 @@ async def test_user_telegram_and_google_auth(
     )
     assert forbidden_profile.status_code == 422
 
-    refreshed = await client.post(
-        f"{API_PREFIX}/users/auth/refresh", cookies=cookies
-    )
+    refreshed = await client.post(f"{API_PREFIX}/users/auth/refresh", cookies=cookies)
     assert refreshed.status_code == 204
     new_cookies = dict(refreshed.cookies)
     client.cookies.clear()
-    reused = await client.post(
-        f"{API_PREFIX}/users/auth/refresh", cookies=cookies
-    )
+    reused = await client.post(f"{API_PREFIX}/users/auth/refresh", cookies=cookies)
     assert reused.status_code == 401
     assert (
-        await client.post(
-            f"{API_PREFIX}/users/auth/refresh", cookies=new_cookies
-        )
+        await client.post(f"{API_PREFIX}/users/auth/refresh", cookies=new_cookies)
     ).status_code == 401
 
     google_login = await client.post(
@@ -116,9 +75,7 @@ async def test_user_telegram_and_google_auth(
     assert google_login.status_code == 204
     google_cookies = dict(google_login.cookies)
     client.cookies.clear()
-    google_me = await client.get(
-        f"{API_PREFIX}/users/me", cookies=google_cookies
-    )
+    google_me = await client.get(f"{API_PREFIX}/users/me", cookies=google_cookies)
     assert google_me.status_code == 200
     assert google_me.json()["google_sub"] == "google-sub-1"
     assert google_me.json()["google_email"] == "google-sub-1@example.com"
@@ -129,9 +86,7 @@ async def test_user_telegram_and_google_auth(
     )
     assert bad_google.status_code == 401
 
-    logout = await client.post(
-        f"{API_PREFIX}/users/auth/logout", cookies=new_cookies
-    )
+    logout = await client.post(f"{API_PREFIX}/users/auth/logout", cookies=new_cookies)
     assert logout.status_code == 204
 
 
@@ -196,10 +151,10 @@ async def test_user_link_unlink_providers(
 
 
 async def test_user_admin_management_and_blocking(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db: DatabaseManager, create_admin, login_admin
 ) -> None:
-    await _create_admin(db_session)
-    admin_cookies = await _login_admin(client)
+    await create_admin()
+    admin_cookies = await login_admin()
 
     user_login = await client.post(
         f"{API_PREFIX}/users/auth/telegram",
@@ -214,24 +169,18 @@ async def test_user_admin_management_and_blocking(
     user_cookies = dict(user_login.cookies)
     client.cookies.clear()
 
-    users = UserRepository(db_session)
+    users = UserRepository(db)
     user = await users.find_by_telegram_id(4004)
     assert user is not None
 
     anonymous_list = await client.get(f"{API_PREFIX}/users")
     assert anonymous_list.status_code == 401
-    listing = await client.get(
-        f"{API_PREFIX}/users", cookies=admin_cookies
-    )
+    listing = await client.get(f"{API_PREFIX}/users", cookies=admin_cookies)
     assert listing.status_code == 200
     assert [item["id"] for item in listing.json()] == [str(user.id)]
-    count = await client.get(
-        f"{API_PREFIX}/users/count", cookies=admin_cookies
-    )
+    count = await client.get(f"{API_PREFIX}/users/count", cookies=admin_cookies)
     assert count.json() == 1
-    fetched = await client.get(
-        f"{API_PREFIX}/users/{user.id}", cookies=admin_cookies
-    )
+    fetched = await client.get(f"{API_PREFIX}/users/{user.id}", cookies=admin_cookies)
     assert fetched.status_code == 200
 
     patched = await client.post(
@@ -240,9 +189,7 @@ async def test_user_admin_management_and_blocking(
     assert patched.status_code == 200
     assert patched.json()["is_blocked"] is True
 
-    blocked_me = await client.get(
-        f"{API_PREFIX}/users/me", cookies=user_cookies
-    )
+    blocked_me = await client.get(f"{API_PREFIX}/users/me", cookies=user_cookies)
     assert blocked_me.status_code == 403
     blocked_refresh = await client.post(
         f"{API_PREFIX}/users/auth/refresh", cookies=user_cookies
@@ -254,9 +201,7 @@ async def test_user_admin_management_and_blocking(
     )
     assert unblocked.status_code == 200
     assert unblocked.json()["is_blocked"] is False
-    unblocked_me = await client.get(
-        f"{API_PREFIX}/users/me", cookies=user_cookies
-    )
+    unblocked_me = await client.get(f"{API_PREFIX}/users/me", cookies=user_cookies)
     assert unblocked_me.status_code == 200
 
     created = await client.post(
@@ -266,9 +211,7 @@ async def test_user_admin_management_and_blocking(
     )
     assert created.status_code == 201
     created_id = created.json()["id"]
-    created_wallet = await WalletRepository(db_session).get_by_user_id(
-        created_id
-    )
+    created_wallet = await WalletRepository(db).get_by_user_id(created_id)
     assert created_wallet is not None
     assert created_wallet.balance == 0
 

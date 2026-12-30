@@ -1,3 +1,12 @@
+# ruff: noqa: I001
+from domain.exceptions.base import DomainError
+from domain.exceptions.business import (
+    ConflictError,
+    ForbiddenError,
+    InsufficientBalanceError,
+    NotFoundError,
+    UnauthorizedError,
+)
 from domain.exceptions.auth import (
     AccountBlockedError,
     GoogleAuthError,
@@ -6,14 +15,6 @@ from domain.exceptions.auth import (
     InvalidTokenError,
     TelegramAuthError,
     TokenExpiredError,
-)
-from domain.exceptions.base import DomainError
-from domain.exceptions.business import (
-    ConflictError,
-    ForbiddenError,
-    InsufficientBalanceError,
-    NotFoundError,
-    UnauthorizedError,
 )
 from domain.exceptions.database import DatabaseError
 from domain.exceptions.payments import (

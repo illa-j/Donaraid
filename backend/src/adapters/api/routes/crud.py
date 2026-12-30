@@ -5,8 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel
 
-from adapters.api.dependencies.auth import get_current_user
-from adapters.api.dependencies.errors import domain_error_to_http
+from adapters.api.dependencies import domain_error_to_http, get_current_user
 from domain.entities import User
 from domain.exceptions import DomainError
 
@@ -40,8 +39,8 @@ def create_crud_router(
         dependencies=_route_dependencies(create_dependency),
     )
     async def create(
-        payload: create_schema,
-        service: Any = Depends(service_dependency),
+        payload: create_schema,  # pyright: ignore[reportInvalidTypeForm]
+        service: Annotated[Any, Depends(service_dependency)],
     ):
         try:
             return await service.create(build_entity(payload))
@@ -54,9 +53,9 @@ def create_crud_router(
         dependencies=_route_dependencies(read_dependency),
     )
     async def list_items(
-        skip: int = Query(default=0, ge=0),
-        limit: int = Query(default=100, ge=1, le=500),
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
+        skip: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
     ):
         try:
             return await service.list(skip=skip, limit=limit)
@@ -69,7 +68,7 @@ def create_crud_router(
         dependencies=_route_dependencies(read_dependency),
     )
     async def count_items(
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
     ):
         try:
             return await service.count()
@@ -83,7 +82,7 @@ def create_crud_router(
     )
     async def get_item(
         record_id: UUID,
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
     ):
         try:
             return await service.get(record_id)
@@ -97,8 +96,8 @@ def create_crud_router(
     )
     async def update_item(
         record_id: UUID,
-        payload: update_schema,
-        service: Any = Depends(service_dependency),
+        payload: update_schema,  # pyright: ignore[reportInvalidTypeForm]
+        service: Annotated[Any, Depends(service_dependency)],
     ):
         try:
             fields = payload.model_dump(exclude_unset=True)
@@ -113,7 +112,7 @@ def create_crud_router(
     )
     async def delete_item(
         record_id: UUID,
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
     ) -> Response:
         try:
             await service.delete(record_id)
@@ -142,9 +141,9 @@ def create_user_crud_router(
         status_code=status.HTTP_201_CREATED,
     )
     async def create(
-        payload: create_schema,
+        payload: create_schema,  # pyright: ignore[reportInvalidTypeForm]
         current_user: Annotated[User, Depends(get_current_user)],
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
     ):
         try:
             return await service.create_for_user(
@@ -156,21 +155,19 @@ def create_user_crud_router(
     @router.get("", response_model=list[read_schema])
     async def list_items(
         current_user: Annotated[User, Depends(get_current_user)],
-        skip: int = Query(default=0, ge=0),
-        limit: int = Query(default=100, ge=1, le=500),
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
+        skip: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
     ):
         try:
-            return await service.list_for_user(
-                current_user.id, skip=skip, limit=limit
-            )
+            return await service.list_for_user(current_user.id, skip=skip, limit=limit)
         except DomainError as exc:
             raise domain_error_to_http(exc) from exc
 
     @router.get("/count", response_model=int)
     async def count_items(
         current_user: Annotated[User, Depends(get_current_user)],
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
     ):
         try:
             return await service.count_for_user(current_user.id)
@@ -181,7 +178,7 @@ def create_user_crud_router(
     async def get_item(
         record_id: UUID,
         current_user: Annotated[User, Depends(get_current_user)],
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
     ):
         try:
             return await service.get_for_user(current_user.id, record_id)
@@ -191,15 +188,13 @@ def create_user_crud_router(
     @router.patch("/{record_id}", response_model=read_schema)
     async def update_item(
         record_id: UUID,
-        payload: update_schema,
+        payload: update_schema,  # pyright: ignore[reportInvalidTypeForm]
         current_user: Annotated[User, Depends(get_current_user)],
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
     ):
         try:
             fields = payload.model_dump(exclude_unset=True)
-            return await service.update_for_user(
-                current_user.id, record_id, **fields
-            )
+            return await service.update_for_user(current_user.id, record_id, **fields)
         except DomainError as exc:
             raise domain_error_to_http(exc) from exc
 
@@ -210,7 +205,7 @@ def create_user_crud_router(
     async def delete_item(
         record_id: UUID,
         current_user: Annotated[User, Depends(get_current_user)],
-        service: Any = Depends(service_dependency),
+        service: Annotated[Any, Depends(service_dependency)],
     ) -> Response:
         try:
             await service.delete_for_user(current_user.id, record_id)

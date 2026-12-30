@@ -2,7 +2,7 @@ from abc import abstractmethod
 from uuid import UUID
 
 from domain.entities import Admin, TokenResponse
-from ports.services.crud import CrudServiceInterface
+from ports.services import CrudServiceInterface
 
 
 class AdminServiceInterface(CrudServiceInterface[Admin]):

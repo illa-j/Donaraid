@@ -1,13 +1,13 @@
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.main import API_PREFIX
+from adapters.database import DatabaseManager
 from adapters.database.repositories import WalletRepository
 
 
 async def test_user_wallet_and_transactions_endpoints(
     client: httpx.AsyncClient,
-    db_session: AsyncSession,
+    db: DatabaseManager,
     login_user,
 ) -> None:
     alice_cookies, alice_id = await login_user(5101, "Alice")
@@ -20,10 +20,10 @@ async def test_user_wallet_and_transactions_endpoints(
     assert wallet_response.json()["balance"] == 0
     assert wallet_response.json()["user_id"] == alice_id
 
-    wallets = WalletRepository(db_session)
+    wallets = WalletRepository(db)
     await wallets.credit(alice_id, 100, description="Top up")
     await wallets.debit(alice_id, 30, description="Spend")
-    await db_session.commit()
+    await db.commit()
 
     wallet_response = await client.get(
         f"{API_PREFIX}/users/me/wallet", cookies=alice_cookies
@@ -59,15 +59,11 @@ async def test_user_wallet_and_transactions_endpoints(
     )
     assert filtered_count.json() == 1
 
-    bob_wallet = await client.get(
-        f"{API_PREFIX}/users/me/wallet", cookies=bob_cookies
-    )
+    bob_wallet = await client.get(f"{API_PREFIX}/users/me/wallet", cookies=bob_cookies)
     assert bob_wallet.status_code == 200
     assert bob_wallet.json()["balance"] == 0
     bob_transactions = await client.get(
         f"{API_PREFIX}/users/me/transactions", cookies=bob_cookies
     )
     assert bob_transactions.json() == []
-    assert (
-        await client.get(f"{API_PREFIX}/users/me/wallet")
-    ).status_code == 401
+    assert (await client.get(f"{API_PREFIX}/users/me/wallet")).status_code == 401

@@ -1,9 +1,11 @@
 import re
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid7
 
 import httpx
+import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +17,8 @@ from adapters.api.dependencies import (
 )
 from adapters.api.main import API_PREFIX, create_app
 from adapters.api.security import CSRF_COOKIE
-from adapters.database.database_session import get_async_db
+from adapters.bot import BotContainer, BotServices, build_bot, build_dispatcher
+from adapters.database import DatabaseManager, get_async_db
 from adapters.database.repositories import AdminRepository
 from domain.entities import (
     Admin,
@@ -28,6 +31,7 @@ from ports.services import (
     PaymentProviderInterface,
     TelegramAuthVerifierInterface,
 )
+from tests.support import BotTestRuntime, FakeBotSession
 
 _CSRF_COOKIE_RE = re.compile(r"(?:^|;\s*)" + re.escape(CSRF_COOKIE) + r"=([^;]+)")
 
@@ -119,16 +123,46 @@ async def _attach_csrf_header(request: httpx.Request) -> None:
         request.headers["X-CSRF-Token"] = match.group(1)
 
 
-def _build_client(app: FastAPI, *, with_csrf_hook: bool = True) -> httpx.AsyncClient:
+class TestAsyncClient(httpx.AsyncClient):
+    """Compatibility wrapper for per-request cookies in tests.
+
+    httpx deprecates passing ``cookies=`` to every request. Keep the test API
+    concise while applying the cookies to the client jar for the request and
+    preserving response cookie persistence semantics.
+    """
+
+    async def request(
+        self,
+        method: str,
+        url: httpx.URL | str,
+        *,
+        cookies: httpx._types.CookieTypes | None = None,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        if cookies is None:
+            return await super().request(method, url, **kwargs)
+        saved = self.cookies
+        merged = httpx.Cookies(saved)
+        merged.update(cookies)
+        self.cookies = merged
+        try:
+            response = await super().request(method, url, **kwargs)
+        finally:
+            self.cookies = saved
+        saved.extract_cookies(response)
+        return response
+
+
+def _build_client(app: FastAPI, *, with_csrf_hook: bool = True) -> TestAsyncClient:
     hooks = {"request": [_attach_csrf_header]} if with_csrf_hook else {}
-    return httpx.AsyncClient(
+    return TestAsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",
         event_hooks=hooks,
     )
 
 
-@pytest_asyncio.fixture(loop_scope="session")
+@pytest.fixture
 def payment_provider() -> FakePaymentProvider:
     return FakePaymentProvider()
 
@@ -144,12 +178,8 @@ async def app(
         yield db_session
 
     app.dependency_overrides[get_async_db] = override_get_async_db
-    app.dependency_overrides[get_telegram_verifier] = (
-        lambda: FakeTelegramVerifier()
-    )
-    app.dependency_overrides[get_google_verifier] = (
-        lambda: FakeGoogleVerifier()
-    )
+    app.dependency_overrides[get_telegram_verifier] = lambda: FakeTelegramVerifier()
+    app.dependency_overrides[get_google_verifier] = lambda: FakeGoogleVerifier()
     app.dependency_overrides[get_payment_provider] = lambda: payment_provider
     return app
 
@@ -167,13 +197,13 @@ async def raw_client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def make_admin(db_session: AsyncSession):
-    async def _make_admin(
+async def create_admin(db: DatabaseManager):
+    async def _create_admin(
         username: str = "root",
         password: str = "StrongPass1",
         is_owner: bool = True,
     ) -> Admin:
-        return await AdminRepository(db_session).create(
+        return await AdminRepository(db).create(
             Admin(
                 id=uuid7(),
                 username=username,
@@ -182,7 +212,25 @@ async def make_admin(db_session: AsyncSession):
             )
         )
 
-    return _make_admin
+    return _create_admin
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def login_admin(client: httpx.AsyncClient):
+    async def _login_admin(
+        username: str = "root",
+        password: str = "StrongPass1",
+    ) -> dict[str, str]:
+        response = await client.post(
+            f"{API_PREFIX}/admins/login",
+            json={"username": username, "password": password},
+        )
+        assert response.status_code == 204, response.text
+        cookies = extract_cookies(response)
+        client.cookies.clear()
+        return cookies
+
+    return _login_admin
 
 
 @pytest_asyncio.fixture(loop_scope="session")
@@ -211,18 +259,9 @@ async def login_user(client: httpx.AsyncClient):
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def admin_cookies(
-    client: httpx.AsyncClient, make_admin
-) -> dict[str, str]:
-    await make_admin()
-    response = await client.post(
-        f"{API_PREFIX}/admins/login",
-        json={"username": "root", "password": "StrongPass1"},
-    )
-    assert response.status_code == 204, response.text
-    cookies = extract_cookies(response)
-    client.cookies.clear()
-    return cookies
+async def admin_cookies(create_admin, login_admin) -> dict[str, str]:
+    await create_admin()
+    return await login_admin()
 
 
 @pytest_asyncio.fixture(loop_scope="session")
@@ -312,3 +351,31 @@ async def create_live_setup(client: httpx.AsyncClient):
         )
 
     return _create_live_setup
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def bot_runtime(
+    db: DatabaseManager,
+    payment_provider: FakePaymentProvider,
+) -> AsyncIterator[BotTestRuntime]:
+    session = FakeBotSession()
+    bot = build_bot("123456:TEST", session=session)
+    container = BotContainer(provider=payment_provider)
+    services = container.services_for(db)
+
+    @asynccontextmanager
+    async def services_scope() -> AsyncIterator[BotServices]:
+        yield services
+
+    dispatcher = build_dispatcher(services_scope, throttle_seconds=0)
+    runtime = BotTestRuntime(
+        bot=bot,
+        dispatcher=dispatcher,
+        session=session,
+        services=services,
+    )
+    try:
+        yield runtime
+    finally:
+        await bot.session.close()
+        await container.close()

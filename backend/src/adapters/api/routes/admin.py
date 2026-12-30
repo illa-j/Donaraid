@@ -9,10 +9,12 @@ from adapters.api.dependencies import (
     get_current_admin,
     get_current_owner,
 )
-from adapters.api.routes.crud import domain_error_to_http
-from adapters.api.schemas.admin import AdminCreateSchema, AdminSchema, AdminUpdateSchema
-from adapters.api.schemas.auth import (
+from adapters.api.routes import domain_error_to_http
+from adapters.api.schemas import (
+    AdminCreateSchema,
     AdminLoginSchema,
+    AdminSchema,
+    AdminUpdateSchema,
     ChangePasswordSchema,
 )
 from adapters.api.security import (
@@ -31,9 +33,7 @@ async def login(
     payload: AdminLoginSchema,
     response: Response,
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
 ) -> Response:
     try:
         tokens = await service.login(payload.username, payload.password)
@@ -49,12 +49,8 @@ async def login(
 async def refresh(
     response: Response,
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
-    refresh_token: Annotated[
-        str | None, Cookie(alias=ADMIN_REFRESH_COOKIE)
-    ] = None,
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
+    refresh_token: Annotated[str | None, Cookie(alias=ADMIN_REFRESH_COOKIE)] = None,
 ) -> Response:
     if not refresh_token:
         return cookie_manager.error_response(
@@ -81,12 +77,8 @@ async def refresh(
 async def logout(
     response: Response,
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
-    refresh_token: Annotated[
-        str | None, Cookie(alias=ADMIN_REFRESH_COOKIE)
-    ] = None,
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
+    refresh_token: Annotated[str | None, Cookie(alias=ADMIN_REFRESH_COOKIE)] = None,
 ) -> Response:
     try:
         if refresh_token:
@@ -112,9 +104,7 @@ async def change_password(
     response: Response,
     current_admin: Annotated[Admin, Depends(get_current_admin)],
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
-    cookie_manager: Annotated[
-        AuthCookieManager, Depends(get_cookie_manager)
-    ],
+    cookie_manager: Annotated[AuthCookieManager, Depends(get_cookie_manager)],
 ) -> Response:
     try:
         if current_admin.id is None:
@@ -154,8 +144,8 @@ async def create_admin(
 async def list_admins(
     _: Annotated[Admin, Depends(get_current_owner)],
     service: Annotated[AdminServiceInterface, Depends(get_admin_service)],
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=500),
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[Admin]:
     try:
         return await service.list(skip=skip, limit=limit)

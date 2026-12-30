@@ -13,7 +13,7 @@ class Argon2PasswordHasher(PasswordHasherInterface):
     def verify_password(self, plain_password: str, hashed_password: str) -> bool:
         try:
             return password_hasher.verify(hashed_password, plain_password)
-        except (VerifyMismatchError, InvalidHash):
+        except VerifyMismatchError, InvalidHash:
             return False
 
     def needs_rehash(self, hashed_password: str) -> bool:
@@ -29,7 +29,7 @@ class PasswordSecurity:
     def verify_password(raw_password: str, hashed_password: str) -> bool:
         try:
             return password_hasher.verify(hashed_password, raw_password)
-        except (VerifyMismatchError, InvalidHash):
+        except VerifyMismatchError, InvalidHash:
             return False
 
     @staticmethod

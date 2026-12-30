@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
+from adapters.api.schemas import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.fields import NonNegativeBigInt
 
 

@@ -1,7 +1,7 @@
 from pydantic import Field, computed_field
 from sqlalchemy import URL
 
-from adapters.settings.base import BaseAppSettings
+from adapters.settings import BaseAppSettings
 
 
 class DatabaseSettings(BaseAppSettings):

@@ -1,48 +1,12 @@
-from uuid import uuid7
-
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.main import API_PREFIX
-from adapters.database.repositories import AdminRepository
-from domain.entities import Admin
-
-
-async def _create_admin(
-    db_session: AsyncSession,
-    username: str = "root",
-    password: str = "StrongPass1",
-    is_owner: bool = True,
-) -> Admin:
-    return await AdminRepository(db_session).create(
-        Admin(
-            id=uuid7(),
-            username=username,
-            password=password,
-            is_owner=is_owner,
-        )
-    )
-
-
-async def _login_admin(
-    client: httpx.AsyncClient,
-    username: str = "root",
-    password: str = "StrongPass1",
-) -> dict[str, str]:
-    response = await client.post(
-        f"{API_PREFIX}/admins/login",
-        json={"username": username, "password": password},
-    )
-    assert response.status_code == 204, response.text
-    cookies = dict(response.cookies)
-    client.cookies.clear()
-    return cookies
 
 
 async def test_admin_auth_lifecycle(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, create_admin, login_admin
 ) -> None:
-    admin = await _create_admin(db_session)
+    admin = await create_admin()
 
     bad_login = await client.post(
         f"{API_PREFIX}/admins/login",
@@ -50,14 +14,12 @@ async def test_admin_auth_lifecycle(
     )
     assert bad_login.status_code == 401
 
-    cookies = await _login_admin(client)
+    cookies = await login_admin()
     assert "donaraid_admin_access" in cookies
     assert "donaraid_admin_refresh" in cookies
     assert "donaraid_csrf" in cookies
 
-    me = await client.get(
-        f"{API_PREFIX}/admins/me", cookies=cookies
-    )
+    me = await client.get(f"{API_PREFIX}/admins/me", cookies=cookies)
     assert me.status_code == 200
     assert me.json()["id"] == str(admin.id)
     assert "hashed_password" not in me.json()
@@ -71,30 +33,19 @@ async def test_admin_auth_lifecycle(
     assert invalid_me.status_code == 401
     assert invalid_me.json()["detail"] == "Invalid token"
 
-    refreshed = await client.post(
-        f"{API_PREFIX}/admins/refresh", cookies=cookies
-    )
+    refreshed = await client.post(f"{API_PREFIX}/admins/refresh", cookies=cookies)
     assert refreshed.status_code == 204
     new_cookies = dict(refreshed.cookies)
     client.cookies.clear()
-    assert (
-        new_cookies["donaraid_admin_refresh"]
-        != cookies["donaraid_admin_refresh"]
-    )
+    assert new_cookies["donaraid_admin_refresh"] != cookies["donaraid_admin_refresh"]
 
-    reused = await client.post(
-        f"{API_PREFIX}/admins/refresh", cookies=cookies
-    )
+    reused = await client.post(f"{API_PREFIX}/admins/refresh", cookies=cookies)
     assert reused.status_code == 401
-    after_reuse = await client.post(
-        f"{API_PREFIX}/admins/refresh", cookies=new_cookies
-    )
+    after_reuse = await client.post(f"{API_PREFIX}/admins/refresh", cookies=new_cookies)
     assert after_reuse.status_code == 401
 
-    cookies = await _login_admin(client)
-    logout = await client.post(
-        f"{API_PREFIX}/admins/logout", cookies=cookies
-    )
+    cookies = await login_admin()
+    logout = await client.post(f"{API_PREFIX}/admins/logout", cookies=cookies)
     assert logout.status_code == 204
     assert "Max-Age=0" in logout.headers.get("set-cookie", "") or (
         "donaraid_admin_refresh" in logout.headers.get("set-cookie", "")
@@ -106,10 +57,10 @@ async def test_admin_auth_lifecycle(
 
 
 async def test_admin_change_password_and_management(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, create_admin, login_admin
 ) -> None:
-    owner = await _create_admin(db_session)
-    owner_cookies = await _login_admin(client)
+    owner = await create_admin()
+    owner_cookies = await login_admin()
 
     wrong_password = await client.post(
         f"{API_PREFIX}/admins/change-password",
@@ -140,7 +91,7 @@ async def test_admin_change_password_and_management(
         f"{API_PREFIX}/admins/refresh", cookies=owner_cookies
     )
     assert old_refresh.status_code == 401
-    owner_cookies = await _login_admin(client, password="NewStrongPass1")
+    owner_cookies = await login_admin(password="NewStrongPass1")
 
     created = await client.post(
         f"{API_PREFIX}/admins",
@@ -171,18 +122,14 @@ async def test_admin_change_password_and_management(
     count = await client.get(f"{API_PREFIX}/admins/count", cookies=owner_cookies)
     assert count.json() == 2
 
-    moderator_cookies = await _login_admin(
-        client, username="moderator", password="StrongPass2"
-    )
+    moderator_cookies = await login_admin(username="moderator", password="StrongPass2")
     forbidden_create = await client.post(
         f"{API_PREFIX}/admins",
         cookies=moderator_cookies,
         json={"username": "nope", "password": "StrongPass3"},
     )
     assert forbidden_create.status_code == 403
-    forbidden_list = await client.get(
-        f"{API_PREFIX}/admins", cookies=moderator_cookies
-    )
+    forbidden_list = await client.get(f"{API_PREFIX}/admins", cookies=moderator_cookies)
     assert forbidden_list.status_code == 403
     forbidden_other = await client.get(
         f"{API_PREFIX}/admins/{owner.id}", cookies=moderator_cookies

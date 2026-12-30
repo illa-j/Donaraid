@@ -26,7 +26,7 @@ class TelegramOAuthClient:
         token = (
             bot_token
             if bot_token is not None
-            else telegram.TELEGRAM_BOT_TOKEN
+            else telegram.TELEGRAM_BOT_TOKEN.get_secret_value()
         ).strip()
         prefix = token.split(":", 1)[0]
         self._bot_id = int(prefix) if prefix.isdigit() else None
@@ -35,9 +35,7 @@ class TelegramOAuthClient:
             if redirect_uri is not None
             else telegram.TELEGRAM_OAUTH_REDIRECT_URI
         )
-        self._origin = (
-            origin if origin is not None else telegram.TELEGRAM_OAUTH_ORIGIN
-        )
+        self._origin = origin if origin is not None else telegram.TELEGRAM_OAUTH_ORIGIN
 
     @property
     def configured(self) -> bool:
@@ -47,9 +45,7 @@ class TelegramOAuthClient:
         if self._bot_id is None:
             raise TelegramAuthError("Telegram OAuth is not configured")
         separator = "&" if "?" in self._redirect_uri else "?"
-        return_to = (
-            f"{self._redirect_uri}{separator}state={quote(state)}"
-        )
+        return_to = f"{self._redirect_uri}{separator}state={quote(state)}"
         params = {
             "bot_id": self._bot_id,
             "origin": self._origin,
@@ -63,7 +59,7 @@ class TelegramAuthVerifier(TelegramAuthVerifierInterface):
         token = (
             bot_token
             if bot_token is not None
-            else settings.TELEGRAM_SETTINGS.TELEGRAM_BOT_TOKEN
+            else settings.TELEGRAM_SETTINGS.TELEGRAM_BOT_TOKEN.get_secret_value()
         )
         self._bot_token = token.strip()
 
@@ -82,9 +78,7 @@ class TelegramAuthVerifier(TelegramAuthVerifierInterface):
             for key, value in payload.items()
             if key != "hash" and value is not None
         }
-        check_string = "\n".join(
-            f"{key}={fields[key]}" for key in sorted(fields)
-        )
+        check_string = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
         secret_key = hashlib.sha256(self._bot_token.encode()).digest()
         expected = hmac.new(
             secret_key, check_string.encode(), hashlib.sha256

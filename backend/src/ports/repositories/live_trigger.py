@@ -3,7 +3,7 @@ from uuid import UUID
 
 from domain.entities import LiveTrigger
 from domain.enums import LiveEventType, LivePlatform
-from ports.repositories.owned import UserOwnedRepositoryInterface
+from ports.repositories import UserOwnedRepositoryInterface
 
 
 class LiveTriggerRepositoryInterface(UserOwnedRepositoryInterface[LiveTrigger]):

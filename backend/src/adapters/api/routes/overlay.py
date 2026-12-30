@@ -5,13 +5,13 @@ from uuid import UUID, uuid7
 from fastapi import Depends
 
 from adapters.api.dependencies import (
+    domain_error_to_http,
     get_current_admin,
     get_current_user,
     get_overlay_service,
 )
-from adapters.api.dependencies.errors import domain_error_to_http
-from adapters.api.routes.crud import create_crud_router, create_user_crud_router
-from adapters.api.schemas.overlay import (
+from adapters.api.routes import create_crud_router, create_user_crud_router
+from adapters.api.schemas import (
     OverlayCreateSchema,
     OverlaySchema,
     OverlayUpdateSchema,
@@ -28,9 +28,7 @@ def _build_overlay(payload: OverlayCreateSchema) -> Overlay:
     return Overlay(id=uuid7(), token=token, **data)
 
 
-def _build_user_overlay(
-    payload: UserOverlayCreateSchema, user_id: UUID
-) -> Overlay:
+def _build_user_overlay(payload: UserOverlayCreateSchema, user_id: UUID) -> Overlay:
     data = payload.model_dump()
     token = data.pop("token") or secrets.token_urlsafe(32)
     return Overlay(id=uuid7(), user_id=user_id, token=token, **data)
@@ -65,9 +63,7 @@ user_router = create_user_crud_router(
 async def rotate_overlay_token(
     overlay_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        OverlayServiceInterface, Depends(get_overlay_service)
-    ],
+    service: Annotated[OverlayServiceInterface, Depends(get_overlay_service)],
 ) -> Overlay:
     try:
         return await service.update_for_user(

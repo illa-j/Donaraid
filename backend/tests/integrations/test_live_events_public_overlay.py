@@ -1,5 +1,3 @@
-from uuid import UUID
-
 import httpx
 
 from adapters.api.main import API_PREFIX
@@ -13,7 +11,7 @@ async def test_user_live_events_are_scoped_to_owner(
     create_animation,
     create_live_setup,
 ) -> None:
-    alice_cookies, alice_id = await login_user(5301, "Alice")
+    alice_cookies, _ = await login_user(5301, "Alice")
     bob_cookies, _ = await login_user(5302, "Bob")
     alice_character = await create_character(alice_cookies, name="Alice")
     await create_animation(alice_cookies, alice_character["id"])
@@ -86,9 +84,7 @@ async def test_user_live_events_are_scoped_to_owner(
     assert [item["id"] for item in nested.json()] == [event["id"]]
 
     assert (
-        await client.get(
-            f"{API_PREFIX}/users/me/live-events", cookies=bob_cookies
-        )
+        await client.get(f"{API_PREFIX}/users/me/live-events", cookies=bob_cookies)
     ).json() == []
     assert (
         await client.get(
@@ -102,9 +98,7 @@ async def test_user_live_events_are_scoped_to_owner(
             cookies=bob_cookies,
         )
     ).status_code == 404
-    assert (
-        await client.get(f"{API_PREFIX}/users/me/live-events")
-    ).status_code == 401
+    assert (await client.get(f"{API_PREFIX}/users/me/live-events")).status_code == 401
 
 
 async def test_public_overlay_by_token(
@@ -119,9 +113,7 @@ async def test_public_overlay_by_token(
     animation = await create_animation(alice_cookies, character["id"])
     _, overlay, _ = await create_live_setup(alice_cookies, character["id"])
 
-    public = await client.get(
-        f"{API_PREFIX}/public/overlays/{overlay['token']}"
-    )
+    public = await client.get(f"{API_PREFIX}/public/overlays/{overlay['token']}")
     assert public.status_code == 200
     payload = public.json()
     assert payload["id"] == overlay["id"]
@@ -140,7 +132,5 @@ async def test_public_overlay_by_token(
     )
     assert disabled.status_code == 200
     assert (
-        await client.get(
-            f"{API_PREFIX}/public/overlays/{overlay['token']}"
-        )
+        await client.get(f"{API_PREFIX}/public/overlays/{overlay['token']}")
     ).status_code == 404

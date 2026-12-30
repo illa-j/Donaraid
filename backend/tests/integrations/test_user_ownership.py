@@ -1,7 +1,7 @@
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.main import API_PREFIX
+from adapters.database import DatabaseManager
 from adapters.database.repositories import OverlayRepository
 
 
@@ -29,9 +29,7 @@ async def test_user_crud_is_scoped_to_owner(
 
     alice_character = await create_character(alice_cookies, name="Alice hero")
     assert alice_character["user_id"] == alice_id
-    alice_animation = await create_animation(
-        alice_cookies, alice_character["id"]
-    )
+    alice_animation = await create_animation(alice_cookies, alice_character["id"])
     alice_collection_response = await client.post(
         f"{API_PREFIX}/users/me/collections",
         cookies=alice_cookies,
@@ -157,9 +155,7 @@ async def test_user_crud_is_scoped_to_owner(
         f"{API_PREFIX}/characters", cookies=admin_cookies
     )
     assert admin_characters.status_code == 200
-    assert {
-        item["id"] for item in admin_characters.json()
-    } == {
+    assert {item["id"] for item in admin_characters.json()} == {
         alice_character["id"],
         bob_character["id"],
     }
@@ -172,7 +168,7 @@ async def test_user_crud_is_scoped_to_owner(
 
 async def test_overlay_token_rotation_is_scoped(
     client: httpx.AsyncClient,
-    db_session: AsyncSession,
+    db: DatabaseManager,
     login_user,
     create_character,
 ) -> None:
@@ -208,7 +204,7 @@ async def test_overlay_token_rotation_is_scoped(
         )
     ).status_code == 404
 
-    overlays = OverlayRepository(db_session)
+    overlays = OverlayRepository(db)
     assert await overlays.find_by_token(old_overlay["token"]) is None
     current_overlay = await overlays.find_by_token(rotated.json()["token"])
     assert current_overlay is not None

@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
+from adapters.api.schemas import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.fields import (
     BoolField,
     EmailField,
@@ -28,11 +28,10 @@ class UserCreateSchema(ApiSchema):
     last_active_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
-    def validate_identity(self) -> "UserCreateSchema":
+    def validate_identity(self) -> UserCreateSchema:
         if self.telegram_id is None and self.google_sub is None:
             raise ValueError(
-                "At least one sign-in method (telegram_id or google_sub) "
-                "is required"
+                "At least one sign-in method (telegram_id or google_sub) is required"
             )
         if self.google_email is not None and self.google_sub is None:
             raise ValueError("google_email requires google_sub to be set")
@@ -53,13 +52,14 @@ class UserUpdateSchema(PartialUpdateSchema):
     last_active_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
-    def validate_identity_not_cleared(self) -> "UserUpdateSchema":
+    def validate_identity_not_cleared(self) -> UserUpdateSchema:
         fields = self.model_fields_set
-        if {"telegram_id", "google_sub"} <= fields:
-            if self.telegram_id is None and self.google_sub is None:
-                raise ValueError(
-                    "At least one sign-in method must remain linked"
-                )
+        if (
+            {"telegram_id", "google_sub"} <= fields
+            and self.telegram_id is None
+            and self.google_sub is None
+        ):
+            raise ValueError("At least one sign-in method must remain linked")
         if (
             "google_sub" in fields
             and self.google_sub is None

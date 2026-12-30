@@ -2,7 +2,7 @@ from uuid import UUID
 
 from domain.entities import Animation
 from domain.exceptions import NotFoundError
-from domain.services.owned import UserOwnedService
+from domain.services import UserOwnedService
 from ports.repositories import (
     AnimationRepositoryInterface,
     CharacterRepositoryInterface,
@@ -11,9 +11,7 @@ from ports.repositories import (
 from ports.services import AnimationServiceInterface
 
 
-class AnimationService(
-    UserOwnedService[Animation], AnimationServiceInterface
-):
+class AnimationService(UserOwnedService[Animation], AnimationServiceInterface):
     repository: AnimationRepositoryInterface
 
     def __init__(
@@ -26,15 +24,11 @@ class AnimationService(
         self.character_repository = character_repository
 
     async def validate_create(self, entity: Animation) -> None:
-        character = await self.character_repository.get_by_id(
-            entity.character_id
-        )
+        character = await self.character_repository.get_by_id(entity.character_id)
         if character is None:
             raise NotFoundError("Character not found")
 
-    async def validate_user_create(
-        self, user_id: UUID, entity: Animation
-    ) -> None:
+    async def validate_user_create(self, user_id: UUID, entity: Animation) -> None:
         character = await self.character_repository.find_by_id_for_user(
             entity.character_id, user_id
         )
@@ -57,9 +51,7 @@ class AnimationService(
         skip: int = 0,
         limit: int = 100,
     ) -> list[Animation]:
-        character = await self.character_repository.find_public_by_id(
-            character_id
-        )
+        character = await self.character_repository.find_public_by_id(character_id)
         if character is None:
             raise NotFoundError("Character not found")
         return await self.repository.list_by_character(

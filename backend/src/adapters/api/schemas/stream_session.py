@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
+from adapters.api.schemas import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.fields import Text255Field
 from domain.enums import LivePlatform, StreamStatus
 
@@ -11,9 +11,8 @@ from domain.enums import LivePlatform, StreamStatus
 def _validate_session_dates(
     started_at: datetime | None, ended_at: datetime | None
 ) -> None:
-    if started_at is not None and ended_at is not None:
-        if ended_at < started_at:
-            raise ValueError("ended_at cannot be earlier than started_at")
+    if started_at is not None and ended_at is not None and ended_at < started_at:
+        raise ValueError("ended_at cannot be earlier than started_at")
 
 
 class StreamSessionCreateSchema(ApiSchema):
@@ -29,7 +28,7 @@ class StreamSessionCreateSchema(ApiSchema):
     ended_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
-    def validate_dates(self) -> "StreamSessionCreateSchema":
+    def validate_dates(self) -> StreamSessionCreateSchema:
         _validate_session_dates(self.started_at, self.ended_at)
         return self
 
@@ -46,7 +45,7 @@ class UserStreamSessionCreateSchema(ApiSchema):
     ended_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
-    def validate_dates(self) -> "UserStreamSessionCreateSchema":
+    def validate_dates(self) -> UserStreamSessionCreateSchema:
         _validate_session_dates(self.started_at, self.ended_at)
         return self
 
@@ -62,7 +61,7 @@ class StreamSessionUpdateSchema(PartialUpdateSchema):
     ended_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
-    def validate_dates(self) -> "StreamSessionUpdateSchema":
+    def validate_dates(self) -> StreamSessionUpdateSchema:
         if {"started_at", "ended_at"} <= self.model_fields_set:
             _validate_session_dates(self.started_at, self.ended_at)
         return self

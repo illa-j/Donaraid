@@ -9,10 +9,21 @@ from domain.entities import (
     User,
 )
 from domain.enums import PaymentStatus
-from ports.services.crud import CrudServiceInterface
+from ports.services import CrudServiceInterface
 
 
 class PaymentServiceInterface(CrudServiceInterface[Payment]):
+    @property
+    @abstractmethod
+    def min_credits(self) -> int: ...
+
+    @property
+    @abstractmethod
+    def max_credits(self) -> int: ...
+
+    @abstractmethod
+    def stars_for(self, credits: int) -> int: ...
+
     @abstractmethod
     async def create_stars_invoice(
         self,

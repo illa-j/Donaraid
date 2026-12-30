@@ -1,8 +1,5 @@
-from adapters.api.dependencies.auth import (
-    get_current_admin,
-    get_current_owner,
-    get_current_user,
-)
+# ruff: noqa: I001
+from adapters.api.dependencies.errors import domain_error_to_http
 from adapters.api.dependencies.database import DbDep, get_db_manager
 from adapters.api.dependencies.security import (
     get_cookie_manager,
@@ -30,9 +27,15 @@ from adapters.api.dependencies.services import (
     get_user_service,
     get_wallet_service,
 )
+from adapters.api.dependencies.auth import (
+    get_current_admin,
+    get_current_owner,
+    get_current_user,
+)
 
 __all__ = [
     "DbDep",
+    "domain_error_to_http",
     "get_admin_service",
     "get_animation_service",
     "get_character_service",

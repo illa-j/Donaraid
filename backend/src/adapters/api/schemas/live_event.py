@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
+from adapters.api.schemas import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.fields import (
     AmountField,
     CurrencyField,
@@ -26,9 +26,7 @@ class LiveEventCreateSchema(ApiSchema):
     event_type: LiveEventType
     event_key: NameField
     event_name: NameField
-    occurred_at: AwareDatetime = Field(
-        default_factory=lambda: datetime.now(UTC)
-    )
+    occurred_at: AwareDatetime = Field(default_factory=lambda: datetime.now(UTC))
     external_event_id: Text255Field | None = None
     actor_external_id: Text255Field | None = None
     actor_username: Text255Field | None = None
@@ -42,16 +40,11 @@ class LiveEventCreateSchema(ApiSchema):
     processed_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
-    def validate_money_and_dates(self) -> "LiveEventCreateSchema":
+    def validate_money_and_dates(self) -> LiveEventCreateSchema:
         if (self.amount is None) != (self.currency is None):
             raise ValueError("amount and currency must be provided together")
-        if (
-            self.processed_at is not None
-            and self.processed_at < self.occurred_at
-        ):
-            raise ValueError(
-                "processed_at cannot be earlier than occurred_at"
-            )
+        if self.processed_at is not None and self.processed_at < self.occurred_at:
+            raise ValueError("processed_at cannot be earlier than occurred_at")
         return self
 
 
@@ -76,22 +69,16 @@ class LiveEventUpdateSchema(PartialUpdateSchema):
     processed_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
-    def validate_money_and_dates(self) -> "LiveEventUpdateSchema":
+    def validate_money_and_dates(self) -> LiveEventUpdateSchema:
         fields = self.model_fields_set
-        if {"amount", "currency"} <= fields:
-            if (self.amount is None) != (self.currency is None):
-                raise ValueError(
-                    "amount and currency must be provided together"
-                )
+        if {"amount", "currency"} <= fields and (self.amount is None) != (
+            self.currency is None
+        ):
+            raise ValueError("amount and currency must be provided together")
         if {"occurred_at", "processed_at"} <= fields:
             assert self.occurred_at is not None
-            if (
-                self.processed_at is not None
-                and self.processed_at < self.occurred_at
-            ):
-                raise ValueError(
-                    "processed_at cannot be earlier than occurred_at"
-                )
+            if self.processed_at is not None and self.processed_at < self.occurred_at:
+                raise ValueError("processed_at cannot be earlier than occurred_at")
         return self
 
 

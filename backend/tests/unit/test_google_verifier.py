@@ -33,9 +33,7 @@ def _token(
     }
     if email_verified is not None:
         payload["email_verified"] = email_verified
-    return jwt.encode(
-        payload, PRIVATE_KEY, algorithm="RS256", headers={"kid": kid}
-    )
+    return jwt.encode(payload, PRIVATE_KEY, algorithm="RS256", headers={"kid": kid})
 
 
 def _verifier(monkeypatch, *, configured: bool = True) -> GoogleIdTokenVerifier:
@@ -44,9 +42,7 @@ def _verifier(monkeypatch, *, configured: bool = True) -> GoogleIdTokenVerifier:
         jwks_url="https://example.test/jwks",
         clock_skew_seconds=0,
     )
-    monkeypatch.setattr(
-        verifier, "_key_for", lambda _token: PUBLIC_KEY
-    )
+    monkeypatch.setattr(verifier, "_key_for", lambda _token: PUBLIC_KEY)
     return verifier
 
 
@@ -145,3 +141,30 @@ def test_google_verifier_resolves_and_caches_signing_keys(
     with pytest.raises(GoogleAuthError):
         verifier._key_for(unknown)
     assert FakeJWKSClient.signing_key_calls == 2
+
+    token_without_kid = jwt.encode(
+        {"sub": "google-sub", "iss": "https://accounts.google.com"},
+        PRIVATE_KEY,
+        algorithm="RS256",
+    )
+    with pytest.raises(GoogleAuthError, match="Missing Google signing key id"):
+        verifier._key_for(token_without_kid)
+
+
+async def test_google_verifier_rejects_empty_subject(monkeypatch) -> None:
+    verifier = _verifier(monkeypatch)
+    now = datetime.now(UTC)
+    token = jwt.encode(
+        {
+            "sub": "",
+            "iss": "https://accounts.google.com",
+            "aud": "test-client-id",
+            "iat": now,
+            "exp": now + timedelta(minutes=5),
+        },
+        PRIVATE_KEY,
+        algorithm="RS256",
+        headers={"kid": "key-1"},
+    )
+    with pytest.raises(GoogleAuthError, match="no subject"):
+        await verifier.verify(token)

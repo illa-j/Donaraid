@@ -1,8 +1,8 @@
 from uuid import UUID, uuid7
 
 from adapters.api.dependencies import get_current_admin, get_generation_service
-from adapters.api.routes.crud import create_crud_router, create_user_crud_router
-from adapters.api.schemas.generation import (
+from adapters.api.routes import create_crud_router, create_user_crud_router
+from adapters.api.schemas import (
     GenerationCreateSchema,
     GenerationSchema,
     GenerationUpdateSchema,

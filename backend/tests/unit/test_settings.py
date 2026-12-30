@@ -1,11 +1,15 @@
+# pyright: reportCallIssue=false
+
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import make_url
 
-from adapters.settings import settings
-from adapters.settings.database import DatabaseSettings
-from adapters.settings.stars import StarsSettings
-from adapters.settings.tokens import JwtTokenSettings
+from adapters.settings import (
+    DatabaseSettings,
+    JwtTokenSettings,
+    StarsSettings,
+    settings,
+)
 
 
 def _config(**overrides: object) -> DatabaseSettings:

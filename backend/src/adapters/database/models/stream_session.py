@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import (
     LIVE_PLATFORM,
     STREAM_STATUS,
@@ -104,7 +104,7 @@ class StreamSessionModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, session: StreamSession) -> "StreamSessionModel":
+    def from_entity(cls, session: StreamSession) -> StreamSessionModel:
         return cls(
             id=session.id,
             user_id=session.user_id,

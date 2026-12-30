@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import uuid7
 
 import pytest
@@ -281,3 +282,33 @@ async def test_refresh_tokens_hash_and_verify(db_session: AsyncSession) -> None:
     with pytest.raises(IntegrityError):
         await db_session.flush()
     await db_session.rollback()
+
+
+def test_user_entity_provider_flags() -> None:
+    assert User(id=uuid7(), first_name="Alice").has_telegram is False
+    assert User(id=uuid7(), first_name="Alice").has_google is False
+    assert User(id=uuid7(), first_name="Alice", telegram_id=1).has_telegram is True
+    assert User(id=uuid7(), first_name="Alice", google_sub="sub").has_google is True
+
+
+def test_admin_model_password_helpers_and_from_entity() -> None:
+    admin = AdminModel.create("root", "StrongPass1")
+    with pytest.raises(AttributeError, match="write-only"):
+        _ = admin.password
+    assert admin.needs_rehash() is False
+    assert admin.verify_and_maybe_rehash("StrongPass1") is True
+    assert admin.verify_and_maybe_rehash("WrongPass1") is False
+
+    now = datetime.now(UTC)
+    entity = Admin(
+        id=uuid7(),
+        username="root",
+        hashed_password="hashed",
+        created_at=now,
+        updated_at=now,
+    )
+    model = AdminModel.from_entity(entity)
+    assert model.id == entity.id
+    assert model.hashed_password == "hashed"
+    assert model.created_at == now
+    assert model.updated_at == now

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import STRING_64, UUID_PRIMARY_KEY
 from domain.entities import Overlay
 from domain.validators import TextValidator
@@ -73,7 +73,7 @@ class OverlayModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, overlay: Overlay) -> "OverlayModel":
+    def from_entity(cls, overlay: Overlay) -> OverlayModel:
         return cls(
             id=overlay.id,
             user_id=overlay.user_id,

@@ -120,6 +120,7 @@ async def test_refresh_token_repositories(db: DatabaseManager) -> None:
     admin = await AdminRepository(db).create(
         Admin(id=uuid7(), username="root", password="StrongPass1")
     )
+    assert admin.id is not None
 
     user_tokens = UserRefreshTokenRepository(db)
     saved = await user_tokens.save(user.id, "user-token-1", 7)
@@ -154,17 +155,23 @@ async def test_wallet_repository_credit_and_debit(db: DatabaseManager) -> None:
     assert top_up.type is TransactionType.TOP_UP
     assert top_up.amount == 100
     assert top_up.balance_after == 100
-    assert (await wallets.get_by_id(wallet.id)).balance == 100
+    wallet_after_top_up = await wallets.get_by_id(wallet.id)
+    assert wallet_after_top_up is not None
+    assert wallet_after_top_up.balance == 100
 
     spend = await wallets.debit(user.id, 30, description="Spend")
     assert spend.type is TransactionType.SPEND
     assert spend.amount == -30
     assert spend.balance_after == 70
-    assert (await wallets.get_by_id(wallet.id)).balance == 70
+    wallet_after_spend = await wallets.get_by_id(wallet.id)
+    assert wallet_after_spend is not None
+    assert wallet_after_spend.balance == 70
 
     with pytest.raises(InsufficientBalanceError):
         await wallets.debit(user.id, 100)
-    assert (await wallets.get_by_id(wallet.id)).balance == 70
+    wallet_after_failed_spend = await wallets.get_by_id(wallet.id)
+    assert wallet_after_failed_spend is not None
+    assert wallet_after_failed_spend.balance == 70
 
     with pytest.raises(NumberValidationError):
         await wallets.credit(user.id, 0)
@@ -206,9 +213,7 @@ async def test_payment_repository_lifecycle(db: DatabaseManager) -> None:
     assert await payments.find_by_telegram_charge_id("charge-1") == completed
 
     assert (
-        await payments.mark_completed(
-            payment.id, telegram_payment_charge_id="charge-2"
-        )
+        await payments.mark_completed(payment.id, telegram_payment_charge_id="charge-2")
         is False
     )
     assert await payments.cancel_pending(payment.id) is False
@@ -223,7 +228,9 @@ async def test_payment_repository_lifecycle(db: DatabaseManager) -> None:
         )
     )
     assert await payments.cancel_pending(second.id) is True
-    assert (await payments.get_by_id(second.id)).status is PaymentStatus.CANCELLED
+    second_after_cancel = await payments.get_by_id(second.id)
+    assert second_after_cancel is not None
+    assert second_after_cancel.status is PaymentStatus.CANCELLED
 
 
 async def test_transaction_repository(db: DatabaseManager) -> None:
@@ -265,9 +272,7 @@ async def test_transaction_repository(db: DatabaseManager) -> None:
 
 async def test_character_and_animation_repositories(db: DatabaseManager) -> None:
     user = await _create_user(db)
-    other = await _create_user(
-        db, telegram_id=2002, first_name="Bob"
-    )
+    other = await _create_user(db, telegram_id=2002, first_name="Bob")
     public_character = await _create_character(
         db, user.id, name="Public", is_public=True
     )
@@ -289,9 +294,10 @@ async def test_character_and_animation_repositories(db: DatabaseManager) -> None
         public_character.id,
         other_public.id,
     }
-    assert await characters.find_by_id_for_user(
-        public_character.id, user.id
-    ) == public_character
+    assert (
+        await characters.find_by_id_for_user(public_character.id, user.id)
+        == public_character
+    )
     assert await characters.find_by_id_for_user(public_character.id, other.id) is None
 
     animations = AnimationRepository(db)
@@ -329,9 +335,7 @@ async def test_character_and_animation_repositories(db: DatabaseManager) -> None
 
 async def test_collection_repository(db: DatabaseManager) -> None:
     user = await _create_user(db)
-    other = await _create_user(
-        db, telegram_id=2002, first_name="Bob"
-    )
+    other = await _create_user(db, telegram_id=2002, first_name="Bob")
     character_one = await _create_character(db, user.id, name="One")
     character_two = await _create_character(db, user.id, name="Two")
 
@@ -350,24 +354,24 @@ async def test_collection_repository(db: DatabaseManager) -> None:
     assert [item.id for item in await collections.list_public()] == [
         public_collection.id
     ]
-    assert await collections.find_by_id_for_user(
-        public_collection.id, user.id
-    ) == public_collection
+    assert (
+        await collections.find_by_id_for_user(public_collection.id, user.id)
+        == public_collection
+    )
     assert await collections.find_by_id_for_user(public_collection.id, other.id) is None
 
     assert (
-        await collections.add_character(public_collection.id, character_one.id)
-        is True
+        await collections.add_character(public_collection.id, character_one.id) is True
     )
     assert (
-        await collections.add_character(public_collection.id, character_one.id)
-        is False
+        await collections.add_character(public_collection.id, character_one.id) is False
     )
     assert (
-        await collections.add_character(public_collection.id, character_two.id)
-        is True
+        await collections.add_character(public_collection.id, character_two.id) is True
     )
-    assert {item.id for item in await collections.list_characters(public_collection.id)} == {
+    assert {
+        item.id for item in await collections.list_characters(public_collection.id)
+    } == {
         character_one.id,
         character_two.id,
     }
@@ -409,26 +413,25 @@ async def test_generation_repository_lifecycle(db: DatabaseManager) -> None:
         )
     )
 
-    assert (
-        await generations.find_by_id(character_generation.id)
-        == character_generation
-    )
+    assert await generations.find_by_id(character_generation.id) == character_generation
     assert (
         await generations.find_by_id(character_generation.id, for_update=True)
         == character_generation
     )
-    assert {
-        item.id for item in await generations.list_by_user(user.id)
-    } == {character_generation.id, animation_generation.id}
+    assert {item.id for item in await generations.list_by_user(user.id)} == {
+        character_generation.id,
+        animation_generation.id,
+    }
     assert [
         item.id
         for item in await generations.list_by_user(
             user.id, type=GenerationType.CHARACTER
         )
     ] == [character_generation.id]
-    assert {
-        item.id for item in await generations.list_active()
-    } >= {character_generation.id, animation_generation.id}
+    assert {item.id for item in await generations.list_active()} >= {
+        character_generation.id,
+        animation_generation.id,
+    }
 
     assert await generations.claim_for_submit(character_generation.id) is True
     assert await generations.claim_for_submit(character_generation.id) is False
@@ -441,9 +444,7 @@ async def test_generation_repository_lifecycle(db: DatabaseManager) -> None:
         is True
     )
     assert (
-        await generations.set_submitted(
-            character_generation.id, "runpod-job-2"
-        )
+        await generations.set_submitted(character_generation.id, "runpod-job-2")
         is False
     )
     submitted = await generations.find_by_runpod_job_id("runpod-job-1")
@@ -464,9 +465,7 @@ async def test_generation_repository_lifecycle(db: DatabaseManager) -> None:
     assert finished.character_id == character.id
     assert finished.completed_at is not None
     assert (
-        await generations.finish(
-            character_generation.id, GenerationStatus.COMPLETED
-        )
+        await generations.finish(character_generation.id, GenerationStatus.COMPLETED)
         is False
     )
 

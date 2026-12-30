@@ -2,7 +2,7 @@ from uuid import UUID
 
 from domain.entities import LiveTrigger
 from domain.exceptions import NotFoundError, ValidationError
-from domain.services.owned import UserOwnedService
+from domain.services import UserOwnedService
 from ports.repositories import (
     AnimationRepositoryInterface,
     CharacterRepositoryInterface,
@@ -12,9 +12,7 @@ from ports.repositories import (
 from ports.services import LiveTriggerServiceInterface
 
 
-class LiveTriggerService(
-    UserOwnedService[LiveTrigger], LiveTriggerServiceInterface
-):
+class LiveTriggerService(UserOwnedService[LiveTrigger], LiveTriggerServiceInterface):
     repository: LiveTriggerRepositoryInterface
 
     def __init__(

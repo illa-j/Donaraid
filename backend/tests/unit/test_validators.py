@@ -98,13 +98,9 @@ def test_orm_models_apply_validators() -> None:
     with pytest.raises(NumberValidationError):
         WalletModel(user_id=uuid7(), balance=-1)
     with pytest.raises(NumberValidationError):
-        PaymentModel(
-            user_id=uuid7(), credits=0, stars_amount=1, payload="payload"
-        )
+        PaymentModel(user_id=uuid7(), credits=0, stars_amount=1, payload="payload")
     with pytest.raises(TextValidationError):
-        PaymentModel(
-            user_id=uuid7(), credits=1, stars_amount=1, payload="   "
-        )
+        PaymentModel(user_id=uuid7(), credits=1, stars_amount=1, payload="   ")
     with pytest.raises(NumberValidationError):
         TransactionModel(
             wallet_id=uuid7(),
@@ -144,12 +140,8 @@ def test_admin_password_hashing_and_verification() -> None:
 
 
 def test_text_validator_optional_empty_slug_and_limits() -> None:
-    assert TextValidator.validate_text(
-        "name", "", allow_empty=True
-    ) == ""
-    assert TextValidator.validate_text(
-        "name", None, allow_none=True
-    ) is None
+    assert TextValidator.validate_text("name", "", allow_empty=True) == ""
+    assert TextValidator.validate_text("name", None, allow_none=True) is None
     assert TextValidator.validate_slug("  hero-1  ") == "hero-1"
     with pytest.raises(TextValidationError):
         TextValidator.validate_slug("Bad Slug")
@@ -157,27 +149,16 @@ def test_text_validator_optional_empty_slug_and_limits() -> None:
         TextValidator.validate_slug("")
     with pytest.raises(TextValidationError):
         TextValidator.validate_slug("x" * 256)
-    assert TextValidator.validate_username(
-        None, allow_none=True
-    ) == ""
-    assert TextValidator.validate_email(
-        None, allow_none=True
-    ) is None
-    assert TextValidator.validate_url(
-        None, allow_none=True
-    ) is None
+    assert TextValidator.validate_username(None, allow_none=True) == ""
+    assert TextValidator.validate_email(None, allow_none=True) is None
+    assert TextValidator.validate_url(None, allow_none=True) is None
     with pytest.raises(TextValidationError):
         TextValidator.validate_email(None)
     with pytest.raises(TextValidationError):
         TextValidator.validate_email("a" * 315 + "@b.com")
-    assert (
-        TextValidator.validate_url("https://example.com")
-        == "https://example.com"
-    )
+    assert TextValidator.validate_url("https://example.com") == "https://example.com"
     with pytest.raises(URLValidationError):
-        TextValidator.validate_url(
-            "https://example.com/" + "a" * 500
-        )
+        TextValidator.validate_url("https://example.com/" + "a" * 500)
 
 
 def test_number_validator_all_bounds() -> None:
@@ -208,3 +189,25 @@ def test_number_validator_all_bounds() -> None:
 def test_auth_validator_rejects_invalid_passwords(password: str) -> None:
     with pytest.raises(PasswordValidationError):
         AuthValidator.validate_password_strength(password)
+
+
+def test_text_validator_optional_and_error_branches() -> None:
+    with pytest.raises(UsernameValidationError, match="cannot be None"):
+        TextValidator.validate_username(None)
+    with pytest.raises(UsernameValidationError, match="cannot be empty"):
+        TextValidator.validate_username("   ")
+    with pytest.raises(UsernameValidationError, match="must not exceed"):
+        TextValidator.validate_username("a" * 101)
+
+    assert TextValidator.validate_slug(None, allow_none=True) is None
+    assert TextValidator.validate_slug("   ", allow_none=True) is None
+    with pytest.raises(TextValidationError, match="cannot be None"):
+        TextValidator.validate_slug(None)
+
+    with pytest.raises(URLValidationError, match="cannot be None"):
+        TextValidator.validate_url(None)
+    with pytest.raises(URLValidationError, match="cannot be empty"):
+        TextValidator.validate_url("   ")
+    assert TextValidator.validate_url("   ", allow_none=True) is None
+    with pytest.raises(URLValidationError, match="valid domain"):
+        TextValidator.validate_url("https://localhost/model.glb")

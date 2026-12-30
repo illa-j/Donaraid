@@ -12,7 +12,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import STRING_100, STRING_500, UUID_PRIMARY_KEY
 from domain.entities import Collection
 from domain.validators import TextValidator
@@ -73,13 +73,13 @@ class CollectionModel(TimestampMixin, Base):
 
     @validates("name")
     def validate_name(self, key: str, value: str) -> str:
-        return TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+        return (
+            TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+        )
 
     @validates("description")
     def validate_description(self, key: str, value: str | None) -> str | None:
-        return TextValidator.validate_text(
-            key, value, max_length=500, allow_none=True
-        )
+        return TextValidator.validate_text(key, value, max_length=500, allow_none=True)
 
     def to_entity(self) -> Collection:
         return Collection(
@@ -93,7 +93,7 @@ class CollectionModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, collection: Collection) -> "CollectionModel":
+    def from_entity(cls, collection: Collection) -> CollectionModel:
         return cls(
             id=collection.id,
             user_id=collection.user_id,

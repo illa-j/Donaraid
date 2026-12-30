@@ -1,10 +1,10 @@
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import String, Uuid, create_engine, delete, func, select
+from sqlalchemy import String, Table, Uuid, create_engine, delete, func, select
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -45,6 +45,24 @@ async def _count(factory: async_sessionmaker[AsyncSession]) -> int:
         return int(result or 0)
 
 
+async def _raise_in_async_scope(name: str) -> None:
+    async with database_session.session_scope() as session:
+        session.add(RowModel(name=name))
+        raise RuntimeError("boom")
+
+
+async def _raise_in_get_async_db(name: str) -> None:
+    async for session in database_session.get_async_db():
+        session.add(RowModel(name=name))
+        raise RuntimeError("boom")
+
+
+def _raise_in_sync_scope(factory: sessionmaker) -> None:
+    with database_session.get_sync_db_session() as session:
+        session.add(RowModel(name="sync-dropped"))
+        raise RuntimeError("boom")
+
+
 async def test_session_scope_commits_and_rolls_back(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -52,10 +70,8 @@ async def test_session_scope_commits_and_rolls_back(
         session.add(RowModel(name="kept"))
     assert await _count(session_factory) == 1
 
-    with pytest.raises(RuntimeError):
-        async with database_session.session_scope() as session:
-            session.add(RowModel(name="dropped"))
-            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError, match="boom"):
+        await _raise_in_async_scope("dropped")
     assert await _count(session_factory) == 1
 
 
@@ -66,11 +82,8 @@ async def test_get_async_db_commits_and_rolls_back(
         session.add(RowModel(name="kept"))
     assert await _count(session_factory) == 1
 
-    dependency = asynccontextmanager(database_session.get_async_db)
-    with pytest.raises(RuntimeError):
-        async with dependency() as session:
-            session.add(RowModel(name="dropped"))
-            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError, match="boom"):
+        await _raise_in_get_async_db("dropped")
     assert await _count(session_factory) == 1
 
 
@@ -78,7 +91,7 @@ def test_sync_session_commits_and_rolls_back(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     engine = create_engine("sqlite:///:memory:")
-    RowModel.__table__.create(engine)
+    cast(Table, RowModel.__table__).create(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(database_session, "_session", factory)
 
@@ -88,10 +101,8 @@ def test_sync_session_commits_and_rolls_back(
         with factory() as session:
             assert session.scalar(select(func.count()).select_from(RowModel)) == 1
 
-        with pytest.raises(RuntimeError):
-            with database_session.get_sync_db_session() as session:
-                session.add(RowModel(name="sync-dropped"))
-                raise RuntimeError("boom")
+        with pytest.raises(RuntimeError, match="boom"):
+            _raise_in_sync_scope(factory)
         with factory() as session:
             assert session.scalar(select(func.count()).select_from(RowModel)) == 1
     finally:

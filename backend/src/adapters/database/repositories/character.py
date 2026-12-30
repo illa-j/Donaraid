@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.database.models import CharacterModel
-from adapters.database.repositories.crud import CrudRepository
+from adapters.database.repositories import CrudRepository
 from domain.entities import Character
 from domain.exceptions import DatabaseError
 from ports.repositories import CharacterRepositoryInterface
@@ -42,9 +42,7 @@ class CharacterRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to count user characters", cause=e) from e
 
-    async def list_public(
-        self, skip: int = 0, limit: int = 100
-    ) -> list[Character]:
+    async def list_public(self, skip: int = 0, limit: int = 100) -> list[Character]:
         try:
             result = await self.db.scalars(
                 select(CharacterModel)
@@ -57,9 +55,7 @@ class CharacterRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list public characters", cause=e) from e
 
-    async def find_public_by_id(
-        self, character_id: UUID
-    ) -> Character | None:
+    async def find_public_by_id(self, character_id: UUID) -> Character | None:
         try:
             model = await self.db.scalar(
                 select(CharacterModel).where(

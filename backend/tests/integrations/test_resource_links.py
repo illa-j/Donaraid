@@ -117,12 +117,8 @@ async def test_user_create_rejects_mismatched_owned_relations(
 ) -> None:
     bob_cookies, _ = await login_user(1501, "Bob")
     bob_character = await create_character(bob_cookies, name="Bob hero")
-    bob_second_character = await create_character(
-        bob_cookies, name="Bob second"
-    )
-    bob_animation = await create_animation(
-        bob_cookies, bob_character["id"]
-    )
+    bob_second_character = await create_character(bob_cookies, name="Bob second")
+    bob_animation = await create_animation(bob_cookies, bob_character["id"])
 
     mismatch_trigger = await client.post(
         f"{API_PREFIX}/users/me/live-triggers",
@@ -158,16 +154,10 @@ async def test_update_rejects_foreign_or_mismatched_links(
     alice_cookies, _ = await login_user(1601, "Alice")
     bob_cookies, bob_id = await login_user(1602, "Bob")
     alice_character = await create_character(alice_cookies, name="Alice")
-    alice_animation = await create_animation(
-        alice_cookies, alice_character["id"]
-    )
+    alice_animation = await create_animation(alice_cookies, alice_character["id"])
     bob_character = await create_character(bob_cookies, name="Bob one")
-    bob_second_character = await create_character(
-        bob_cookies, name="Bob two"
-    )
-    bob_animation = await create_animation(
-        bob_cookies, bob_character["id"]
-    )
+    bob_second_character = await create_character(bob_cookies, name="Bob two")
+    bob_animation = await create_animation(bob_cookies, bob_character["id"])
     generation = await client.post(
         f"{API_PREFIX}/users/me/generations",
         cookies=bob_cookies,
@@ -243,8 +233,7 @@ async def test_update_rejects_foreign_or_mismatched_links(
     )
     assert animation_only_trigger.status_code == 201
     clear_action = await client.patch(
-        f"{API_PREFIX}/users/me/live-triggers/"
-        f"{animation_only_trigger.json()['id']}",
+        f"{API_PREFIX}/users/me/live-triggers/{animation_only_trigger.json()['id']}",
         cookies=bob_cookies,
         json={"animation_id": None},
     )

@@ -1,20 +1,28 @@
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.main import API_PREFIX
+from adapters.database import DatabaseManager
 from adapters.database.repositories import (
     TransactionRepository,
     WalletRepository,
 )
 from domain.enums import PaymentStatus, TransactionType
 from tests.integrations.conftest import FakePaymentProvider
+from tests.support import (
+    BotTestRuntime,
+    pre_checkout_answers,
+    pre_checkout_update,
+    sent_messages,
+    successful_payment_update,
+)
 
 
-async def test_stars_invoice_webhook_and_credit(
+async def test_stars_invoice_bot_checkout_and_credit(
     client: httpx.AsyncClient,
-    db_session: AsyncSession,
+    db: DatabaseManager,
     payment_provider: FakePaymentProvider,
     login_user,
+    bot_runtime: BotTestRuntime,
 ) -> None:
     user_cookies, user_id = await login_user(7777, "Alice")
 
@@ -46,9 +54,7 @@ async def test_stars_invoice_webhook_and_credit(
     )
     assert invalid_credits.status_code == 422
 
-    listing = await client.get(
-        f"{API_PREFIX}/users/me/payments", cookies=user_cookies
-    )
+    listing = await client.get(f"{API_PREFIX}/users/me/payments", cookies=user_cookies)
     assert listing.status_code == 200
     assert [item["id"] for item in listing.json()] == [payment_id]
 
@@ -60,59 +66,37 @@ async def test_stars_invoice_webhook_and_credit(
     payload = payment_response.json()["payload"]
     assert payment_response.json()["status"] == "pending"
 
-    wrong_amount = await client.post(
-        f"{API_PREFIX}/payments/telegram/webhook",
-        json={
-            "pre_checkout_query": {
-                "id": "q-wrong",
-                "from": {"id": 7777},
-                "currency": "XTR",
-                "total_amount": 99,
-                "invoice_payload": payload,
-            }
-        },
+    await bot_runtime.feed(
+        pre_checkout_update(
+            bot_runtime.bot,
+            7777,
+            "q-wrong",
+            payload,
+            total_amount=99,
+        )
     )
-    assert wrong_amount.status_code == 200
-    assert payment_provider.pre_checkout_answers[-1] == (
-        "q-wrong",
-        False,
-        "Invoice amount mismatch",
-    )
+    wrong_answer = pre_checkout_answers(bot_runtime.session)[-1]
+    assert wrong_answer.ok is False
+    assert wrong_answer.error_message == "Invoice amount mismatch"
 
-    valid_checkout = await client.post(
-        f"{API_PREFIX}/payments/telegram/webhook",
-        json={
-            "pre_checkout_query": {
-                "id": "q-ok",
-                "from": {"id": 7777},
-                "currency": "XTR",
-                "total_amount": 100,
-                "invoice_payload": payload,
-            }
-        },
-    )
-    assert valid_checkout.status_code == 200
-    assert payment_provider.pre_checkout_answers[-1] == ("q-ok", True, None)
+    await bot_runtime.feed(pre_checkout_update(bot_runtime.bot, 7777, "q-ok", payload))
+    ok_answer = pre_checkout_answers(bot_runtime.session)[-1]
+    assert ok_answer.ok is True
+    assert ok_answer.error_message is None
+    assert payment_provider.pre_checkout_answers == []
 
-    successful_update = {
-        "message": {
-            "from": {"id": 7777},
-            "successful_payment": {
-                "currency": "XTR",
-                "total_amount": 100,
-                "invoice_payload": payload,
-                "telegram_payment_charge_id": "charge-1",
-                "provider_payment_charge_id": "provider-1",
-            },
-        }
-    }
-    paid = await client.post(
-        f"{API_PREFIX}/payments/telegram/webhook",
-        json=successful_update,
+    await bot_runtime.feed(
+        successful_payment_update(
+            bot_runtime.bot,
+            7777,
+            payload,
+            charge_id="charge-1",
+        )
     )
-    assert paid.status_code == 200
+    assert len(sent_messages(bot_runtime.session)) == 1
+    assert "Нараховано кредитів" in (sent_messages(bot_runtime.session)[0].text or "")
 
-    wallet = await WalletRepository(db_session).get_by_user_id(user_id)
+    wallet = await WalletRepository(db).get_by_user_id(user_id)
     assert wallet is not None
     assert wallet.balance == 100
     completed = await client.get(
@@ -121,30 +105,25 @@ async def test_stars_invoice_webhook_and_credit(
     )
     assert completed.json()["status"] == "completed"
     assert completed.json()["telegram_payment_charge_id"] == "charge-1"
-    transactions = await TransactionRepository(db_session).list_by_payment(
-        payment_id
-    )
+    transactions = await TransactionRepository(db).list_by_payment(payment_id)
     assert len(transactions) == 1
     assert transactions[0].type is TransactionType.TOP_UP
     assert transactions[0].amount == 100
     assert transactions[0].balance_after == 100
 
-    replay = await client.post(
-        f"{API_PREFIX}/payments/telegram/webhook",
-        json=successful_update,
+    await bot_runtime.feed(
+        successful_payment_update(
+            bot_runtime.bot,
+            7777,
+            payload,
+            charge_id="charge-1",
+        )
     )
-    assert replay.status_code == 200
-    wallet_after_replay = await WalletRepository(db_session).get_by_user_id(
-        user_id
-    )
+    assert len(sent_messages(bot_runtime.session)) == 1
+    wallet_after_replay = await WalletRepository(db).get_by_user_id(user_id)
     assert wallet_after_replay is not None
     assert wallet_after_replay.balance == 100
-    assert (
-        len(
-            await TransactionRepository(db_session).list_by_payment(payment_id)
-        )
-        == 1
-    )
+    assert len(await TransactionRepository(db).list_by_payment(payment_id)) == 1
 
     second_invoice = await client.post(
         f"{API_PREFIX}/users/me/payments/stars",

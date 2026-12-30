@@ -28,7 +28,7 @@ class ItemModel(TimestampMixin, Base):
         return Item(id=self.id, name=self.name)
 
     @classmethod
-    def from_entity(cls, entity: Item, /) -> "ItemModel":
+    def from_entity(cls, entity: Item, /) -> ItemModel:
         return cls(id=entity.id, name=entity.name)
 
 
@@ -56,7 +56,9 @@ async def test_crud_repository_operations(
 
     updated = await repository.update(created, name="renamed")
     assert updated.name == "renamed"
-    assert (await repository.get_by_id(created.id)).name == "renamed"
+    renamed = await repository.get_by_id(created.id)
+    assert renamed is not None
+    assert renamed.name == "renamed"
 
     assert await repository.delete(created.id) is True
     assert await repository.delete(created.id) is False
@@ -80,9 +82,7 @@ async def test_database_manager_commit_and_rollback(
     db.add(ItemModel(name="committed"))
     await db.commit()
     assert (
-        await db_session.scalar(
-            select(ItemModel).where(ItemModel.name == "committed")
-        )
+        await db_session.scalar(select(ItemModel).where(ItemModel.name == "committed"))
         is not None
     )
 
@@ -98,9 +98,7 @@ async def test_crud_repository_raises_database_error(
 
     # TimestampMixin provides timezone-aware server-side defaults.
     created = await repository.create(Item(name="stamped"))
-    model = await db_session.scalar(
-        select(ItemModel).where(ItemModel.id == created.id)
-    )
+    model = await db_session.scalar(select(ItemModel).where(ItemModel.id == created.id))
     assert model is not None
     assert model.created_at.tzinfo is not None
     assert model.updated_at.tzinfo is not None

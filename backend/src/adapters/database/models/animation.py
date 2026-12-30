@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import UUID, CheckConstraint, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from adapters.database.models.base import Base, TimestampMixin
+from adapters.database.models import Base, TimestampMixin
 from adapters.database.types import (
     STRING_100,
     STRING_500,
@@ -55,13 +55,13 @@ class AnimationModel(TimestampMixin, Base):
 
     @validates("name")
     def validate_name(self, key: str, value: str) -> str:
-        return TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+        return (
+            TextValidator.validate_text(key, value, min_length=1, max_length=100) or ""
+        )
 
     @validates("description")
     def validate_description(self, key: str, value: str | None) -> str | None:
-        return TextValidator.validate_text(
-            key, value, max_length=500, allow_none=True
-        )
+        return TextValidator.validate_text(key, value, max_length=500, allow_none=True)
 
     @validates("file_url")
     def validate_file_url(self, key: str, value: str) -> str:
@@ -89,7 +89,7 @@ class AnimationModel(TimestampMixin, Base):
         )
 
     @classmethod
-    def from_entity(cls, animation: Animation) -> "AnimationModel":
+    def from_entity(cls, animation: Animation) -> AnimationModel:
         return cls(
             id=animation.id,
             character_id=animation.character_id,

@@ -1,5 +1,10 @@
+# ruff: noqa: I001
+from adapters.api.routes.crud import (
+    create_crud_router,
+    create_user_crud_router,
+    domain_error_to_http,
+)
 from adapters.api.routes.admin import router as admin_router
-from adapters.api.routes.user import router as user_router
 from adapters.api.routes.animation import (
     router as animation_router,
     user_router as animation_user_router,
@@ -16,31 +21,31 @@ from adapters.api.routes.generation import (
     router as generation_router,
     user_router as generation_user_router,
 )
-from adapters.api.routes.wallet import router as wallet_router
-from adapters.api.routes.payment import router as payment_router
-from adapters.api.routes.telegram_webhook import router as telegram_webhook_router
-from adapters.api.routes.transaction import router as transaction_router
 from adapters.api.routes.live_channel import (
     router as live_channel_router,
     user_router as live_channel_user_router,
-)
-from adapters.api.routes.overlay import (
-    router as overlay_router,
-    user_router as overlay_user_router,
-)
-from adapters.api.routes.stream_session import (
-    router as stream_session_router,
-    user_router as stream_session_user_router,
-)
-from adapters.api.routes.live_trigger import (
-    router as live_trigger_router,
-    user_router as live_trigger_user_router,
 )
 from adapters.api.routes.live_event import (
     router as live_event_router,
     user_router as live_event_user_router,
 )
+from adapters.api.routes.live_trigger import (
+    router as live_trigger_router,
+    user_router as live_trigger_user_router,
+)
+from adapters.api.routes.overlay import (
+    router as overlay_router,
+    user_router as overlay_user_router,
+)
+from adapters.api.routes.payment import router as payment_router
 from adapters.api.routes.public import router as public_router
+from adapters.api.routes.stream_session import (
+    router as stream_session_router,
+    user_router as stream_session_user_router,
+)
+from adapters.api.routes.transaction import router as transaction_router
+from adapters.api.routes.user import router as user_router
+from adapters.api.routes.wallet import router as wallet_router
 
 __all__ = [
     "admin_router",
@@ -50,6 +55,9 @@ __all__ = [
     "character_user_router",
     "collection_router",
     "collection_user_router",
+    "create_crud_router",
+    "create_user_crud_router",
+    "domain_error_to_http",
     "generation_router",
     "generation_user_router",
     "live_channel_router",
@@ -64,7 +72,6 @@ __all__ = [
     "public_router",
     "stream_session_router",
     "stream_session_user_router",
-    "telegram_webhook_router",
     "transaction_router",
     "user_router",
     "wallet_router",

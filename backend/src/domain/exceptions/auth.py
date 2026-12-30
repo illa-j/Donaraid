@@ -1,4 +1,4 @@
-from domain.exceptions.business import ForbiddenError, UnauthorizedError
+from domain.exceptions import ForbiddenError, UnauthorizedError
 
 
 class InvalidCredentialsError(UnauthorizedError):

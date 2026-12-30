@@ -1,21 +1,11 @@
-from adapters.api.schemas.admin import (
-    AdminCreateSchema,
-    AdminSchema,
-    AdminUpdateSchema,
-)
+# ruff: noqa: I001
+from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.animation import (
     AnimationCreateSchema,
     AnimationSchema,
     AnimationUpdateSchema,
     UserAnimationCreateSchema,
 )
-from adapters.api.schemas.auth import (
-    AdminLoginSchema,
-    ChangePasswordSchema,
-    GoogleAuthSchema,
-    TelegramAuthSchema,
-)
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.character import (
     CharacterCreateSchema,
     CharacterSchema,
@@ -28,6 +18,24 @@ from adapters.api.schemas.collection import (
     CollectionUpdateSchema,
     PublicCollectionSchema,
     UserCollectionCreateSchema,
+)
+from adapters.api.schemas.overlay import (
+    OverlayCreateSchema,
+    OverlaySchema,
+    OverlayUpdateSchema,
+    PublicOverlaySchema,
+    UserOverlayCreateSchema,
+)
+from adapters.api.schemas.admin import (
+    AdminCreateSchema,
+    AdminSchema,
+    AdminUpdateSchema,
+)
+from adapters.api.schemas.auth import (
+    AdminLoginSchema,
+    ChangePasswordSchema,
+    GoogleAuthSchema,
+    TelegramAuthSchema,
 )
 from adapters.api.schemas.generation import (
     GenerationCreateSchema,
@@ -51,13 +59,6 @@ from adapters.api.schemas.live_trigger import (
     LiveTriggerSchema,
     LiveTriggerUpdateSchema,
     UserLiveTriggerCreateSchema,
-)
-from adapters.api.schemas.overlay import (
-    OverlayCreateSchema,
-    OverlaySchema,
-    OverlayUpdateSchema,
-    PublicOverlaySchema,
-    UserOverlayCreateSchema,
 )
 from adapters.api.schemas.payment import (
     PaymentCreateSchema,
@@ -122,10 +123,11 @@ __all__ = [
     "OverlaySchema",
     "OverlayUpdateSchema",
     "PartialUpdateSchema",
-    "PublicOverlaySchema",
     "PaymentCreateSchema",
     "PaymentSchema",
     "PaymentUpdateSchema",
+    "PublicCollectionSchema",
+    "PublicOverlaySchema",
     "StarsInvoiceCreateSchema",
     "StarsInvoiceSchema",
     "StreamSessionCreateSchema",
@@ -135,20 +137,19 @@ __all__ = [
     "TransactionCreateSchema",
     "TransactionSchema",
     "TransactionUpdateSchema",
-    "UserCreateSchema",
-    "UserProfileUpdateSchema",
-    "UserSchema",
-    "UserUpdateSchema",
-    "WalletCreateSchema",
-    "WalletSchema",
-    "WalletUpdateSchema",
-    "PublicCollectionSchema",
     "UserAnimationCreateSchema",
     "UserCharacterCreateSchema",
     "UserCollectionCreateSchema",
+    "UserCreateSchema",
     "UserGenerationCreateSchema",
     "UserLiveChannelCreateSchema",
     "UserLiveTriggerCreateSchema",
     "UserOverlayCreateSchema",
+    "UserProfileUpdateSchema",
+    "UserSchema",
     "UserStreamSessionCreateSchema",
+    "UserUpdateSchema",
+    "WalletCreateSchema",
+    "WalletSchema",
+    "WalletUpdateSchema",
 ]

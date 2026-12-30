@@ -39,6 +39,8 @@ TEST_ENV = {
     "FRONTEND_ORIGINS": "http://localhost:3000",
     "TELEGRAM_BOT_TOKEN": "123456:test-telegram-bot-token",
     "GOOGLE_CLIENT_ID": "test-google-client-id",
+    "SECURITY_ENABLED": "false",
+    "SECURITY_REDIS_ENABLED": "false",
 }
 
 for _key, _value in TEST_ENV.items():

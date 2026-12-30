@@ -15,6 +15,7 @@ from ports.services import GoogleAuthVerifierInterface
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_OAUTH_SCOPES = "openid email profile"
 
 
 class GoogleOAuthClient:
@@ -24,7 +25,6 @@ class GoogleOAuthClient:
         client_id: str | None = None,
         client_secret: str | None = None,
         redirect_uri: str | None = None,
-        scopes: str | None = None,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         google = settings.GOOGLE_SETTINGS
@@ -32,15 +32,10 @@ class GoogleOAuthClient:
             client_id if client_id is not None else google.GOOGLE_CLIENT_ID
         ).strip()
         self._client_secret = (
-            client_secret
-            if client_secret is not None
-            else google.GOOGLE_CLIENT_SECRET
+            client_secret if client_secret is not None else google.GOOGLE_CLIENT_SECRET
         ).strip()
         self._redirect_uri = (
             redirect_uri if redirect_uri is not None else google.GOOGLE_REDIRECT_URI
-        )
-        self._scopes = (
-            scopes if scopes is not None else google.GOOGLE_OAUTH_SCOPES
         )
         self._client = client
 
@@ -55,7 +50,7 @@ class GoogleOAuthClient:
             "client_id": self._client_id,
             "redirect_uri": self._redirect_uri,
             "response_type": "code",
-            "scope": self._scopes,
+            "scope": GOOGLE_OAUTH_SCOPES,
             "state": state,
             "access_type": "offline",
             "prompt": "select_account",
@@ -129,9 +124,10 @@ class GoogleIdTokenVerifier(GoogleAuthVerifierInterface):
             )
         headers = jwt.get_unverified_header(token)
         kid = headers.get("kid")
+        if not isinstance(kid, str) or not kid:
+            raise GoogleAuthError("Missing Google signing key id")
         known = {
-            key.key_id
-            for key in self._jwks_client.get_signing_keys(refresh=False)
+            key.key_id for key in self._jwks_client.get_signing_keys(refresh=False)
         }
         if kid not in known:
             if time.monotonic() - self._last_unknown_kid_fetch < 60:

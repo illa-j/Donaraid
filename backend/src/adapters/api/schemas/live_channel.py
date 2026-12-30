@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from adapters.api.schemas.base import ApiSchema, PartialUpdateSchema
+from adapters.api.schemas import ApiSchema, PartialUpdateSchema
 from adapters.api.schemas.fields import BoolField, Text255Field, UrlField
 from domain.enums import LivePlatform
 
@@ -28,9 +28,7 @@ class UserLiveChannelCreateSchema(ApiSchema):
 
 
 class LiveChannelUpdateSchema(PartialUpdateSchema):
-    NON_NULLABLE_FIELDS = frozenset(
-        {"platform", "external_channel_id", "is_active"}
-    )
+    NON_NULLABLE_FIELDS = frozenset({"platform", "external_channel_id", "is_active"})
 
     platform: LivePlatform | None = None
     external_channel_id: Text255Field | None = None

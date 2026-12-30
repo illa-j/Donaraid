@@ -3,7 +3,7 @@ from uuid import UUID
 
 from domain.entities import Transaction, Wallet
 from domain.enums import TransactionType
-from ports.repositories.crud import CrudRepositoryInterface
+from ports.repositories import CrudRepositoryInterface
 
 
 class WalletRepositoryInterface(CrudRepositoryInterface[Wallet]):
