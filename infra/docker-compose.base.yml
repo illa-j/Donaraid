@@ -16,6 +16,42 @@ services:
       timeout: 5s
       retries: 10
 
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-donaraid}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-donaraid-secret}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${FRONTEND_ORIGINS:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  minio-init:
+    image: minio/mc:latest
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-donaraid}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-donaraid-secret}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing local/${S3_BUCKET:-donaraid} &&
+        mc anonymous set download local/${S3_BUCKET:-donaraid}
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -42,11 +78,16 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_DB_PORT: "5432"
       REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     healthcheck:
       test:
         [
@@ -82,6 +123,33 @@ services:
         condition: service_healthy
       api:
         condition: service_healthy
+    stop_grace_period: 30s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/backend.Dockerfile
+    restart: unless-stopped
+    command: ["arq", "adapters.worker.main.WorkerSettings"]
+    env_file:
+      - ../backend/.env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-donaraid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-donaraid}
+      POSTGRES_DB: ${POSTGRES_DB:-donaraid}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     stop_grace_period: 30s
 
   nginx:
@@ -137,3 +205,4 @@ networks:
 volumes:
   postgres-data:
   redis-data:
+  minio-data:

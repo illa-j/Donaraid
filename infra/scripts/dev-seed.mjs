@@ -14,19 +14,16 @@ import {
   loadInfraEnv,
   loginTelegramUser,
   resolveApiUrl,
-} from './lib/telegram-auth.mjs';
-
-const SEED_OVERLAY_TOKEN =
-  'cf00ba034b3265d60baabdc16167c4be084735771ada5d073014e37b557bcf1c';
+} from "./lib/telegram-auth.mjs";
 
 function parseArgs(argv) {
   const options = {};
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (!arg.startsWith('--')) continue;
+    if (!arg.startsWith("--")) continue;
     const key = arg.slice(2);
     const next = argv[index + 1];
-    if (next === undefined || next.startsWith('--')) {
+    if (next === undefined || next.startsWith("--")) {
       options[key] = true;
     } else {
       options[key] = next;
@@ -38,7 +35,7 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 const env = await loadInfraEnv();
-const apiUrl = resolveApiUrl(env, args['api-url']);
+const apiUrl = resolveApiUrl(env, args["api-url"]);
 
 const { cookieJar } = await loginTelegramUser(apiUrl, env);
 const request = (path, options) => apiRequest(apiUrl, cookieJar, path, options);
@@ -51,52 +48,52 @@ async function ensure(listPath, collection, match, body, label) {
     reused.push(label);
     return existing;
   }
-  const record = await request(listPath, { method: 'POST', body });
+  const record = await request(listPath, { method: "POST", body });
   collection.push(record);
   created.push(label);
   return record;
 }
 
-const assetsBase = 'https://cdn.donaraid.example';
+const assetsBase = "https://cdn.donaraid.example";
 
-const characters = await request('/api/v1/users/me/characters');
+const characters = await request("/api/v1/users/me/characters");
 const bolt = await ensure(
-  '/api/v1/users/me/characters',
+  "/api/v1/users/me/characters",
   characters,
-  (character) => character.name === 'Bolt',
+  (character) => character.name === "Bolt",
   {
-    name: 'Bolt',
+    name: "Bolt",
     description:
-      'The friendly studio robot. Waves hello, hypes chat and turns every gift into a tiny show.',
+      "The friendly studio robot. Waves hello, hypes chat and turns every gift into a tiny show.",
     model_url: `${assetsBase}/characters/bolt.glb`,
     preview_url: `${assetsBase}/characters/bolt-cutout.webp`,
     is_public: true,
   },
-  'character Bolt',
+  "character Bolt",
 );
 
-const animations = await request('/api/v1/users/me/animations');
+const animations = await request("/api/v1/users/me/animations");
 const animationSpecs = [
   {
-    name: 'Wave hello',
-    description: 'A friendly wave to greet new viewers.',
+    name: "Wave hello",
+    description: "A friendly wave to greet new viewers.",
     duration_ms: 3500,
   },
   {
-    name: 'Happy dance',
-    description: 'A celebratory dance for bigger gifts.',
+    name: "Happy dance",
+    description: "A celebratory dance for bigger gifts.",
     duration_ms: 4000,
   },
   {
-    name: 'Spin jump',
-    description: 'A bouncy jump and flip for rocket-level moments.',
+    name: "Spin jump",
+    description: "A bouncy jump and flip for rocket-level moments.",
     duration_ms: 3000,
   },
 ];
 const animationByName = new Map();
 for (const spec of animationSpecs) {
   const animation = await ensure(
-    '/api/v1/users/me/animations',
+    "/api/v1/users/me/animations",
     animations,
     (item) => item.character_id === bolt.id && item.name === spec.name,
     {
@@ -111,136 +108,129 @@ for (const spec of animationSpecs) {
   animationByName.set(spec.name, animation);
 }
 
-const collections = await request('/api/v1/users/me/collections');
+const collections = await request("/api/v1/users/me/collections");
 await ensure(
-  '/api/v1/users/me/collections',
+  "/api/v1/users/me/collections",
   collections,
-  (collection) => collection.name === 'Favorites',
+  (collection) => collection.name === "Favorites",
   {
-    name: 'Favorites',
-    description: 'My go-to characters for live streams.',
+    name: "Favorites",
+    description: "My go-to characters for live streams.",
     is_public: false,
   },
-  'collection Favorites',
+  "collection Favorites",
 );
 
-const channels = await request('/api/v1/users/me/live-channels');
+const channels = await request("/api/v1/users/me/live-channels");
 const tiktokChannel = await ensure(
-  '/api/v1/users/me/live-channels',
+  "/api/v1/users/me/live-channels",
   channels,
   (channel) =>
-    channel.platform === 'tiktok_live' &&
-    channel.external_channel_id === 'tt_demo_101',
+    channel.platform === "tiktok_live" &&
+    channel.external_channel_id === "tt_demo_101",
   {
-    platform: 'tiktok_live',
-    external_channel_id: 'tt_demo_101',
-    handle: '@donaraid',
-    display_name: 'Donaraid Live',
+    platform: "tiktok_live",
+    external_channel_id: "tt_demo_101",
+    handle: "@donaraid",
+    display_name: "Donaraid Live",
     is_active: true,
   },
-  'channel tiktok',
+  "channel tiktok",
 );
 await ensure(
-  '/api/v1/users/me/live-channels',
+  "/api/v1/users/me/live-channels",
   channels,
   (channel) =>
-    channel.platform === 'youtube' &&
-    channel.external_channel_id === 'UC_demo_101',
+    channel.platform === "youtube" &&
+    channel.external_channel_id === "UC_demo_101",
   {
-    platform: 'youtube',
-    external_channel_id: 'UC_demo_101',
-    handle: '@donaraid',
-    display_name: 'Donaraid on YouTube',
+    platform: "youtube",
+    external_channel_id: "UC_demo_101",
+    handle: "@donaraid",
+    display_name: "Donaraid on YouTube",
     is_active: true,
   },
-  'channel youtube',
+  "channel youtube",
 );
 
-const overlays = await request('/api/v1/users/me/overlays');
-let overlay = await ensure(
-  '/api/v1/users/me/overlays',
+const overlays = await request("/api/v1/users/me/overlays");
+const overlay = await ensure(
+  "/api/v1/users/me/overlays",
   overlays,
   (item) => item.character_id === bolt.id,
   {
     character_id: bolt.id,
-    token: SEED_OVERLAY_TOKEN,
     is_active: true,
   },
-  'overlay Bolt',
+  "overlay Bolt",
 );
-if (overlay.token !== SEED_OVERLAY_TOKEN) {
-  overlay = await request(`/api/v1/users/me/overlays/${overlay.id}`, {
-    method: 'PATCH',
-    body: { token: SEED_OVERLAY_TOKEN },
-  });
-}
 
-const triggers = await request('/api/v1/users/me/live-triggers');
+const triggers = await request("/api/v1/users/me/live-triggers");
 const triggerSpecs = [
   {
-    platform: 'tiktok_live',
-    event_type: 'gift',
-    event_key: 'rose',
-    event_name: 'Rose',
-    animation: 'Wave hello',
-    line: 'Aww, a rose for me? You are making my LEDs blush.',
+    platform: "tiktok_live",
+    event_type: "gift",
+    event_key: "rose",
+    event_name: "Rose",
+    animation: "Wave hello",
+    line: "Aww, a rose for me? You are making my LEDs blush.",
     cooldown_seconds: 0,
     priority: 10,
   },
   {
-    platform: 'tiktok_live',
-    event_type: 'subscription',
-    event_key: 'default',
-    event_name: 'New subscriber',
-    animation: 'Happy dance',
-    line: 'Welcome to the crew!',
+    platform: "tiktok_live",
+    event_type: "subscription",
+    event_key: "default",
+    event_name: "New subscriber",
+    animation: "Happy dance",
+    line: "Welcome to the crew!",
     cooldown_seconds: 10,
     priority: 5,
   },
   {
-    platform: 'tiktok_live',
-    event_type: 'paid_subscription',
-    event_key: 'paid_sub',
-    event_name: 'Paid subscription',
-    animation: 'Spin jump',
-    line: 'Paid sub squad — welcome to the inner circle!',
+    platform: "tiktok_live",
+    event_type: "paid_subscription",
+    event_key: "paid_sub",
+    event_name: "Paid subscription",
+    animation: "Spin jump",
+    line: "Paid sub squad — welcome to the inner circle!",
     cooldown_seconds: 15,
     priority: 8,
   },
   {
-    platform: 'youtube',
-    event_type: 'gift',
-    event_key: 'super_thanks',
-    event_name: 'Super Thanks',
-    animation: 'Spin jump',
-    line: 'Thanks for the boost!',
+    platform: "youtube",
+    event_type: "gift",
+    event_key: "super_thanks",
+    event_name: "Super Thanks",
+    animation: "Spin jump",
+    line: "Thanks for the boost!",
     cooldown_seconds: 0,
     priority: 10,
   },
   {
-    platform: 'youtube',
-    event_type: 'subscription',
-    event_key: 'default',
-    event_name: 'New subscriber',
+    platform: "youtube",
+    event_type: "subscription",
+    event_key: "default",
+    event_name: "New subscriber",
     animation: null,
-    line: 'Welcome to the channel — glad to have you here!',
+    line: "Welcome to the channel — glad to have you here!",
     cooldown_seconds: 0,
     priority: 4,
   },
   {
-    platform: 'youtube',
-    event_type: 'paid_subscription',
-    event_key: 'tier_1',
-    event_name: 'Membership Tier 1',
-    animation: 'Happy dance',
-    line: 'Tier 1 squad, let us go!',
+    platform: "youtube",
+    event_type: "paid_subscription",
+    event_key: "tier_1",
+    event_name: "Membership Tier 1",
+    animation: "Happy dance",
+    line: "Tier 1 squad, let us go!",
     cooldown_seconds: 15,
     priority: 8,
   },
 ];
 for (const spec of triggerSpecs) {
   await ensure(
-    '/api/v1/users/me/live-triggers',
+    "/api/v1/users/me/live-triggers",
     triggers,
     (trigger) =>
       trigger.character_id === bolt.id &&
@@ -265,27 +255,8 @@ for (const spec of triggerSpecs) {
   );
 }
 
-const sessions = await request('/api/v1/users/me/stream-sessions');
-const session = await ensure(
-  '/api/v1/users/me/stream-sessions',
-  sessions,
-  (item) => item.title === 'Friday night hangout',
-  {
-    channel_id: tiktokChannel.id,
-    overlay_id: overlay.id,
-    character_id: bolt.id,
-    platform: 'tiktok_live',
-    status: 'ended',
-    external_stream_id: 'demo_prev_101',
-    title: 'Friday night hangout',
-    started_at: '2026-12-28T18:00:00.000Z',
-    ended_at: '2026-12-28T19:12:00.000Z',
-  },
-  'ended stream session',
-);
-
-const user = await request('/api/v1/users/me');
-const wallet = await request('/api/v1/users/me/wallet');
+const user = await request("/api/v1/users/me");
+const wallet = await request("/api/v1/users/me/wallet");
 
 console.log(
   JSON.stringify(
@@ -300,7 +271,6 @@ console.log(
         overlay: overlay.id,
         overlay_token: overlay.token,
         channel: tiktokChannel.id,
-        session: session.id,
       },
       ...describeCookieJar(cookieJar),
     },
