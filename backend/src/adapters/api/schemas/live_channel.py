@@ -8,16 +8,6 @@ from adapters.api.schemas.fields import BoolField, Text255Field, UrlField
 from domain.enums import LivePlatform
 
 
-class LiveChannelCreateSchema(ApiSchema):
-    user_id: UUID
-    platform: LivePlatform
-    external_channel_id: Text255Field
-    handle: Text255Field | None = None
-    display_name: Text255Field | None = None
-    avatar_url: UrlField | None = None
-    is_active: BoolField = True
-
-
 class UserLiveChannelCreateSchema(ApiSchema):
     platform: LivePlatform
     external_channel_id: Text255Field
@@ -27,7 +17,11 @@ class UserLiveChannelCreateSchema(ApiSchema):
     is_active: BoolField = True
 
 
-class LiveChannelUpdateSchema(PartialUpdateSchema):
+class LiveChannelCreateSchema(UserLiveChannelCreateSchema):
+    user_id: UUID
+
+
+class UserLiveChannelUpdateSchema(PartialUpdateSchema):
     NON_NULLABLE_FIELDS = frozenset({"platform", "external_channel_id", "is_active"})
 
     platform: LivePlatform | None = None
@@ -36,6 +30,10 @@ class LiveChannelUpdateSchema(PartialUpdateSchema):
     display_name: Text255Field | None = None
     avatar_url: UrlField | None = None
     is_active: BoolField | None = None
+
+
+class LiveChannelUpdateSchema(UserLiveChannelUpdateSchema):
+    pass
 
 
 class LiveChannelSchema(ApiSchema):

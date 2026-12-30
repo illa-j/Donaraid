@@ -2,12 +2,12 @@ from uuid import UUID
 
 from domain.entities import Transaction
 from domain.enums import TransactionType
-from domain.services import CrudService
+from domain.services import ReadOnlyCrudService
 from ports.repositories import TransactionRepositoryInterface
 from ports.services import TransactionServiceInterface
 
 
-class TransactionService(CrudService[Transaction], TransactionServiceInterface):
+class TransactionService(ReadOnlyCrudService[Transaction], TransactionServiceInterface):
     repository: TransactionRepositoryInterface
 
     async def list_for_user(

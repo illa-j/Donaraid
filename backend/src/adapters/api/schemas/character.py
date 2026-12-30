@@ -12,15 +12,6 @@ from adapters.api.schemas.fields import (
 )
 
 
-class CharacterCreateSchema(ApiSchema):
-    user_id: UUID
-    name: NameField
-    model_url: UrlField
-    description: DescriptionField | None = None
-    preview_url: UrlField | None = None
-    is_public: BoolField = False
-
-
 class UserCharacterCreateSchema(ApiSchema):
     name: NameField
     model_url: UrlField
@@ -29,7 +20,11 @@ class UserCharacterCreateSchema(ApiSchema):
     is_public: BoolField = False
 
 
-class CharacterUpdateSchema(PartialUpdateSchema):
+class CharacterCreateSchema(UserCharacterCreateSchema):
+    user_id: UUID
+
+
+class UserCharacterUpdateSchema(PartialUpdateSchema):
     NON_NULLABLE_FIELDS = frozenset({"name", "model_url", "is_public"})
 
     name: NameField | None = None
@@ -37,6 +32,10 @@ class CharacterUpdateSchema(PartialUpdateSchema):
     model_url: UrlField | None = None
     preview_url: UrlField | None = None
     is_public: BoolField | None = None
+
+
+class CharacterUpdateSchema(UserCharacterUpdateSchema):
+    pass
 
 
 class CharacterSchema(ApiSchema):

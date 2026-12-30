@@ -104,11 +104,14 @@ async def test_polling_runs_bot_setup_and_closes_container(monkeypatch) -> None:
         async def start_polling(self, bot, *, allowed_updates) -> None:
             calls.append(("start_polling", list(allowed_updates)))
 
+    services, *_ = make_fake_services()
+
     class FakeContainer:
         closed = False
 
-        def services_scope(self) -> object:
-            return object()
+        @asynccontextmanager
+        async def services_scope(self):
+            yield services
 
         async def close(self) -> None:
             self.closed = True
@@ -128,6 +131,10 @@ async def test_polling_runs_bot_setup_and_closes_container(monkeypatch) -> None:
             calls.append(("redis_lock_eval", args[1]))
             return 1
 
+        async def hgetall(self, key: str):
+            calls.append(("redis_hgetall", key))
+            return {}
+
         async def aclose(self) -> None:
             calls.append(("redis_close", None))
 
@@ -140,10 +147,21 @@ async def test_polling_runs_bot_setup_and_closes_container(monkeypatch) -> None:
     fake_container = FakeContainer()
     monkeypatch.setattr(polling_module, "BotContainer", lambda: fake_container)
     monkeypatch.setattr(polling_module, "build_bot", lambda: FakeBot())
+
+    def fake_build_dispatcher(
+        services_scope,
+        *,
+        storage,
+        redis_client=None,
+        payment_retry_queue=None,
+    ):
+        calls.append(("payment_retry_queue", type(payment_retry_queue).__name__))
+        return FakeDispatcher()
+
     monkeypatch.setattr(
         polling_module,
         "build_dispatcher",
-        lambda services_scope, storage, redis_client=None: FakeDispatcher(),
+        fake_build_dispatcher,
     )
     monkeypatch.setattr(polling_module, "RedisStorage", FakeRedisStorage)
     monkeypatch.setattr(polling_module, "Redis", FakeRedis)
@@ -160,6 +178,8 @@ async def test_polling_runs_bot_setup_and_closes_container(monkeypatch) -> None:
         ["message", "callback_query", "pre_checkout_query"],
     ) in calls
     assert ("redis_close", None) in calls
+    assert ("payment_retry_queue", "RedisPaymentRetryQueue") in calls
+    assert ("redis_hgetall", "donaraid:bot:payment_retry") in calls
     assert any(item[0] == "redis_lock_eval" for item in calls)
 
 

@@ -14,26 +14,6 @@ from adapters.api.schemas.fields import (
 from domain.enums import LiveEventType, LivePlatform
 
 
-class LiveTriggerCreateSchema(ApiSchema):
-    user_id: UUID
-    character_id: UUID
-    platform: LivePlatform
-    event_type: LiveEventType
-    event_key: NameField
-    event_name: NameField
-    animation_id: UUID | None = None
-    line: DescriptionField | None = None
-    cooldown_seconds: NonNegativeInt = 0
-    priority: Int32Field = 0
-    is_enabled: BoolField = True
-
-    @model_validator(mode="after")
-    def validate_action(self) -> LiveTriggerCreateSchema:
-        if self.animation_id is None and self.line is None:
-            raise ValueError("Either animation_id or line must be provided")
-        return self
-
-
 class UserLiveTriggerCreateSchema(ApiSchema):
     character_id: UUID
     platform: LivePlatform
@@ -53,7 +33,11 @@ class UserLiveTriggerCreateSchema(ApiSchema):
         return self
 
 
-class LiveTriggerUpdateSchema(PartialUpdateSchema):
+class LiveTriggerCreateSchema(UserLiveTriggerCreateSchema):
+    user_id: UUID
+
+
+class UserLiveTriggerUpdateSchema(PartialUpdateSchema):
     NON_NULLABLE_FIELDS = frozenset(
         {
             "platform",
@@ -77,7 +61,7 @@ class LiveTriggerUpdateSchema(PartialUpdateSchema):
     is_enabled: BoolField | None = None
 
     @model_validator(mode="after")
-    def validate_action(self) -> LiveTriggerUpdateSchema:
+    def validate_action(self) -> UserLiveTriggerUpdateSchema:
         if (
             {"animation_id", "line"} <= self.model_fields_set
             and self.animation_id is None
@@ -85,6 +69,10 @@ class LiveTriggerUpdateSchema(PartialUpdateSchema):
         ):
             raise ValueError("Either animation_id or line must be provided")
         return self
+
+
+class LiveTriggerUpdateSchema(UserLiveTriggerUpdateSchema):
+    pass
 
 
 class LiveTriggerSchema(ApiSchema):

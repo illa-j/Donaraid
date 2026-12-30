@@ -12,11 +12,13 @@ from adapters.bot.container import BotContainer
 from adapters.bot.runtime import (
     ALLOWED_UPDATES,
     BOT_COMMANDS,
+    PaymentRecoveryWorker,
     PollingLeaderLock,
     PollingLeaderLostError,
     build_bot,
     build_dispatcher,
 )
+from adapters.payments import RedisPaymentRetryQueue
 from adapters.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -61,10 +63,23 @@ async def run_polling() -> None:
             )
         bot = build_bot()
         storage = RedisStorage.from_url(settings.REDIS_SETTINGS.REDIS_URL)
+        retry_queue = RedisPaymentRetryQueue(redis_client)
         dispatcher = build_dispatcher(
             container.services_scope,
             storage=storage,
             redis_client=redis_client,
+            payment_retry_queue=retry_queue,
+        )
+        bot_settings = settings.TELEGRAM_BOT_SETTINGS
+        recovery_worker = PaymentRecoveryWorker(
+            container.services_scope,
+            retry_queue,
+            retry_interval_seconds=bot_settings.TELEGRAM_BOT_PAYMENT_RETRY_INTERVAL_SECONDS,
+            reconcile_interval_seconds=(
+                bot_settings.TELEGRAM_BOT_PAYMENT_RECONCILE_INTERVAL_SECONDS
+            ),
+            retry_batch_size=bot_settings.TELEGRAM_BOT_PAYMENT_RETRY_BATCH_SIZE,
+            reconcile_limit=bot_settings.TELEGRAM_BOT_PAYMENT_RECONCILE_LIMIT,
         )
         try:
             await bot.delete_webhook(drop_pending_updates=False)
@@ -77,23 +92,24 @@ async def run_polling() -> None:
                 )
             )
             keepalive_task = asyncio.create_task(_renew_lock(lock, ttl_seconds))
+            worker_task = asyncio.create_task(recovery_worker.run())
             try:
                 done, _ = await asyncio.wait(
-                    {polling_task, keepalive_task},
+                    {polling_task, keepalive_task, worker_task},
                     return_when=asyncio.FIRST_COMPLETED,
                 )
-                if keepalive_task in done:
-                    keepalive_task.result()
-                if polling_task in done:
-                    polling_task.result()
+                for task in (keepalive_task, polling_task, worker_task):
+                    if task in done:
+                        task.result()
             finally:
-                for task in (keepalive_task, polling_task):
+                for task in (keepalive_task, polling_task, worker_task):
                     if not task.done():
                         task.cancel()
                 with suppress(asyncio.CancelledError):
                     await asyncio.gather(
                         keepalive_task,
                         polling_task,
+                        worker_task,
                         return_exceptions=True,
                     )
         finally:

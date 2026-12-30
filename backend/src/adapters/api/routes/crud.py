@@ -123,6 +123,61 @@ def create_crud_router(
     return router
 
 
+def create_read_only_crud_router(
+    *,
+    prefix: str,
+    tag: str,
+    service_dependency: Callable[..., Any],
+    read_schema: type[BaseModel],
+    read_dependency: Callable[..., Any] | None = None,
+) -> APIRouter:
+    router = APIRouter(prefix=prefix, tags=[tag])
+
+    @router.get(
+        "",
+        response_model=list[read_schema],
+        dependencies=_route_dependencies(read_dependency),
+    )
+    async def list_items(
+        service: Annotated[Any, Depends(service_dependency)],
+        skip: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    ):
+        try:
+            return await service.list(skip=skip, limit=limit)
+        except DomainError as exc:
+            raise domain_error_to_http(exc) from exc
+
+    @router.get(
+        "/count",
+        response_model=int,
+        dependencies=_route_dependencies(read_dependency),
+    )
+    async def count_items(
+        service: Annotated[Any, Depends(service_dependency)],
+    ):
+        try:
+            return await service.count()
+        except DomainError as exc:
+            raise domain_error_to_http(exc) from exc
+
+    @router.get(
+        "/{record_id}",
+        response_model=read_schema,
+        dependencies=_route_dependencies(read_dependency),
+    )
+    async def get_item(
+        record_id: UUID,
+        service: Annotated[Any, Depends(service_dependency)],
+    ):
+        try:
+            return await service.get(record_id)
+        except DomainError as exc:
+            raise domain_error_to_http(exc) from exc
+
+    return router
+
+
 def create_user_crud_router(
     *,
     prefix: str,

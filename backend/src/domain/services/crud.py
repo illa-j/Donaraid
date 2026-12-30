@@ -3,12 +3,12 @@ from uuid import UUID
 
 from domain.exceptions import NotFoundError
 from ports.repositories import CrudRepositoryInterface, UnitOfWorkInterface
-from ports.services import CrudServiceInterface
+from ports.services import CrudServiceInterface, ReadOnlyCrudServiceInterface
 
 EntityT = TypeVar("EntityT")
 
 
-class CrudService(CrudServiceInterface[EntityT]):
+class ReadOnlyCrudService[EntityT](ReadOnlyCrudServiceInterface[EntityT]):
     repository: CrudRepositoryInterface[EntityT]
 
     def __init__(
@@ -23,15 +23,6 @@ class CrudService(CrudServiceInterface[EntityT]):
         name = type(self).__name__.removesuffix("Service")
         return NotFoundError(f"{name} not found")
 
-    async def create(self, entity: EntityT) -> EntityT:
-        try:
-            result = await self.repository.create(entity)
-            await self.uow.commit()
-            return result
-        except Exception:
-            await self.uow.rollback()
-            raise
-
     async def get(self, record_id: UUID) -> EntityT:
         entity = await self.repository.get_by_id(record_id)
         if entity is None:
@@ -43,6 +34,17 @@ class CrudService(CrudServiceInterface[EntityT]):
 
     async def count(self) -> int:
         return await self.repository.count()
+
+
+class CrudService[EntityT](ReadOnlyCrudService[EntityT], CrudServiceInterface[EntityT]):
+    async def create(self, entity: EntityT) -> EntityT:
+        try:
+            result = await self.repository.create(entity)
+            await self.uow.commit()
+            return result
+        except Exception:
+            await self.uow.rollback()
+            raise
 
     async def update(self, record_id: UUID, **fields: object) -> EntityT:
         entity = await self.get(record_id)

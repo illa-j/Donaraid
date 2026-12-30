@@ -23,6 +23,7 @@ from adapters.database.repositories import AdminRepository
 from domain.entities import (
     Admin,
     GoogleAccountData,
+    StarsTransaction,
     TelegramUserData,
 )
 from domain.exceptions import GoogleAuthError
@@ -31,7 +32,7 @@ from ports.services import (
     PaymentProviderInterface,
     TelegramAuthVerifierInterface,
 )
-from tests.support import BotTestRuntime, FakeBotSession
+from tests.support import BotTestRuntime, FakeBotSession, FakePaymentRetryQueue
 
 _CSRF_COOKIE_RE = re.compile(r"(?:^|;\s*)" + re.escape(CSRF_COOKIE) + r"=([^;]+)")
 
@@ -69,6 +70,9 @@ class FakePaymentProvider(PaymentProviderInterface):
         self.pre_checkout_answers: list[tuple[str, bool, str | None]] = []
         self.bot_id_value: int | None = 123456
         self.invoice_error: Exception | None = None
+        self.star_transactions: list[StarsTransaction] = []
+        self.star_transactions_error: Exception | None = None
+        self.star_transaction_calls: list[tuple[int, int]] = []
 
     @property
     def bot_id(self) -> int | None:
@@ -103,6 +107,14 @@ class FakePaymentProvider(PaymentProviderInterface):
     ) -> bool:
         self.pre_checkout_answers.append((query_id, ok, error_message))
         return True
+
+    async def get_star_transactions(
+        self, offset: int = 0, limit: int = 100
+    ) -> list[StarsTransaction]:
+        if self.star_transactions_error is not None:
+            raise self.star_transactions_error
+        self.star_transaction_calls.append((offset, limit))
+        return self.star_transactions[offset : offset + limit]
 
     async def close(self) -> None:
         return None
@@ -367,12 +379,18 @@ async def bot_runtime(
     async def services_scope() -> AsyncIterator[BotServices]:
         yield services
 
-    dispatcher = build_dispatcher(services_scope, throttle_seconds=0)
+    retry_queue = FakePaymentRetryQueue()
+    dispatcher = build_dispatcher(
+        services_scope,
+        throttle_seconds=0,
+        payment_retry_queue=retry_queue,
+    )
     runtime = BotTestRuntime(
         bot=bot,
         dispatcher=dispatcher,
         session=session,
         services=services,
+        payment_retry_queue=retry_queue,
     )
     try:
         yield runtime

@@ -1,7 +1,7 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index
+from sqlalchemy import UUID, CheckConstraint, Enum, ForeignKey, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from adapters.database.models import Base, TimestampMixin
@@ -27,6 +27,12 @@ class PaymentModel(TimestampMixin, Base):
     __tablename__ = "payments"
     __table_args__ = (
         Index("ix_payments_stats_created", "created_at"),
+        Index(
+            "uq_payments_pending_per_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
         CheckConstraint("credits > 0", name="ck_payments_credits_positive"),
         CheckConstraint("stars_amount > 0", name="ck_payments_stars_amount_positive"),
         CheckConstraint("length(payload) > 0", name="ck_payments_payload_not_empty"),

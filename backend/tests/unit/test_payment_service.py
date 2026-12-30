@@ -3,10 +3,12 @@ from typing import cast
 from uuid import UUID, uuid7
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from domain.entities import (
     Payment,
     StarsPaymentResult,
+    StarsTransaction,
     Transaction,
     User,
     Wallet,
@@ -14,6 +16,7 @@ from domain.entities import (
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import (
     ConflictError,
+    DatabaseError,
     PaymentNotFoundError,
     PaymentNotPendingError,
     PaymentProviderError,
@@ -169,6 +172,8 @@ class FakeProvider:
         self.bot_id = 123456
         self.error: Exception | None = None
         self.calls: list[dict[str, object]] = []
+        self.star_transactions: list[StarsTransaction] = []
+        self.star_calls: list[tuple[int, int]] = []
 
     async def create_invoice_link(
         self,
@@ -189,6 +194,14 @@ class FakeProvider:
             }
         )
         return "https://t.me/invoice/1"
+
+    async def get_star_transactions(
+        self, offset: int = 0, limit: int = 100
+    ) -> list[StarsTransaction]:
+        if self.error is not None:
+            raise self.error
+        self.star_calls.append((offset, limit))
+        return self.star_transactions[offset : offset + limit]
 
 
 class FakeUnitOfWork:
@@ -738,3 +751,88 @@ async def test_handle_successful_payment_credits_existing_wallet() -> None:
     assert wallets.wallets[user.id] is wallet
     assert wallet.balance == 15
     assert uow.commits >= 1
+
+
+async def test_create_invoice_maps_pending_unique_conflict() -> None:
+    user = User(id=uuid7(), first_name="Alice", telegram_id=7777)
+    service, payments, _, _, provider, uow = _service(user=user)
+    payments.create_error = DatabaseError(
+        "duplicate pending payment",
+        cause=IntegrityError("INSERT INTO payments", {}, Exception("unique")),
+    )
+    with pytest.raises(PendingInvoiceExistsError):
+        await service.create_stars_invoice(
+            user, 10, title="Credits", description="desc"
+        )
+    assert provider.calls == []
+    assert uow.rollbacks == 1
+
+
+async def test_reconcile_stars_payments_credits_missed_payment() -> None:
+    user = User(id=uuid7(), first_name="Alice", telegram_id=7777)
+    service, payments, _, wallets, provider, _ = _service(user=user)
+    invoice = await service.create_stars_invoice(
+        user, 10, title="Credits", description="desc"
+    )
+    payment = payments.payments[invoice.payment_id]
+    provider.star_transactions = [
+        StarsTransaction(id="", amount=10, invoice_payload=payment.payload),
+        StarsTransaction(id="negative", amount=-10, invoice_payload=payment.payload),
+        StarsTransaction(id="bad-payload", amount=10, invoice_payload="not-json"),
+        StarsTransaction(
+            id="missing-payment",
+            amount=10,
+            invoice_payload=payload_for_payment(uuid7()),
+        ),
+        StarsTransaction(
+            id="charge-reconcile",
+            amount=10,
+            invoice_payload=payment.payload,
+            payer_telegram_id=7777,
+        ),
+        StarsTransaction(
+            id="charge-reconcile",
+            amount=10,
+            invoice_payload=payment.payload,
+            payer_telegram_id=7777,
+        ),
+    ]
+    assert await service.reconcile_stars_payments(limit=10) == 1
+    assert provider.star_calls == [(0, 10)]
+    assert payment.status is PaymentStatus.COMPLETED
+    assert payment.telegram_payment_charge_id == "charge-reconcile"
+    assert wallets.wallets[user.id].balance == 10
+    assert len(wallets.transactions) == 1
+
+    assert await service.reconcile_stars_payments(limit=10) == 0
+    assert wallets.wallets[user.id].balance == 10
+
+
+async def test_reconcile_stars_payments_pagination_and_limits() -> None:
+    service, _, _, _, provider, _ = _service()
+    provider.star_transactions = [
+        StarsTransaction(id="tx-1", amount=1),
+        StarsTransaction(id="tx-2", amount=1),
+    ]
+    assert await service.reconcile_stars_payments(limit=0, max_pages=2) == 0
+    assert provider.star_calls == []
+    assert await service.reconcile_stars_payments(limit=1, max_pages=0) == 0
+    assert provider.star_calls == []
+
+    assert await service.reconcile_stars_payments(limit=2, max_pages=3) == 0
+    assert provider.star_calls == [(0, 2), (2, 2)]
+
+    provider.star_calls.clear()
+    assert await service.reconcile_stars_payments(limit=1, max_pages=2) == 0
+    assert provider.star_calls == [(0, 1), (1, 1)]
+
+    provider.star_calls.clear()
+    assert await service.reconcile_stars_payments(limit=1, max_pages=1) == 0
+    assert provider.star_calls == [(0, 1)]
+
+    provider.star_calls.clear()
+    provider.star_transactions = [
+        StarsTransaction(id="same", amount=1) for _ in range(4)
+    ]
+    assert await service.reconcile_stars_payments(limit=2, max_pages=3) == 0
+    assert provider.star_calls == [(0, 2), (2, 2)]

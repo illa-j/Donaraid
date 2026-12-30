@@ -44,6 +44,14 @@ class StarsPaymentResult:
     refunded: bool = False
 
 
+@dataclass(frozen=True)
+class StarsTransaction:
+    id: str
+    amount: int
+    invoice_payload: str | None = None
+    payer_telegram_id: int | None = None
+
+
 @dataclass
 class PaymentCompleted:
     payment_id: UUID

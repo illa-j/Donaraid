@@ -10,11 +10,12 @@ from adapters.bot.callbacks import (
 )
 from adapters.bot.texts import uk
 from adapters.settings import settings
-from domain.entities import Payment, User
+from domain.entities import Payment, PaymentCompleted, User
 from domain.enums import PaymentStatus
 from domain.exceptions import (
     AccountBlockedError,
     ConflictError,
+    DatabaseError,
     NotFoundError,
     PaymentNotFoundError,
     PaymentProviderError,
@@ -22,6 +23,7 @@ from domain.exceptions import (
 )
 from tests.support import (
     BotTestRuntime,
+    FakePaymentRetryQueue,
     build_test_runtime,
     callback_answers,
     callback_update,
@@ -380,3 +382,129 @@ async def test_successful_payment_handler_ignores_message_without_payment(
 
     await successful_payment_message(message, payment_service, runtime.bot)
     payment_service.handle_successful_payment.assert_not_awaited()
+
+
+async def test_successful_payment_retries_transient_database_error(
+    monkeypatch,
+) -> None:
+    services, _, payment_service, _ = make_fake_services()
+    queue = FakePaymentRetryQueue()
+    runtime = build_test_runtime(services, payment_retry_queue=queue)
+    monkeypatch.setattr(
+        settings.TELEGRAM_BOT_SETTINGS,
+        "TELEGRAM_BOT_PAYMENT_RETRY_ATTEMPTS",
+        2,
+    )
+    monkeypatch.setattr(
+        settings.TELEGRAM_BOT_SETTINGS,
+        "TELEGRAM_BOT_PAYMENT_RETRY_BASE_DELAY_SECONDS",
+        0,
+    )
+    payment_service.handle_successful_payment.side_effect = [
+        DatabaseError("temporary database outage"),
+        PaymentCompleted(
+            payment_id=uuid7(),
+            user_id=uuid7(),
+            credits=100,
+            balance=100,
+            telegram_id=7777,
+        ),
+    ]
+    await runtime.feed(
+        successful_payment_update(
+            runtime.bot,
+            7777,
+            "payload",
+            update_id=1,
+            charge_id="charge-retry",
+        )
+    )
+    assert payment_service.handle_successful_payment.await_count == 2
+    assert queue.pending == {}
+    assert queue.acknowledged == ["charge-retry"]
+    assert "Нараховано кредитів" in (sent_messages(runtime.session)[-1].text or "")
+
+
+async def test_successful_payment_failure_keeps_queue_entry(
+    monkeypatch,
+) -> None:
+    services, _, payment_service, _ = make_fake_services()
+    queue = FakePaymentRetryQueue()
+    runtime = build_test_runtime(services, payment_retry_queue=queue)
+    monkeypatch.setattr(
+        settings.TELEGRAM_BOT_SETTINGS,
+        "TELEGRAM_BOT_PAYMENT_RETRY_ATTEMPTS",
+        1,
+    )
+    payment_service.handle_successful_payment.side_effect = DatabaseError("db down")
+
+    await runtime.feed(
+        successful_payment_update(
+            runtime.bot,
+            7777,
+            "payload",
+            update_id=1,
+            charge_id="charge-queued",
+        )
+    )
+    assert payment_service.handle_successful_payment.await_count == 1
+    assert list(queue.pending) == ["charge-queued"]
+    assert queue.acknowledged == []
+
+    payment_service.handle_successful_payment.side_effect = RuntimeError("bug")
+    await runtime.feed(
+        successful_payment_update(
+            runtime.bot,
+            7777,
+            "payload",
+            update_id=2,
+            charge_id="charge-nonretry",
+        )
+    )
+    assert payment_service.handle_successful_payment.await_count == 2
+    assert "charge-nonretry" in queue.pending
+    assert "charge-nonretry" not in queue.acknowledged
+
+
+async def test_successful_payment_queue_errors_do_not_block_credit(
+    monkeypatch,
+) -> None:
+    services, _, payment_service, _ = make_fake_services()
+    queue = FakePaymentRetryQueue()
+    queue.enqueue_error = RuntimeError("redis enqueue failed")
+    queue.acknowledge_error = RuntimeError("redis ack failed")
+    runtime = build_test_runtime(services, payment_retry_queue=queue)
+    payment_service.handle_successful_payment.return_value = PaymentCompleted(
+        payment_id=uuid7(),
+        user_id=uuid7(),
+        credits=100,
+        balance=100,
+        telegram_id=7777,
+    )
+    await runtime.feed(
+        successful_payment_update(
+            runtime.bot,
+            7777,
+            "payload",
+            update_id=1,
+            charge_id="charge-queue-error",
+        )
+    )
+    assert payment_service.handle_successful_payment.await_count == 1
+    assert queue.pending == {}
+    assert "Нараховано кредитів" in (sent_messages(runtime.session)[-1].text or "")
+
+    queue.enqueue_error = None
+    queue.acknowledge_error = None
+    payment_service.handle_successful_payment.return_value = None
+    await runtime.feed(
+        successful_payment_update(
+            runtime.bot,
+            7777,
+            "payload",
+            update_id=2,
+            charge_id="charge-replay",
+        )
+    )
+    assert queue.pending == {}
+    assert queue.acknowledged == ["charge-replay"]

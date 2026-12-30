@@ -9,10 +9,10 @@ from domain.entities import (
     User,
 )
 from domain.enums import PaymentStatus
-from ports.services import CrudServiceInterface
+from ports.services import ReadOnlyCrudServiceInterface
 
 
-class PaymentServiceInterface(CrudServiceInterface[Payment]):
+class PaymentServiceInterface(ReadOnlyCrudServiceInterface[Payment]):
     @property
     @abstractmethod
     def min_credits(self) -> int: ...
@@ -69,3 +69,8 @@ class PaymentServiceInterface(CrudServiceInterface[Payment]):
     async def get_user_payment(
         self, user_id: UUID, payment_id: UUID
     ) -> Payment | None: ...
+
+    @abstractmethod
+    async def reconcile_stars_payments(
+        self, *, limit: int = 100, max_pages: int = 10
+    ) -> int: ...

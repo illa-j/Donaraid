@@ -16,6 +16,8 @@ from domain.exceptions import (
 from domain.validators import NumberValidator
 from ports.repositories import WalletRepositoryInterface
 
+_BIGINT_MAX = 2**63 - 1
+
 
 class WalletRepository(CrudRepository[WalletModel, Wallet], WalletRepositoryInterface):
     model_class = WalletModel
@@ -51,11 +53,15 @@ class WalletRepository(CrudRepository[WalletModel, Wallet], WalletRepositoryInte
         payment_id: UUID | None = None,
         generation_id: UUID | None = None,
     ) -> Transaction:
-        amount = int(NumberValidator.validate_number("amount", amount, gt=0))
+        amount = int(
+            NumberValidator.validate_number("amount", amount, gt=0, le=_BIGINT_MAX)
+        )
         if type is TransactionType.SPEND:
             raise ValidationError("type", "cannot be spend for a credit operation")
         try:
             wallet = await self._get_wallet_for_update(user_id)
+            if wallet.balance + amount > _BIGINT_MAX:
+                raise ValidationError("amount", "Balance would overflow")
             wallet.balance = wallet.balance + amount
             transaction = TransactionModel(
                 wallet_id=wallet.id,
@@ -82,7 +88,9 @@ class WalletRepository(CrudRepository[WalletModel, Wallet], WalletRepositoryInte
         payment_id: UUID | None = None,
         generation_id: UUID | None = None,
     ) -> Transaction:
-        amount = int(NumberValidator.validate_number("amount", amount, gt=0))
+        amount = int(
+            NumberValidator.validate_number("amount", amount, gt=0, le=_BIGINT_MAX)
+        )
         if type not in (TransactionType.SPEND, TransactionType.ADJUSTMENT):
             raise ValidationError("type", "debit type must be spend or adjustment")
         try:

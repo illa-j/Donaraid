@@ -1,11 +1,15 @@
+from uuid import UUID, uuid7
+
 import httpx
 from fastapi import FastAPI
 
 from adapters.api.main import API_PREFIX
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
+    PaymentRepository,
     WalletRepository,
 )
+from domain.entities import Payment
 
 RESOURCE_PREFIXES = [
     "admins",
@@ -50,32 +54,22 @@ async def test_all_resource_routes_create_and_read(
     wallet = await WalletRepository(db).get_by_user_id(user_id)
     assert wallet is not None
     wallet_id = str(wallet.id)
-
-    payment_response = await client.post(
-        f"{API_PREFIX}/payments",
-        cookies=admin_cookies,
-        json={
-            "user_id": user_id,
-            "credits": 100,
-            "stars_amount": 150,
-            "payload": "payload-1",
-        },
+    payment = await PaymentRepository(db).create(
+        Payment(
+            id=uuid7(),
+            user_id=UUID(user_id),
+            credits=100,
+            stars_amount=150,
+            payload="payload-1",
+        )
     )
-    assert payment_response.status_code == 201
-    payment_id = payment_response.json()["id"]
-
-    transaction_response = await client.post(
-        f"{API_PREFIX}/transactions",
-        cookies=admin_cookies,
-        json={
-            "wallet_id": wallet_id,
-            "type": "top_up",
-            "amount": 100,
-            "balance_after": 100,
-            "payment_id": payment_id,
-        },
+    payment_id = str(payment.id)
+    transaction = await WalletRepository(db).credit(
+        UUID(user_id),
+        100,
+        payment_id=payment.id,
     )
-    assert transaction_response.status_code == 201
+    transaction_id = str(transaction.id)
 
     character_response = await client.post(
         f"{API_PREFIX}/characters",
@@ -198,7 +192,7 @@ async def test_all_resource_routes_create_and_read(
         "users": user_id,
         "wallets": wallet_id,
         "payments": payment_id,
-        "transactions": transaction_response.json()["id"],
+        "transactions": transaction_id,
         "characters": character_id,
         "animations": animation_id,
         "collections": collection_response.json()["id"],

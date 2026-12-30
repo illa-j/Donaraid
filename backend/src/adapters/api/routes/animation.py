@@ -7,6 +7,7 @@ from adapters.api.schemas import (
     AnimationSchema,
     AnimationUpdateSchema,
     UserAnimationCreateSchema,
+    UserAnimationUpdateSchema,
 )
 from domain.entities import Animation
 
@@ -38,7 +39,7 @@ user_router = create_user_crud_router(
     tag="animations",
     service_dependency=get_animation_service,
     create_schema=UserAnimationCreateSchema,
-    update_schema=AnimationUpdateSchema,
+    update_schema=UserAnimationUpdateSchema,
     read_schema=AnimationSchema,
     build_entity=_build_user_animation,
 )

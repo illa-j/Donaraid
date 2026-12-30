@@ -194,3 +194,76 @@ async def test_provider_close_and_singleton(monkeypatch) -> None:
     await telegram_module.close_telegram_stars_payments()
     assert telegram_module._provider is None
     assert first._client is None
+
+
+async def test_get_star_transactions_parses_telegram_payload() -> None:
+    requests: list[tuple[str, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append((request.url.path, json.loads(request.content.decode())))
+        return httpx.Response(
+            200,
+            json={
+                "ok": True,
+                "result": {
+                    "transactions": [
+                        {
+                            "id": "charge-1",
+                            "amount": 100,
+                            "source": {
+                                "type": "user",
+                                "transaction_type": "invoice_payment",
+                                "invoice_payload": '{"payment_id":"p1"}',
+                                "user": {
+                                    "id": 7777,
+                                    "is_bot": False,
+                                    "first_name": "A",
+                                },
+                            },
+                        },
+                        {
+                            "id": "charge-2",
+                            "amount": 5,
+                            "source": {"type": "fragment"},
+                        },
+                        {"id": 123, "amount": 10},
+                        "not-an-object",
+                    ]
+                },
+            },
+        )
+
+    async with _mock_client(handler) as client:
+        provider = TelegramStarsPayments(bot_token="123456:secret", client=client)
+        transactions = await provider.get_star_transactions(offset=10, limit=5)
+
+    assert requests == [
+        (
+            "/bot123456:secret/getStarTransactions",
+            {"offset": 10, "limit": 5},
+        )
+    ]
+    assert len(transactions) == 2
+    assert transactions[0].id == "charge-1"
+    assert transactions[0].amount == 100
+    assert transactions[0].invoice_payload == '{"payment_id":"p1"}'
+    assert transactions[0].payer_telegram_id == 7777
+    assert transactions[1].id == "charge-2"
+    assert transactions[1].invoice_payload is None
+    assert transactions[1].payer_telegram_id is None
+
+
+async def test_provider_rejects_non_object_response() -> None:
+    async with _mock_client(
+        lambda request: httpx.Response(200, json=["not", "a", "dict"])
+    ) as client:
+        provider = TelegramStarsPayments(bot_token="123456:secret", client=client)
+        with pytest.raises(PaymentProviderError, match="invalid data"):
+            await provider.answer_pre_checkout_query("q1", ok=True)
+
+    async with _mock_client(
+        lambda request: httpx.Response(200, json={"ok": True, "result": {}})
+    ) as client:
+        provider = TelegramStarsPayments(bot_token="123456:secret", client=client)
+        with pytest.raises(PaymentProviderError, match="invalid star transactions"):
+            await provider.get_star_transactions()

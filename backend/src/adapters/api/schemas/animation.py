@@ -12,14 +12,6 @@ from adapters.api.schemas.fields import (
 )
 
 
-class AnimationCreateSchema(ApiSchema):
-    character_id: UUID
-    name: NameField
-    file_url: UrlField
-    description: DescriptionField | None = None
-    duration_ms: NonNegativeInt | None = None
-
-
 class UserAnimationCreateSchema(ApiSchema):
     character_id: UUID
     name: NameField
@@ -28,13 +20,21 @@ class UserAnimationCreateSchema(ApiSchema):
     duration_ms: NonNegativeInt | None = None
 
 
-class AnimationUpdateSchema(PartialUpdateSchema):
+class AnimationCreateSchema(UserAnimationCreateSchema):
+    pass
+
+
+class UserAnimationUpdateSchema(PartialUpdateSchema):
     NON_NULLABLE_FIELDS = frozenset({"name", "file_url"})
 
     name: NameField | None = None
     description: DescriptionField | None = None
     file_url: UrlField | None = None
     duration_ms: NonNegativeInt | None = None
+
+
+class AnimationUpdateSchema(UserAnimationUpdateSchema):
+    pass
 
 
 class AnimationSchema(ApiSchema):

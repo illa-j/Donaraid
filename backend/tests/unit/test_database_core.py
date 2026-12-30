@@ -1,8 +1,10 @@
 from dataclasses import dataclass, field
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import String, Uuid, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -103,3 +105,14 @@ async def test_crud_repository_raises_database_error(
     assert model.created_at.tzinfo is not None
     assert model.updated_at.tzinfo is not None
     assert await db_session.scalar(select(func.count()).select_from(ItemModel)) == 1
+
+
+async def test_database_manager_wraps_commit_and_rollback_errors() -> None:
+    session = AsyncMock()
+    session.commit.side_effect = SQLAlchemyError("commit failed")
+    session.rollback.side_effect = SQLAlchemyError("rollback failed")
+    manager = DatabaseManager(session)
+    with pytest.raises(DatabaseError, match="Failed to commit transaction"):
+        await manager.commit()
+    with pytest.raises(DatabaseError, match="Failed to rollback transaction"):
+        await manager.rollback()

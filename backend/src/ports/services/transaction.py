@@ -3,10 +3,10 @@ from uuid import UUID
 
 from domain.entities import Transaction
 from domain.enums import TransactionType
-from ports.services import CrudServiceInterface
+from ports.services import ReadOnlyCrudServiceInterface
 
 
-class TransactionServiceInterface(CrudServiceInterface[Transaction]):
+class TransactionServiceInterface(ReadOnlyCrudServiceInterface[Transaction]):
     @abstractmethod
     async def list_for_user(
         self,

@@ -18,7 +18,7 @@ from domain.enums import (
     LivePlatform,
     StreamStatus,
 )
-from domain.exceptions import NotFoundError
+from domain.exceptions import NotFoundError, ValidationError
 from domain.services import (
     AnimationService,
     CharacterService,
@@ -180,3 +180,27 @@ async def test_generation_trigger_and_session_validation_branches() -> None:
     char_repo.find_by_id_for_user.return_value = None
     with pytest.raises(NotFoundError):
         await session_service.validate_create(session)
+
+
+async def test_wallet_adjustment_validation_and_rollback() -> None:
+    repository = AsyncMock()
+    uow = AsyncMock()
+    service = WalletService(repository, uow)
+    user_id = uuid7()
+
+    with pytest.raises(ValidationError, match="cannot be zero"):
+        await service.adjust_balance(user_id, 0, reason="fix")
+    with pytest.raises(ValidationError, match="reason is required"):
+        await service.adjust_balance(user_id, 10, reason="   ")
+
+    repository.credit.side_effect = RuntimeError("credit failed")
+    with pytest.raises(RuntimeError, match="credit failed"):
+        await service.adjust_balance(user_id, 10, reason="fix", actor_id=uuid7())
+    uow.rollback.assert_awaited()
+
+    repository.credit.side_effect = None
+    wallet = type("WalletStub", (), {"balance": 10})()
+    repository.get_by_user_id.return_value = wallet
+    adjusted = await service.adjust_balance(user_id, -10, reason="fix")
+    repository.debit.assert_awaited_once()
+    assert adjusted.balance == 10

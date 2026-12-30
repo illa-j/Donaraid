@@ -4,16 +4,20 @@ from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid7
 
+from sqlalchemy.exc import IntegrityError
+
 from domain.entities import (
     Payment,
     PaymentCompleted,
     StarsInvoice,
     StarsPaymentResult,
+    StarsTransaction,
     User,
     Wallet,
 )
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import (
+    DatabaseError,
     DomainError,
     PaymentNotFoundError,
     PaymentNotPendingError,
@@ -21,7 +25,7 @@ from domain.exceptions import (
     PendingInvoiceExistsError,
     ValidationError,
 )
-from domain.services import CrudService
+from domain.services import ReadOnlyCrudService
 from ports.repositories import (
     PaymentRepositoryInterface,
     UnitOfWorkInterface,
@@ -50,7 +54,7 @@ def payment_id_from_payload(payload: str) -> UUID | None:
         return None
 
 
-class PaymentService(CrudService[Payment], PaymentServiceInterface):
+class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
     repository: PaymentRepositoryInterface
 
     def __init__(
@@ -126,6 +130,11 @@ class PaymentService(CrudService[Payment], PaymentServiceInterface):
             )
             await self.repository.update(created, payment_link=link)
             await self.uow.commit()
+        except DatabaseError as exc:
+            await self.uow.rollback()
+            if isinstance(exc.cause, IntegrityError):
+                raise PendingInvoiceExistsError() from exc
+            raise
         except Exception as exc:
             await self.uow.rollback()
             if isinstance(exc, DomainError):
@@ -331,3 +340,49 @@ class PaymentService(CrudService[Payment], PaymentServiceInterface):
         if payment is None or payment.user_id != user_id:
             return None
         return payment
+
+    async def reconcile_stars_payments(
+        self, *, limit: int = 100, max_pages: int = 10
+    ) -> int:
+        page_size = min(limit, 100)
+        if page_size <= 0 or max_pages <= 0:
+            return 0
+        seen: set[str] = set()
+        processed = 0
+        for page in range(max_pages):
+            transactions = await self.provider.get_star_transactions(
+                offset=page * page_size,
+                limit=page_size,
+            )
+            if not transactions:
+                break
+            new_in_page = 0
+            for transaction in transactions:
+                if not transaction.id or transaction.id in seen:
+                    continue
+                seen.add(transaction.id)
+                new_in_page += 1
+                if await self._reconcile_star_transaction(transaction):
+                    processed += 1
+            if len(transactions) < page_size or new_in_page == 0:
+                break
+        return processed
+
+    async def _reconcile_star_transaction(self, transaction: StarsTransaction) -> bool:
+        if transaction.amount <= 0 or not transaction.invoice_payload:
+            return False
+        payment_id = payment_id_from_payload(transaction.invoice_payload)
+        if payment_id is None:
+            return False
+        payment = await self.repository.get_by_id(payment_id)
+        if payment is None or payment.status is PaymentStatus.COMPLETED:
+            return False
+        result = StarsPaymentResult(
+            payload=transaction.invoice_payload,
+            telegram_payment_charge_id=transaction.id,
+            total_amount=transaction.amount,
+            currency=STARS_CURRENCY,
+            payer_telegram_id=transaction.payer_telegram_id,
+            telegram_bot_id=self.provider.bot_id,
+        )
+        return await self.handle_successful_payment(result) is not None

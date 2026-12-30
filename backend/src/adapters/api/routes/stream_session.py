@@ -17,6 +17,7 @@ from adapters.api.schemas import (
     StreamSessionSchema,
     StreamSessionUpdateSchema,
     UserStreamSessionCreateSchema,
+    UserStreamSessionUpdateSchema,
 )
 from domain.entities import LiveEvent, StreamSession, User
 from domain.exceptions import DomainError
@@ -52,7 +53,7 @@ user_router = create_user_crud_router(
     tag="stream-sessions",
     service_dependency=get_stream_session_service,
     create_schema=UserStreamSessionCreateSchema,
-    update_schema=StreamSessionUpdateSchema,
+    update_schema=UserStreamSessionUpdateSchema,
     read_schema=StreamSessionSchema,
     build_entity=_build_user_stream_session,
 )

@@ -7,6 +7,7 @@ from adapters.api.schemas import (
     GenerationSchema,
     GenerationUpdateSchema,
     UserGenerationCreateSchema,
+    UserGenerationUpdateSchema,
 )
 from domain.entities import Generation
 
@@ -40,7 +41,7 @@ user_router = create_user_crud_router(
     tag="generations",
     service_dependency=get_generation_service,
     create_schema=UserGenerationCreateSchema,
-    update_schema=GenerationUpdateSchema,
+    update_schema=UserGenerationUpdateSchema,
     read_schema=GenerationSchema,
     build_entity=_build_user_generation,
 )

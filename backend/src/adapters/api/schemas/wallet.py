@@ -1,21 +1,27 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from adapters.api.schemas import ApiSchema, PartialUpdateSchema
-from adapters.api.schemas.fields import NonNegativeBigInt
+from adapters.api.schemas import ApiSchema
+from adapters.api.schemas.fields import (
+    BIGINT_MAX,
+    BigIntField,
+    Text255Field,
+)
 
 
-class WalletCreateSchema(ApiSchema):
-    user_id: UUID
-    balance: NonNegativeBigInt = 0
+class WalletAdjustmentSchema(ApiSchema):
+    amount: BigIntField
+    reason: Text255Field
 
-
-class WalletUpdateSchema(PartialUpdateSchema):
-    NON_NULLABLE_FIELDS = frozenset({"balance"})
-
-    balance: NonNegativeBigInt | None = None
+    @model_validator(mode="after")
+    def validate_amount(self) -> WalletAdjustmentSchema:
+        if self.amount == 0:
+            raise ValueError("amount cannot be zero")
+        if not -BIGINT_MAX <= self.amount <= BIGINT_MAX:
+            raise ValueError("amount is out of range")
+        return self
 
 
 class WalletSchema(ApiSchema):

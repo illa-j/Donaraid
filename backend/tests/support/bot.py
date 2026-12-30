@@ -21,8 +21,9 @@ from aiogram.methods.base import TelegramType
 from aiogram.types import Chat, Message, Update
 
 from adapters.bot import BotServices, build_bot, build_dispatcher
-from domain.entities import User, Wallet
+from domain.entities import StarsPaymentResult, User, Wallet
 from ports.services import (
+    PaymentResultQueueInterface,
     PaymentServiceInterface,
     UserServiceInterface,
     WalletServiceInterface,
@@ -223,12 +224,38 @@ def successful_payment_update(
     )
 
 
+class FakePaymentRetryQueue(PaymentResultQueueInterface):
+    def __init__(self) -> None:
+        self.pending: dict[str, StarsPaymentResult] = {}
+        self.acknowledged: list[str] = []
+        self.enqueue_error: Exception | None = None
+        self.acknowledge_error: Exception | None = None
+        self.pending_error: Exception | None = None
+
+    async def enqueue(self, result: StarsPaymentResult) -> None:
+        if self.enqueue_error is not None:
+            raise self.enqueue_error
+        self.pending[result.telegram_payment_charge_id] = result
+
+    async def list_pending(self, limit: int = 100) -> list[StarsPaymentResult]:
+        if self.pending_error is not None:
+            raise self.pending_error
+        return list(self.pending.values())[:limit]
+
+    async def acknowledge(self, telegram_payment_charge_id: str) -> None:
+        if self.acknowledge_error is not None:
+            raise self.acknowledge_error
+        self.pending.pop(telegram_payment_charge_id, None)
+        self.acknowledged.append(telegram_payment_charge_id)
+
+
 @dataclass
 class BotTestRuntime:
     bot: Bot
     dispatcher: Dispatcher
     session: FakeBotSession
     services: BotServices
+    payment_retry_queue: FakePaymentRetryQueue | None = None
 
     async def feed(self, update: Update) -> object:
         return await self.dispatcher.feed_update(self.bot, update)
@@ -243,6 +270,7 @@ def make_fake_services() -> tuple[BotServices, AsyncMock, AsyncMock, AsyncMock]:
     payment_service.max_credits = 10_000
     payment_service.stars_for = MagicMock(side_effect=lambda credits: credits)
     payment_service.list_user_payments.return_value = []
+    payment_service.reconcile_stars_payments.return_value = 0
     wallet_service = AsyncMock()
     wallet_service.get_for_user.return_value = Wallet(
         id=uuid7(), user_id=user.id, balance=0
@@ -259,6 +287,7 @@ def build_test_runtime(
     services: BotServices,
     *,
     throttle_seconds: float = 0,
+    payment_retry_queue: FakePaymentRetryQueue | None = None,
 ) -> BotTestRuntime:
     session = FakeBotSession()
     bot = build_bot("123456:TEST", session=session)
@@ -270,10 +299,12 @@ def build_test_runtime(
     dispatcher = build_dispatcher(
         services_scope,
         throttle_seconds=throttle_seconds,
+        payment_retry_queue=payment_retry_queue,
     )
     return BotTestRuntime(
         bot=bot,
         dispatcher=dispatcher,
         session=session,
         services=services,
+        payment_retry_queue=payment_retry_queue,
     )

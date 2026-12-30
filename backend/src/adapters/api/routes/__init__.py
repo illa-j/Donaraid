@@ -1,6 +1,7 @@
 # ruff: noqa: I001
 from adapters.api.routes.crud import (
     create_crud_router,
+    create_read_only_crud_router,
     create_user_crud_router,
     domain_error_to_http,
 )
@@ -56,6 +57,7 @@ __all__ = [
     "collection_router",
     "collection_user_router",
     "create_crud_router",
+    "create_read_only_crud_router",
     "create_user_crud_router",
     "domain_error_to_http",
     "generation_router",

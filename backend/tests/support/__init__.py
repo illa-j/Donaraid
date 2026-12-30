@@ -1,6 +1,7 @@
 from tests.support.bot import (
     BotTestRuntime,
     FakeBotSession,
+    FakePaymentRetryQueue,
     build_test_runtime,
     callback_answers,
     callback_update,
@@ -15,6 +16,7 @@ from tests.support.bot import (
 __all__ = [
     "BotTestRuntime",
     "FakeBotSession",
+    "FakePaymentRetryQueue",
     "build_test_runtime",
     "callback_answers",
     "callback_update",

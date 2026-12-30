@@ -17,14 +17,13 @@ from adapters.api.schemas import (
     LiveEventUpdateSchema,
     LiveTriggerCreateSchema,
     OverlayCreateSchema,
-    PaymentCreateSchema,
-    PaymentUpdateSchema,
+    PaymentSchema,
     PublicCollectionSchema,
     StarsInvoiceCreateSchema,
     StreamSessionCreateSchema,
     StreamSessionUpdateSchema,
     TelegramAuthSchema,
-    TransactionCreateSchema,
+    TransactionSchema,
     UserAnimationCreateSchema,
     UserCharacterCreateSchema,
     UserCollectionCreateSchema,
@@ -36,7 +35,7 @@ from adapters.api.schemas import (
     UserProfileUpdateSchema,
     UserStreamSessionCreateSchema,
     UserUpdateSchema,
-    WalletCreateSchema,
+    WalletAdjustmentSchema,
 )
 
 VALID_TELEGRAM_HASH = "a" * 64
@@ -282,49 +281,49 @@ def test_payment_wallet_transaction_schema_validation() -> None:
         StarsInvoiceCreateSchema(credits=10_001)
 
     user_id = "00000000-0000-0000-0000-000000000001"
-    now = datetime.now(UTC)
-    base_payment = {
-        "user_id": user_id,
-        "credits": 10,
-        "stars_amount": 10,
-        "payload": "payload",
-    }
     with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate({**base_payment, "credits": 0})
+        WalletAdjustmentSchema.model_validate({"amount": 0, "reason": "fix"})
     with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate({**base_payment, "refunded_at": now})
+        WalletAdjustmentSchema.model_validate({"amount": -(2**63), "reason": "fix"})
     with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate(
+        WalletAdjustmentSchema.model_validate({"amount": 10, "reason": "   "})
+    assert (
+        WalletAdjustmentSchema.model_validate({"amount": -10, "reason": " fix "}).reason
+        == "fix"
+    )
+    assert (
+        PaymentSchema.model_validate(
             {
-                **base_payment,
-                "completed_at": now,
-                "refunded_at": now - timedelta(seconds=1),
+                "id": user_id,
+                "user_id": user_id,
+                "credits": 10,
+                "stars_amount": 10,
+                "payload": "payload",
+                "status": "pending",
             }
-        )
-    with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate({})
-
-    with pytest.raises(ValidationError):
-        WalletCreateSchema.model_validate({**{"user_id": user_id}, "balance": -1})
+        ).status.value
+        == "pending"
+    )
 
     base_transaction = {
+        "id": user_id,
         "wallet_id": "00000000-0000-0000-0000-000000000002",
         "balance_after": 10,
     }
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
+        TransactionSchema.model_validate(
             {**base_transaction, "type": "top_up", "amount": 0}
         )
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
+        TransactionSchema.model_validate(
             {**base_transaction, "type": "top_up", "amount": -10}
         )
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
+        TransactionSchema.model_validate(
             {**base_transaction, "type": "spend", "amount": 10}
         )
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
+        TransactionSchema.model_validate(
             {
                 **base_transaction,
                 "type": "adjustment",
@@ -333,7 +332,7 @@ def test_payment_wallet_transaction_schema_validation() -> None:
             }
         )
     assert (
-        TransactionCreateSchema.model_validate(
+        TransactionSchema.model_validate(
             {**base_transaction, "type": "spend", "amount": -5}
         ).amount
         == -5
@@ -386,34 +385,9 @@ def test_strict_scalar_types_and_integer_bounds() -> None:
             }
         )
     with pytest.raises(ValidationError):
-        WalletCreateSchema.model_validate({"user_id": user_id, "balance": 2**63})
+        WalletAdjustmentSchema.model_validate({"amount": 2**63, "reason": "fix"})
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
-            {
-                "wallet_id": character_id,
-                "type": "top_up",
-                "amount": 2**63,
-                "balance_after": 1,
-            }
-        )
-    with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
-            {
-                "wallet_id": character_id,
-                "type": "top_up",
-                "amount": "10",
-                "balance_after": 1,
-            }
-        )
-    with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate(
-            {
-                "user_id": user_id,
-                "credits": 2**31,
-                "stars_amount": 1,
-                "payload": "payload",
-            }
-        )
+        WalletAdjustmentSchema.model_validate({"amount": 10, "reason": "x" * 256})
 
 
 def test_strict_text_formats_and_dates() -> None:
@@ -524,47 +498,8 @@ def test_strict_text_formats_and_dates() -> None:
         )
 
 
-def test_payment_state_and_live_event_money_validation() -> None:
-    user_id = "00000000-0000-0000-0000-000000000001"
+def test_live_event_money_validation() -> None:
     now = datetime.now(UTC)
-    base_payment = {
-        "user_id": user_id,
-        "credits": 10,
-        "stars_amount": 10,
-        "payload": "payload",
-    }
-    with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate({**base_payment, "status": "completed"})
-    with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate(
-            {**base_payment, "status": "pending", "completed_at": now}
-        )
-    with pytest.raises(ValidationError):
-        PaymentCreateSchema.model_validate(
-            {
-                **base_payment,
-                "status": "refunded",
-                "completed_at": now,
-            }
-        )
-    refunded = PaymentCreateSchema.model_validate(
-        {
-            **base_payment,
-            "status": "refunded",
-            "completed_at": now,
-            "refunded_at": now,
-        }
-    )
-    assert refunded.status.value == "refunded"
-    with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate({"status": "refunded", "refunded_at": None})
-    with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate(
-            {"status": "completed", "completed_at": None}
-        )
-    with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate({"status": "pending", "completed_at": now})
-
     session_id = "00000000-0000-0000-0000-000000000003"
     base_event = {
         "session_id": session_id,
@@ -715,19 +650,6 @@ def test_auth_and_update_schema_edges() -> None:
         == now
     )
     with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate(
-            {
-                "completed_at": now,
-                "refunded_at": now - timedelta(seconds=1),
-            }
-        )
-    assert (
-        PaymentUpdateSchema.model_validate(
-            {"completed_at": now, "refunded_at": now}
-        ).refunded_at
-        == now
-    )
-    with pytest.raises(ValidationError):
         LiveEventUpdateSchema.model_validate(
             {
                 "occurred_at": now,
@@ -744,39 +666,30 @@ def test_auth_and_update_schema_edges() -> None:
 
 def test_transaction_and_live_trigger_remaining_schema_branches() -> None:
     wallet_id = "00000000-0000-0000-0000-000000000001"
-    base = {"wallet_id": wallet_id, "balance_after": 10}
+    base = {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "wallet_id": wallet_id,
+        "balance_after": 10,
+    }
     for transaction_type in ("refund", "bonus"):
         assert (
-            TransactionCreateSchema.model_validate(
+            TransactionSchema.model_validate(
                 {**base, "type": transaction_type, "amount": 5}
             ).amount
             == 5
         )
     assert (
-        TransactionCreateSchema.model_validate(
+        TransactionSchema.model_validate(
             {**base, "type": "adjustment", "amount": -5}
         ).amount
         == -5
     )
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate(
-            {**base, "type": "adjustment", "amount": 0}
-        )
+        TransactionSchema.model_validate({**base, "type": "adjustment", "amount": 0})
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate({**base, "type": "refund", "amount": -5})
+        TransactionSchema.model_validate({**base, "type": "refund", "amount": -5})
     with pytest.raises(ValidationError):
-        TransactionCreateSchema.model_validate({**base, "type": "spend", "amount": 0})
-
-    from adapters.api.schemas.transaction import TransactionUpdateSchema
-
-    with pytest.raises(ValidationError):
-        TransactionUpdateSchema.model_validate({"amount": 0})
-    with pytest.raises(ValidationError):
-        TransactionUpdateSchema.model_validate({"type": "spend", "amount": 5})
-    assert (
-        TransactionUpdateSchema.model_validate({"type": "bonus", "amount": 5}).amount
-        == 5
-    )
+        TransactionSchema.model_validate({**base, "type": "spend", "amount": 0})
 
     trigger_base = {
         "character_id": "00000000-0000-0000-0000-000000000002",
@@ -800,36 +713,3 @@ def test_transaction_and_live_trigger_remaining_schema_branches() -> None:
         ).animation_id
         is not None
     )
-
-
-def test_payment_create_valid_state_transitions() -> None:
-    user_id = "00000000-0000-0000-0000-000000000001"
-    now = datetime.now(UTC)
-    base = {
-        "user_id": user_id,
-        "credits": 10,
-        "stars_amount": 10,
-        "payload": "payload",
-    }
-    completed = PaymentCreateSchema.model_validate(
-        {**base, "status": "completed", "completed_at": now}
-    )
-    assert completed.status is not None
-    failed = PaymentCreateSchema.model_validate({**base, "status": "failed"})
-    assert failed.status.value == "failed"
-    with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate(
-            {
-                "status": "refunded",
-                "completed_at": None,
-                "refunded_at": now,
-            }
-        )
-    with pytest.raises(ValidationError):
-        PaymentUpdateSchema.model_validate(
-            {
-                "status": "refunded",
-                "completed_at": now,
-                "refunded_at": None,
-            }
-        )

@@ -20,6 +20,7 @@ from adapters.bot.middlewares import (
     handle_error,
 )
 from adapters.settings import settings
+from ports.services import PaymentResultQueueInterface
 
 BOT_COMMANDS = [
     BotCommand(command="start", description="Відкрити меню"),
@@ -56,6 +57,7 @@ def build_dispatcher(
     storage: BaseStorage | None = None,
     throttle_seconds: float | None = None,
     redis_client: Redis | None = None,
+    payment_retry_queue: PaymentResultQueueInterface | None = None,
 ) -> Dispatcher:
     interval = (
         throttle_seconds
@@ -63,7 +65,12 @@ def build_dispatcher(
         else settings.TELEGRAM_BOT_SETTINGS.TELEGRAM_BOT_THROTTLE_SECONDS
     )
     dispatcher = Dispatcher(storage=storage or MemoryStorage())
-    dispatcher.update.outer_middleware(DatabaseMiddleware(services_scope))
+    dispatcher.update.outer_middleware(
+        DatabaseMiddleware(
+            services_scope,
+            payment_retry_queue=payment_retry_queue,
+        )
+    )
 
     throttling = ThrottlingMiddleware(interval, redis_client=redis_client)
     user_context = UserContextMiddleware()

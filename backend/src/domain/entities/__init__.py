@@ -12,6 +12,7 @@ from domain.entities.payment import (
     PaymentCompleted,
     StarsInvoice,
     StarsPaymentResult,
+    StarsTransaction,
 )
 from domain.entities.stream_session import StreamSession
 from domain.entities.tokens import (
@@ -39,6 +40,7 @@ __all__ = [
     "PaymentCompleted",
     "StarsInvoice",
     "StarsPaymentResult",
+    "StarsTransaction",
     "StreamSession",
     "TelegramUserData",
     "TokenResponse",

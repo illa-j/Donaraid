@@ -7,6 +7,7 @@ from adapters.api.schemas import (
     CharacterSchema,
     CharacterUpdateSchema,
     UserCharacterCreateSchema,
+    UserCharacterUpdateSchema,
 )
 from domain.entities import Character
 
@@ -40,7 +41,7 @@ user_router = create_user_crud_router(
     tag="characters",
     service_dependency=get_character_service,
     create_schema=UserCharacterCreateSchema,
-    update_schema=CharacterUpdateSchema,
+    update_schema=UserCharacterUpdateSchema,
     read_schema=CharacterSchema,
     build_entity=_build_user_character,
 )

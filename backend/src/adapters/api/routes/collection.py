@@ -15,6 +15,7 @@ from adapters.api.schemas import (
     CollectionSchema,
     CollectionUpdateSchema,
     UserCollectionCreateSchema,
+    UserCollectionUpdateSchema,
 )
 from domain.entities import Collection, User
 from domain.exceptions import DomainError
@@ -50,7 +51,7 @@ user_router = create_user_crud_router(
     tag="collections",
     service_dependency=get_collection_service,
     create_schema=UserCollectionCreateSchema,
-    update_schema=CollectionUpdateSchema,
+    update_schema=UserCollectionUpdateSchema,
     read_schema=CollectionSchema,
     build_entity=_build_user_collection,
 )

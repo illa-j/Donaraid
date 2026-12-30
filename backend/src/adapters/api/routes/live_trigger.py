@@ -7,6 +7,7 @@ from adapters.api.schemas import (
     LiveTriggerSchema,
     LiveTriggerUpdateSchema,
     UserLiveTriggerCreateSchema,
+    UserLiveTriggerUpdateSchema,
 )
 from domain.entities import LiveTrigger
 
@@ -40,7 +41,7 @@ user_router = create_user_crud_router(
     tag="live-triggers",
     service_dependency=get_live_trigger_service,
     create_schema=UserLiveTriggerCreateSchema,
-    update_schema=LiveTriggerUpdateSchema,
+    update_schema=UserLiveTriggerUpdateSchema,
     read_schema=LiveTriggerSchema,
     build_entity=_build_user_live_trigger,
 )

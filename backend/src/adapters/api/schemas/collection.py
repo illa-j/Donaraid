@@ -7,26 +7,27 @@ from adapters.api.schemas import ApiSchema, CharacterSchema, PartialUpdateSchema
 from adapters.api.schemas.fields import BoolField, DescriptionField, NameField
 
 
-class CollectionCreateSchema(ApiSchema):
-    user_id: UUID
-    name: NameField
-    description: DescriptionField | None = None
-    is_public: BoolField = False
-
-
 class UserCollectionCreateSchema(ApiSchema):
     name: NameField
     description: DescriptionField | None = None
     is_public: BoolField = False
 
 
-class CollectionUpdateSchema(PartialUpdateSchema):
+class CollectionCreateSchema(UserCollectionCreateSchema):
+    user_id: UUID
+
+
+class UserCollectionUpdateSchema(PartialUpdateSchema):
     NON_NULLABLE_FIELDS = frozenset({"name", "is_public", "character_ids"})
 
     name: NameField | None = None
     description: DescriptionField | None = None
     is_public: BoolField | None = None
     character_ids: list[UUID] | None = None
+
+
+class CollectionUpdateSchema(UserCollectionUpdateSchema):
+    pass
 
 
 class CollectionSchema(ApiSchema):

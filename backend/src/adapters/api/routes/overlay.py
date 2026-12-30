@@ -16,6 +16,7 @@ from adapters.api.schemas import (
     OverlaySchema,
     OverlayUpdateSchema,
     UserOverlayCreateSchema,
+    UserOverlayUpdateSchema,
 )
 from domain.entities import Overlay, User
 from domain.exceptions import DomainError
@@ -29,9 +30,12 @@ def _build_overlay(payload: OverlayCreateSchema) -> Overlay:
 
 
 def _build_user_overlay(payload: UserOverlayCreateSchema, user_id: UUID) -> Overlay:
-    data = payload.model_dump()
-    token = data.pop("token") or secrets.token_urlsafe(32)
-    return Overlay(id=uuid7(), user_id=user_id, token=token, **data)
+    return Overlay(
+        id=uuid7(),
+        user_id=user_id,
+        token=secrets.token_urlsafe(32),
+        **payload.model_dump(),
+    )
 
 
 router = create_crud_router(
@@ -53,7 +57,7 @@ user_router = create_user_crud_router(
     tag="overlays",
     service_dependency=get_overlay_service,
     create_schema=UserOverlayCreateSchema,
-    update_schema=OverlayUpdateSchema,
+    update_schema=UserOverlayUpdateSchema,
     read_schema=OverlaySchema,
     build_entity=_build_user_overlay,
 )

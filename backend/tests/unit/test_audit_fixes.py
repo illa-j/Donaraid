@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from uuid import uuid7
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
@@ -341,3 +342,31 @@ async def test_delete_animation_cascades_trigger_and_keeps_event(
     surviving_event = await LiveEventRepository(db).get_by_id(event.id)
     assert surviving_event is not None
     assert surviving_event.trigger_id is None
+
+
+async def test_only_one_pending_payment_per_user(
+    db: DatabaseManager,
+) -> None:
+    user = await _user(db, telegram_id=1002)
+    payments = PaymentRepository(db)
+    await payments.create(
+        Payment(
+            id=uuid7(),
+            user_id=user.id,
+            credits=100,
+            stars_amount=100,
+            payload="pending-1",
+        )
+    )
+
+    with pytest.raises(DatabaseError) as exc_info:
+        await payments.create(
+            Payment(
+                id=uuid7(),
+                user_id=user.id,
+                credits=50,
+                stars_amount=50,
+                payload="pending-2",
+            )
+        )
+    assert isinstance(exc_info.value.cause, IntegrityError)

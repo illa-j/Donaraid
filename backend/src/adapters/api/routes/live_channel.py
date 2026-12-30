@@ -7,6 +7,7 @@ from adapters.api.schemas import (
     LiveChannelSchema,
     LiveChannelUpdateSchema,
     UserLiveChannelCreateSchema,
+    UserLiveChannelUpdateSchema,
 )
 from domain.entities import LiveChannel
 
@@ -40,7 +41,7 @@ user_router = create_user_crud_router(
     tag="live-channels",
     service_dependency=get_live_channel_service,
     create_schema=UserLiveChannelCreateSchema,
-    update_schema=LiveChannelUpdateSchema,
+    update_schema=UserLiveChannelUpdateSchema,
     read_schema=LiveChannelSchema,
     build_entity=_build_user_live_channel,
 )

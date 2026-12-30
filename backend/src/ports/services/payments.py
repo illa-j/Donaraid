@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
 
+from domain.entities import StarsTransaction
+
 
 class PaymentProviderInterface(ABC):
     @property
@@ -24,6 +26,11 @@ class PaymentProviderInterface(ABC):
         ok: bool,
         error_message: str | None = None,
     ) -> bool: ...
+
+    @abstractmethod
+    async def get_star_transactions(
+        self, offset: int = 0, limit: int = 100
+    ) -> list[StarsTransaction]: ...
 
     @abstractmethod
     async def close(self) -> None: ...

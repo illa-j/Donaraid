@@ -1,12 +1,19 @@
+from contextlib import asynccontextmanager
+from uuid import UUID
+
 import httpx
 
 from adapters.api.main import API_PREFIX
+from adapters.bot.runtime import PaymentRecoveryWorker
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
+    PaymentRepository,
     TransactionRepository,
     WalletRepository,
 )
+from adapters.settings import settings
 from domain.enums import PaymentStatus, TransactionType
+from domain.exceptions import DatabaseError
 from tests.integrations.conftest import FakePaymentProvider
 from tests.support import (
     BotTestRuntime,
@@ -155,3 +162,94 @@ async def test_stars_invoice_bot_checkout_and_credit(
     )
     assert filtered.status_code == 200
     assert [item["id"] for item in filtered.json()] == [payment_id]
+
+
+async def test_bot_payment_failure_is_queued_and_recovered(
+    client: httpx.AsyncClient,
+    db: DatabaseManager,
+    login_user,
+    bot_runtime: BotTestRuntime,
+    monkeypatch,
+) -> None:
+    cookies, user_id = await login_user(8810, "Alice")
+    invoice_response = await client.post(
+        f"{API_PREFIX}/users/me/payments/stars",
+        cookies=cookies,
+        json={"credits": 100},
+    )
+    assert invoice_response.status_code == 201, invoice_response.text
+    payment = await PaymentRepository(db).get_by_id(
+        UUID(invoice_response.json()["payment_id"])
+    )
+    assert payment is not None
+    queue = bot_runtime.payment_retry_queue
+    assert queue is not None
+
+    monkeypatch.setattr(
+        settings.TELEGRAM_BOT_SETTINGS,
+        "TELEGRAM_BOT_PAYMENT_RETRY_ATTEMPTS",
+        1,
+    )
+    monkeypatch.setattr(
+        settings.TELEGRAM_BOT_SETTINGS,
+        "TELEGRAM_BOT_PAYMENT_RETRY_BASE_DELAY_SECONDS",
+        0,
+    )
+    original_credit = WalletRepository.credit
+
+    async def failing_credit(self, *args, **kwargs):
+        raise DatabaseError("simulated database outage")
+
+    monkeypatch.setattr(WalletRepository, "credit", failing_credit)
+    await bot_runtime.feed(
+        successful_payment_update(
+            bot_runtime.bot,
+            8810,
+            payment.payload,
+            charge_id="charge-recover",
+            total_amount=payment.stars_amount,
+            update_id=50,
+        )
+    )
+
+    assert "charge-recover" in queue.pending
+    assert queue.acknowledged == []
+    failed_payment = await PaymentRepository(db).get_by_id(payment.id)
+    assert failed_payment is not None
+    assert failed_payment.status is PaymentStatus.PENDING
+    wallet = await WalletRepository(db).get_by_user_id(UUID(user_id))
+    assert wallet is not None
+    assert wallet.balance == 0
+    assert await TransactionRepository(db).list_by_payment(payment.id) == []
+
+    monkeypatch.setattr(WalletRepository, "credit", original_credit)
+    services = bot_runtime.services
+
+    @asynccontextmanager
+    async def services_scope():
+        yield services
+
+    worker = PaymentRecoveryWorker(
+        services_scope,
+        queue,
+        retry_interval_seconds=1,
+        reconcile_interval_seconds=60,
+    )
+    assert await worker.process_retry_queue() == 1
+    assert queue.pending == {}
+    assert queue.acknowledged == ["charge-recover"]
+
+    recovered = await PaymentRepository(db).get_by_id(payment.id)
+    assert recovered is not None
+    assert recovered.status is PaymentStatus.COMPLETED
+    assert recovered.telegram_payment_charge_id == "charge-recover"
+    recovered_wallet = await WalletRepository(db).get_by_user_id(UUID(user_id))
+    assert recovered_wallet is not None
+    assert recovered_wallet.balance == 100
+    transactions = await TransactionRepository(db).list_by_payment(payment.id)
+    assert len(transactions) == 1
+    assert transactions[0].amount == 100
+    assert transactions[0].balance_after == 100
+
+    assert await worker.process_retry_queue() == 0
+    assert (await WalletRepository(db).get_by_user_id(UUID(user_id))).balance == 100  # type: ignore[union-attr]

@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from uuid import UUID
 
 from aiogram import Bot, F, Router
@@ -7,6 +9,7 @@ from aiogram.types import (
     Message,
     PreCheckoutQuery,
 )
+from sqlalchemy.exc import SQLAlchemyError
 
 from adapters.bot.callbacks import (
     BuyCreditsCallback,
@@ -23,12 +26,15 @@ from adapters.bot.keyboards import (
 )
 from adapters.bot.texts import uk
 from adapters.settings import settings
-from domain.entities import Payment, StarsPaymentResult, User
-from domain.exceptions import DomainError, PendingInvoiceExistsError
+from domain.entities import Payment, PaymentCompleted, StarsPaymentResult, User
+from domain.exceptions import DatabaseError, DomainError, PendingInvoiceExistsError
 from ports.services import (
+    PaymentResultQueueInterface,
     PaymentServiceInterface,
     WalletServiceInterface,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _available_packages(
@@ -244,10 +250,43 @@ async def pre_checkout_query(
     await query.answer(ok=error is None, error_message=error)
 
 
+def _is_retryable_payment_error(exc: Exception) -> bool:
+    return isinstance(
+        exc, (DatabaseError, SQLAlchemyError, TimeoutError, ConnectionError)
+    )
+
+
+async def _handle_payment_with_retry(
+    payment_service: PaymentServiceInterface,
+    result: StarsPaymentResult,
+) -> PaymentCompleted | None:
+    bot_settings = settings.TELEGRAM_BOT_SETTINGS
+    attempts = max(1, bot_settings.TELEGRAM_BOT_PAYMENT_RETRY_ATTEMPTS)
+    delay = bot_settings.TELEGRAM_BOT_PAYMENT_RETRY_BASE_DELAY_SECONDS
+    for attempt in range(1, attempts + 1):
+        try:
+            return await payment_service.handle_successful_payment(result)
+        except Exception as exc:
+            if attempt >= attempts or not _is_retryable_payment_error(exc):
+                raise
+            logger.warning(
+                "Retrying Stars payment charge=%s attempt=%d/%d error=%s",
+                result.telegram_payment_charge_id,
+                attempt,
+                attempts,
+                exc,
+            )
+            if delay > 0:
+                await asyncio.sleep(delay)
+            delay *= 2
+    raise AssertionError("unreachable")
+
+
 async def successful_payment_message(
     message: Message,
     payment_service: PaymentServiceInterface,
     bot: Bot,
+    payment_retry_queue: PaymentResultQueueInterface | None = None,
 ) -> None:
     successful = message.successful_payment
     if successful is None:
@@ -261,7 +300,23 @@ async def successful_payment_message(
         payer_telegram_id=message.from_user.id if message.from_user else None,
         telegram_bot_id=bot.id,
     )
-    completed = await payment_service.handle_successful_payment(result)
+    if payment_retry_queue is not None and result.telegram_payment_charge_id:
+        try:
+            await payment_retry_queue.enqueue(result)
+        except Exception:
+            logger.exception(
+                "Failed to enqueue Stars payment charge=%s for durable retry",
+                result.telegram_payment_charge_id,
+            )
+    completed = await _handle_payment_with_retry(payment_service, result)
+    if payment_retry_queue is not None and result.telegram_payment_charge_id:
+        try:
+            await payment_retry_queue.acknowledge(result.telegram_payment_charge_id)
+        except Exception:
+            logger.exception(
+                "Failed to acknowledge Stars payment charge=%s",
+                result.telegram_payment_charge_id,
+            )
     if completed is None:
         return
     await message.answer(

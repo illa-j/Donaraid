@@ -2,10 +2,7 @@ from abc import ABC, abstractmethod
 from uuid import UUID
 
 
-class CrudServiceInterface[EntityT](ABC):
-    @abstractmethod
-    async def create(self, entity: EntityT) -> EntityT: ...
-
+class ReadOnlyCrudServiceInterface[EntityT](ABC):
     @abstractmethod
     async def get(self, record_id: UUID) -> EntityT: ...
 
@@ -14,6 +11,11 @@ class CrudServiceInterface[EntityT](ABC):
 
     @abstractmethod
     async def count(self) -> int: ...
+
+
+class CrudServiceInterface[EntityT](ReadOnlyCrudServiceInterface[EntityT]):
+    @abstractmethod
+    async def create(self, entity: EntityT) -> EntityT: ...
 
     @abstractmethod
     async def update(self, record_id: UUID, **fields: object) -> EntityT: ...

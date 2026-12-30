@@ -4,8 +4,10 @@ from collections.abc import Sequence
 from typing import Any, cast
 
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from domain.exceptions import DatabaseError
 from ports.repositories import UnitOfWorkInterface
 
 
@@ -18,10 +20,16 @@ class DatabaseManager(UnitOfWorkInterface):
         return self._db
 
     async def commit(self) -> None:
-        await self._db.commit()
+        try:
+            await self._db.commit()
+        except SQLAlchemyError as exc:
+            raise DatabaseError("Failed to commit transaction", cause=exc) from exc
 
     async def rollback(self) -> None:
-        await self._db.rollback()
+        try:
+            await self._db.rollback()
+        except SQLAlchemyError as exc:
+            raise DatabaseError("Failed to rollback transaction", cause=exc) from exc
 
     def add(self, instance: Any) -> None:
         self._db.add(instance)

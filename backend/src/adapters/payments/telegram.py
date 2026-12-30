@@ -3,6 +3,7 @@ from typing import Any
 import httpx
 
 from adapters.settings import settings
+from domain.entities import StarsTransaction
 from domain.exceptions import PaymentProviderError
 from ports.services import PaymentProviderInterface
 
@@ -51,8 +52,10 @@ class TelegramStarsPayments(PaymentProviderInterface):
             raise PaymentProviderError(
                 f"Telegram API request failed: {method}"
             ) from exc
+        if not isinstance(data, dict):
+            raise PaymentProviderError(f"Telegram API returned invalid data: {method}")
         if not response.is_success or not data.get("ok"):
-            description = data.get("description") if isinstance(data, dict) else None
+            description = data.get("description")
             raise PaymentProviderError(description or f"Telegram API error: {method}")
         return data.get("result")
 
@@ -95,6 +98,49 @@ class TelegramStarsPayments(PaymentProviderInterface):
             payload["error_message"] = error_message
         await self._call("answerPreCheckoutQuery", payload)
         return True
+
+    async def get_star_transactions(
+        self, offset: int = 0, limit: int = 100
+    ) -> list[StarsTransaction]:
+        result = await self._call(
+            "getStarTransactions",
+            {"offset": offset, "limit": limit},
+        )
+        if not isinstance(result, dict) or not isinstance(
+            result.get("transactions"), list
+        ):
+            raise PaymentProviderError("Telegram returned invalid star transactions")
+        transactions: list[StarsTransaction] = []
+        for item in result["transactions"]:
+            if not isinstance(item, dict):
+                continue
+            transaction_id = item.get("id")
+            amount = item.get("amount")
+            if (
+                not isinstance(transaction_id, str)
+                or not isinstance(amount, int)
+                or isinstance(amount, bool)
+            ):
+                continue
+            invoice_payload: str | None = None
+            payer_telegram_id: int | None = None
+            source = item.get("source")
+            if isinstance(source, dict) and source.get("type") == "user":
+                raw_payload = source.get("invoice_payload")
+                if isinstance(raw_payload, str):
+                    invoice_payload = raw_payload
+                user = source.get("user")
+                if isinstance(user, dict) and isinstance(user.get("id"), int):
+                    payer_telegram_id = user["id"]
+            transactions.append(
+                StarsTransaction(
+                    id=transaction_id,
+                    amount=amount,
+                    invoice_payload=invoice_payload,
+                    payer_telegram_id=payer_telegram_id,
+                )
+            )
+        return transactions
 
     async def close(self) -> None:
         if self._client is not None and self._owns_client:

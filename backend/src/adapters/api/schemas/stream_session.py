@@ -15,15 +15,18 @@ def _validate_session_dates(
         raise ValueError("ended_at cannot be earlier than started_at")
 
 
-class StreamSessionCreateSchema(ApiSchema):
-    user_id: UUID
+class UserStreamSessionCreateSchema(ApiSchema):
     channel_id: UUID
     overlay_id: UUID
     character_id: UUID
     platform: LivePlatform
+    title: Text255Field | None = None
+
+
+class StreamSessionCreateSchema(UserStreamSessionCreateSchema):
+    user_id: UUID
     status: StreamStatus = StreamStatus.SCHEDULED
     external_stream_id: Text255Field | None = None
-    title: Text255Field | None = None
     started_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
 
@@ -33,30 +36,16 @@ class StreamSessionCreateSchema(ApiSchema):
         return self
 
 
-class UserStreamSessionCreateSchema(ApiSchema):
-    channel_id: UUID
-    overlay_id: UUID
-    character_id: UUID
-    platform: LivePlatform
-    status: StreamStatus = StreamStatus.SCHEDULED
-    external_stream_id: Text255Field | None = None
+class UserStreamSessionUpdateSchema(PartialUpdateSchema):
     title: Text255Field | None = None
-    started_at: AwareDatetime | None = None
-    ended_at: AwareDatetime | None = None
-
-    @model_validator(mode="after")
-    def validate_dates(self) -> UserStreamSessionCreateSchema:
-        _validate_session_dates(self.started_at, self.ended_at)
-        return self
 
 
-class StreamSessionUpdateSchema(PartialUpdateSchema):
+class StreamSessionUpdateSchema(UserStreamSessionUpdateSchema):
     NON_NULLABLE_FIELDS = frozenset({"platform", "status"})
 
     platform: LivePlatform | None = None
     status: StreamStatus | None = None
     external_stream_id: Text255Field | None = None
-    title: Text255Field | None = None
     started_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
 

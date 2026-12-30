@@ -5,12 +5,14 @@ from adapters.api.schemas.animation import (
     AnimationSchema,
     AnimationUpdateSchema,
     UserAnimationCreateSchema,
+    UserAnimationUpdateSchema,
 )
 from adapters.api.schemas.character import (
     CharacterCreateSchema,
     CharacterSchema,
     CharacterUpdateSchema,
     UserCharacterCreateSchema,
+    UserCharacterUpdateSchema,
 )
 from adapters.api.schemas.collection import (
     CollectionCreateSchema,
@@ -18,6 +20,7 @@ from adapters.api.schemas.collection import (
     CollectionUpdateSchema,
     PublicCollectionSchema,
     UserCollectionCreateSchema,
+    UserCollectionUpdateSchema,
 )
 from adapters.api.schemas.overlay import (
     OverlayCreateSchema,
@@ -25,6 +28,7 @@ from adapters.api.schemas.overlay import (
     OverlayUpdateSchema,
     PublicOverlaySchema,
     UserOverlayCreateSchema,
+    UserOverlayUpdateSchema,
 )
 from adapters.api.schemas.admin import (
     AdminCreateSchema,
@@ -42,12 +46,14 @@ from adapters.api.schemas.generation import (
     GenerationSchema,
     GenerationUpdateSchema,
     UserGenerationCreateSchema,
+    UserGenerationUpdateSchema,
 )
 from adapters.api.schemas.live_channel import (
     LiveChannelCreateSchema,
     LiveChannelSchema,
     LiveChannelUpdateSchema,
     UserLiveChannelCreateSchema,
+    UserLiveChannelUpdateSchema,
 )
 from adapters.api.schemas.live_event import (
     LiveEventCreateSchema,
@@ -59,11 +65,10 @@ from adapters.api.schemas.live_trigger import (
     LiveTriggerSchema,
     LiveTriggerUpdateSchema,
     UserLiveTriggerCreateSchema,
+    UserLiveTriggerUpdateSchema,
 )
 from adapters.api.schemas.payment import (
-    PaymentCreateSchema,
     PaymentSchema,
-    PaymentUpdateSchema,
     StarsInvoiceCreateSchema,
     StarsInvoiceSchema,
 )
@@ -72,12 +77,9 @@ from adapters.api.schemas.stream_session import (
     StreamSessionSchema,
     StreamSessionUpdateSchema,
     UserStreamSessionCreateSchema,
+    UserStreamSessionUpdateSchema,
 )
-from adapters.api.schemas.transaction import (
-    TransactionCreateSchema,
-    TransactionSchema,
-    TransactionUpdateSchema,
-)
+from adapters.api.schemas.transaction import TransactionSchema
 from adapters.api.schemas.user import (
     UserCreateSchema,
     UserProfileUpdateSchema,
@@ -85,9 +87,8 @@ from adapters.api.schemas.user import (
     UserUpdateSchema,
 )
 from adapters.api.schemas.wallet import (
-    WalletCreateSchema,
+    WalletAdjustmentSchema,
     WalletSchema,
-    WalletUpdateSchema,
 )
 
 __all__ = [
@@ -123,9 +124,7 @@ __all__ = [
     "OverlaySchema",
     "OverlayUpdateSchema",
     "PartialUpdateSchema",
-    "PaymentCreateSchema",
     "PaymentSchema",
-    "PaymentUpdateSchema",
     "PublicCollectionSchema",
     "PublicOverlaySchema",
     "StarsInvoiceCreateSchema",
@@ -134,22 +133,27 @@ __all__ = [
     "StreamSessionSchema",
     "StreamSessionUpdateSchema",
     "TelegramAuthSchema",
-    "TransactionCreateSchema",
     "TransactionSchema",
-    "TransactionUpdateSchema",
     "UserAnimationCreateSchema",
+    "UserAnimationUpdateSchema",
     "UserCharacterCreateSchema",
+    "UserCharacterUpdateSchema",
     "UserCollectionCreateSchema",
+    "UserCollectionUpdateSchema",
     "UserCreateSchema",
     "UserGenerationCreateSchema",
+    "UserGenerationUpdateSchema",
     "UserLiveChannelCreateSchema",
+    "UserLiveChannelUpdateSchema",
     "UserLiveTriggerCreateSchema",
+    "UserLiveTriggerUpdateSchema",
     "UserOverlayCreateSchema",
+    "UserOverlayUpdateSchema",
     "UserProfileUpdateSchema",
     "UserSchema",
     "UserStreamSessionCreateSchema",
+    "UserStreamSessionUpdateSchema",
     "UserUpdateSchema",
-    "WalletCreateSchema",
+    "WalletAdjustmentSchema",
     "WalletSchema",
-    "WalletUpdateSchema",
 ]

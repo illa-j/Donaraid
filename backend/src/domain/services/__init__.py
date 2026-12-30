@@ -1,5 +1,5 @@
 # ruff: noqa: I001
-from domain.services.crud import CrudService
+from domain.services.crud import CrudService, ReadOnlyCrudService
 from domain.services.owned import UserOwnedService
 from domain.services.admin import AdminService
 from domain.services.animation import AnimationService
@@ -32,6 +32,7 @@ __all__ = [
     "LiveTriggerService",
     "OverlayService",
     "PaymentService",
+    "ReadOnlyCrudService",
     "StreamSessionService",
     "TransactionService",
     "UserOwnedService",
