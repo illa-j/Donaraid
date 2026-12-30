@@ -14,34 +14,34 @@ async def test_public_visibility_for_characters_animations_and_collections(
     create_character,
     create_animation,
 ) -> None:
-    alice_headers, _ = await login_user(1101, "Alice")
+    alice_cookies, _ = await login_user(1101, "Alice")
     private_character = await create_character(
-        alice_headers, name="Private", is_public=False
+        alice_cookies, name="Private", is_public=False
     )
     public_character = await create_character(
-        alice_headers, name="Public", is_public=True
+        alice_cookies, name="Public", is_public=True
     )
     private_animation = await create_animation(
-        alice_headers,
+        alice_cookies,
         private_character["id"],
         name="Private wave",
     )
     public_animation = await create_animation(
-        alice_headers,
+        alice_cookies,
         public_character["id"],
         name="Public wave",
     )
 
     public_collection_response = await client.post(
         f"{API_PREFIX}/users/me/collections",
-        headers=alice_headers,
+        cookies=alice_cookies,
         json={"name": "Public set", "is_public": True},
     )
     assert public_collection_response.status_code == 201
     public_collection = public_collection_response.json()
     private_collection_response = await client.post(
         f"{API_PREFIX}/users/me/collections",
-        headers=alice_headers,
+        cookies=alice_cookies,
         json={"name": "Private set", "is_public": False},
     )
     assert private_collection_response.status_code == 201
@@ -116,7 +116,7 @@ async def test_public_visibility_for_characters_animations_and_collections(
 
     hidden = await client.patch(
         f"{API_PREFIX}/users/me/characters/{public_character['id']}",
-        headers=alice_headers,
+        cookies=alice_cookies,
         json={"is_public": False},
     )
     assert hidden.status_code == 200

@@ -34,6 +34,9 @@ TEST_ENV = {
     "SECRET_KEY_REFRESH": "test-refresh-secret-that-is-long-enough-32",
     "ACCESS_KEY_TIMEDELTA_MINUTES": "60",
     "REFRESH_KEY_TIMEDELTA_MINUTES": "10080",
+    "COOKIE_SECURE": "false",
+    "COOKIE_SAMESITE": "lax",
+    "FRONTEND_ORIGINS": "http://localhost:3000",
     "TELEGRAM_BOT_TOKEN": "123456:test-telegram-bot-token",
     "GOOGLE_CLIENT_ID": "test-google-client-id",
 }

@@ -10,18 +10,18 @@ async def test_user_can_update_and_delete_own_resources(
     create_animation,
     create_live_setup,
 ) -> None:
-    headers, _ = await login_user(1801, "Alice")
-    character = await create_character(headers, name="Hero")
-    animation = await create_animation(headers, character["id"])
+    cookies, _ = await login_user(1801, "Alice")
+    character = await create_character(cookies, name="Hero")
+    animation = await create_animation(cookies, character["id"])
     collection = await client.post(
         f"{API_PREFIX}/users/me/collections",
-        headers=headers,
+        cookies=cookies,
         json={"name": "Favorites"},
     )
     assert collection.status_code == 201
     generation = await client.post(
         f"{API_PREFIX}/users/me/generations",
-        headers=headers,
+        cookies=cookies,
         json={
             "type": "animation",
             "character_id": character["id"],
@@ -30,11 +30,11 @@ async def test_user_can_update_and_delete_own_resources(
     )
     assert generation.status_code == 201
     channel, overlay, trigger = await create_live_setup(
-        headers, character["id"]
+        cookies, character["id"]
     )
     session = await client.post(
         f"{API_PREFIX}/users/me/stream-sessions",
-        headers=headers,
+        cookies=cookies,
         json={
             "channel_id": channel["id"],
             "overlay_id": overlay["id"],
@@ -60,7 +60,7 @@ async def test_user_can_update_and_delete_own_resources(
     for resource, (record_id, patch) in records.items():
         updated = await client.patch(
             f"{API_PREFIX}/users/me/{resource}/{record_id}",
-            headers=headers,
+            cookies=cookies,
             json=patch,
         )
         assert updated.status_code == 200, (resource, updated.text)
@@ -79,18 +79,18 @@ async def test_user_can_update_and_delete_own_resources(
         record_id = records[resource][0]
         deleted = await client.delete(
             f"{API_PREFIX}/users/me/{resource}/{record_id}",
-            headers=headers,
+            cookies=cookies,
         )
         assert deleted.status_code == 204, (resource, deleted.text)
         assert (
             await client.get(
                 f"{API_PREFIX}/users/me/{resource}/{record_id}",
-                headers=headers,
+                cookies=cookies,
             )
         ).status_code == 404
         assert (
             await client.delete(
                 f"{API_PREFIX}/users/me/{resource}/{record_id}",
-                headers=headers,
+                cookies=cookies,
             )
         ).status_code == 404

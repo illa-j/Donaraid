@@ -1,3 +1,4 @@
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 from uuid import uuid7
@@ -13,6 +14,7 @@ from adapters.api.dependencies import (
     get_telegram_verifier,
 )
 from adapters.api.main import API_PREFIX, create_app
+from adapters.api.security import CSRF_COOKIE
 from adapters.database.database_session import get_async_db
 from adapters.database.repositories import AdminRepository
 from domain.entities import (
@@ -26,6 +28,8 @@ from ports.services import (
     PaymentProviderInterface,
     TelegramAuthVerifierInterface,
 )
+
+_CSRF_COOKIE_RE = re.compile(r"(?:^|;\s*)" + re.escape(CSRF_COOKIE) + r"=([^;]+)")
 
 
 class FakeTelegramVerifier(TelegramAuthVerifierInterface):
@@ -100,6 +104,30 @@ class FakePaymentProvider(PaymentProviderInterface):
         return None
 
 
+def extract_cookies(response: httpx.Response) -> dict[str, str]:
+    return dict(response.cookies)
+
+
+async def _attach_csrf_header(request: httpx.Request) -> None:
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    if "X-CSRF-Token" in request.headers:
+        return
+    cookie_header = request.headers.get("cookie", "")
+    match = _CSRF_COOKIE_RE.search(cookie_header)
+    if match:
+        request.headers["X-CSRF-Token"] = match.group(1)
+
+
+def _build_client(app: FastAPI, *, with_csrf_hook: bool = True) -> httpx.AsyncClient:
+    hooks = {"request": [_attach_csrf_header]} if with_csrf_hook else {}
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        event_hooks=hooks,
+    )
+
+
 @pytest_asyncio.fixture(loop_scope="session")
 def payment_provider() -> FakePaymentProvider:
     return FakePaymentProvider()
@@ -128,10 +156,13 @@ async def app(
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(
-        transport=transport, base_url="http://test"
-    ) as client:
+    async with _build_client(app) as client:
+        yield client
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def raw_client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    async with _build_client(app, with_csrf_hook=False) as client:
         yield client
 
 
@@ -169,19 +200,18 @@ async def login_user(client: httpx.AsyncClient):
                 "hash": "a" * 64,
             },
         )
-        assert response.status_code == 200, response.text
-        headers = {
-            "Authorization": f"Bearer {response.json()['access_token']}"
-        }
-        me = await client.get(f"{API_PREFIX}/users/me", headers=headers)
+        assert response.status_code == 204, response.text
+        cookies = extract_cookies(response)
+        client.cookies.clear()
+        me = await client.get(f"{API_PREFIX}/users/me", cookies=cookies)
         assert me.status_code == 200, me.text
-        return headers, me.json()["id"]
+        return cookies, me.json()["id"]
 
     return _login_user
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def admin_headers(
+async def admin_cookies(
     client: httpx.AsyncClient, make_admin
 ) -> dict[str, str]:
     await make_admin()
@@ -189,21 +219,23 @@ async def admin_headers(
         f"{API_PREFIX}/admins/login",
         json={"username": "root", "password": "StrongPass1"},
     )
-    assert response.status_code == 200, response.text
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+    assert response.status_code == 204, response.text
+    cookies = extract_cookies(response)
+    client.cookies.clear()
+    return cookies
 
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def create_character(client: httpx.AsyncClient):
     async def _create_character(
-        headers: dict[str, str],
+        cookies: dict[str, str],
         *,
         name: str = "Hero",
         is_public: bool = False,
     ) -> dict:
         response = await client.post(
             f"{API_PREFIX}/users/me/characters",
-            headers=headers,
+            cookies=cookies,
             json={
                 "name": name,
                 "model_url": "https://cdn.example/model.glb",
@@ -219,14 +251,14 @@ async def create_character(client: httpx.AsyncClient):
 @pytest_asyncio.fixture(loop_scope="session")
 async def create_animation(client: httpx.AsyncClient):
     async def _create_animation(
-        headers: dict[str, str],
+        cookies: dict[str, str],
         character_id: str,
         *,
         name: str = "Wave",
     ) -> dict:
         response = await client.post(
             f"{API_PREFIX}/users/me/animations",
-            headers=headers,
+            cookies=cookies,
             json={
                 "character_id": character_id,
                 "name": name,
@@ -242,12 +274,12 @@ async def create_animation(client: httpx.AsyncClient):
 @pytest_asyncio.fixture(loop_scope="session")
 async def create_live_setup(client: httpx.AsyncClient):
     async def _create_live_setup(
-        headers: dict[str, str],
+        cookies: dict[str, str],
         character_id: str,
     ) -> tuple[dict, dict, dict]:
         channel_response = await client.post(
             f"{API_PREFIX}/users/me/live-channels",
-            headers=headers,
+            cookies=cookies,
             json={
                 "platform": "tiktok_live",
                 "external_channel_id": f"channel-{uuid7()}",
@@ -256,13 +288,13 @@ async def create_live_setup(client: httpx.AsyncClient):
         assert channel_response.status_code == 201, channel_response.text
         overlay_response = await client.post(
             f"{API_PREFIX}/users/me/overlays",
-            headers=headers,
+            cookies=cookies,
             json={"character_id": character_id},
         )
         assert overlay_response.status_code == 201, overlay_response.text
         trigger_response = await client.post(
             f"{API_PREFIX}/users/me/live-triggers",
-            headers=headers,
+            cookies=cookies,
             json={
                 "character_id": character_id,
                 "platform": "tiktok_live",

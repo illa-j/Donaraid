@@ -20,7 +20,6 @@ from adapters.api.schemas import (
     PaymentCreateSchema,
     PaymentUpdateSchema,
     PublicCollectionSchema,
-    RefreshTokenSchema,
     StarsInvoiceCreateSchema,
     StreamSessionCreateSchema,
     StreamSessionUpdateSchema,
@@ -726,8 +725,6 @@ def test_public_collection_schema() -> None:
 def test_auth_and_update_schema_edges() -> None:
     with pytest.raises(ValidationError):
         GoogleAuthSchema(credential="token with space")
-    with pytest.raises(ValidationError):
-        RefreshTokenSchema(refresh_token="token with space")
     with pytest.raises(ValidationError):
         UserUpdateSchema.model_validate(
             {"telegram_id": None, "google_sub": None}

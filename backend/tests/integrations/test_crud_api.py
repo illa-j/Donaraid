@@ -29,10 +29,6 @@ RESOURCE_PREFIXES = [
 ]
 
 
-def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
 async def _create_admin(
     db_session: AsyncSession,
     username: str = "root",
@@ -53,13 +49,15 @@ async def _login_admin(
     client: httpx.AsyncClient,
     username: str = "root",
     password: str = "StrongPass1",
-) -> dict:
+) -> dict[str, str]:
     response = await client.post(
         f"{API_PREFIX}/admins/login",
         json={"username": username, "password": password},
     )
-    assert response.status_code == 200, response.text
-    return response.json()
+    assert response.status_code == 204, response.text
+    cookies = dict(response.cookies)
+    client.cookies.clear()
+    return cookies
 
 
 def test_openapi_contains_all_crud_routes(app: FastAPI) -> None:
@@ -75,12 +73,11 @@ async def test_all_resource_routes_create_and_read(
     client: httpx.AsyncClient, db_session: AsyncSession
 ) -> None:
     admin = await _create_admin(db_session)
-    admin_tokens = await _login_admin(client)
-    admin_headers = _auth(admin_tokens["access_token"])
+    admin_cookies = await _login_admin(client)
 
     user_response = await client.post(
         f"{API_PREFIX}/users",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={"first_name": "Alice", "telegram_id": 1001},
     )
     assert user_response.status_code == 201, user_response.text
@@ -91,7 +88,7 @@ async def test_all_resource_routes_create_and_read(
 
     payment_response = await client.post(
         f"{API_PREFIX}/payments",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "user_id": user_id,
             "credits": 100,
@@ -104,7 +101,7 @@ async def test_all_resource_routes_create_and_read(
 
     transaction_response = await client.post(
         f"{API_PREFIX}/transactions",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "wallet_id": wallet_id,
             "type": "top_up",
@@ -117,7 +114,7 @@ async def test_all_resource_routes_create_and_read(
 
     character_response = await client.post(
         f"{API_PREFIX}/characters",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "user_id": user_id,
             "name": "Hero",
@@ -129,7 +126,7 @@ async def test_all_resource_routes_create_and_read(
 
     animation_response = await client.post(
         f"{API_PREFIX}/animations",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "character_id": character_id,
             "name": "Wave",
@@ -141,14 +138,14 @@ async def test_all_resource_routes_create_and_read(
 
     collection_response = await client.post(
         f"{API_PREFIX}/collections",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={"user_id": user_id, "name": "Favorites"},
     )
     assert collection_response.status_code == 201
 
     generation_response = await client.post(
         f"{API_PREFIX}/generations",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "user_id": user_id,
             "type": "character",
@@ -163,7 +160,7 @@ async def test_all_resource_routes_create_and_read(
 
     channel_response = await client.post(
         f"{API_PREFIX}/live-channels",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "user_id": user_id,
             "platform": "tiktok_live",
@@ -175,7 +172,7 @@ async def test_all_resource_routes_create_and_read(
 
     overlay_response = await client.post(
         f"{API_PREFIX}/overlays",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={"user_id": user_id, "character_id": character_id},
     )
     assert overlay_response.status_code == 201
@@ -185,7 +182,7 @@ async def test_all_resource_routes_create_and_read(
 
     session_response = await client.post(
         f"{API_PREFIX}/stream-sessions",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "user_id": user_id,
             "channel_id": channel_id,
@@ -199,7 +196,7 @@ async def test_all_resource_routes_create_and_read(
 
     trigger_response = await client.post(
         f"{API_PREFIX}/live-triggers",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "user_id": user_id,
             "character_id": character_id,
@@ -216,7 +213,7 @@ async def test_all_resource_routes_create_and_read(
 
     event_response = await client.post(
         f"{API_PREFIX}/live-events",
-        headers=admin_headers,
+        cookies=admin_cookies,
         json={
             "session_id": session_id,
             "platform": "tiktok_live",
@@ -250,22 +247,22 @@ async def test_all_resource_routes_create_and_read(
     for resource, record_id in resources.items():
         response = await client.get(
             f"{API_PREFIX}/{resource}/{record_id}",
-            headers=admin_headers,
+            cookies=admin_cookies,
         )
         assert response.status_code == 200, (resource, response.text)
         count_response = await client.get(
             f"{API_PREFIX}/{resource}/count",
-            headers=admin_headers,
+            cookies=admin_cookies,
         )
         assert count_response.status_code == 200
         assert count_response.json() >= 1
 
     deleted = await client.delete(
-        f"{API_PREFIX}/live-events/{event_id}", headers=admin_headers
+        f"{API_PREFIX}/live-events/{event_id}", cookies=admin_cookies
     )
     assert deleted.status_code == 204
     missing = await client.get(
-        f"{API_PREFIX}/live-events/{event_id}", headers=admin_headers
+        f"{API_PREFIX}/live-events/{event_id}", cookies=admin_cookies
     )
     assert missing.status_code == 404
 
@@ -274,8 +271,7 @@ async def test_generic_crud_route_permissions(
     client: httpx.AsyncClient, db_session: AsyncSession
 ) -> None:
     await _create_admin(db_session)
-    admin_tokens = await _login_admin(client)
-    admin_headers = _auth(admin_tokens["access_token"])
+    admin_cookies = await _login_admin(client)
 
     user_login = await client.post(
         f"{API_PREFIX}/users/auth/telegram",
@@ -286,38 +282,40 @@ async def test_generic_crud_route_permissions(
             "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         },
     )
-    user_headers = _auth(user_login.json()["access_token"])
+    assert user_login.status_code == 204
+    user_cookies = dict(user_login.cookies)
+    client.cookies.clear()
 
     assert (await client.get(f"{API_PREFIX}/characters")).status_code == 401
     assert (
         await client.get(
-            f"{API_PREFIX}/characters", headers=user_headers
+            f"{API_PREFIX}/characters", cookies=user_cookies
         )
     ).status_code == 401
     assert (
-        await client.get(f"{API_PREFIX}/characters", headers=admin_headers)
+        await client.get(f"{API_PREFIX}/characters", cookies=admin_cookies)
     ).status_code == 200
     assert (
         await client.get(f"{API_PREFIX}/users/me/characters")
     ).status_code == 401
     assert (
         await client.get(
-            f"{API_PREFIX}/users/me/characters", headers=user_headers
+            f"{API_PREFIX}/users/me/characters", cookies=user_cookies
         )
     ).status_code == 200
     assert (
-        await client.get(f"{API_PREFIX}/wallets", headers=user_headers)
+        await client.get(f"{API_PREFIX}/wallets", cookies=user_cookies)
     ).status_code == 401
     assert (
-        await client.get(f"{API_PREFIX}/wallets", headers=admin_headers)
+        await client.get(f"{API_PREFIX}/wallets", cookies=admin_cookies)
     ).status_code == 200
     assert (
         await client.get(f"{API_PREFIX}/payments")
     ).status_code == 401
     assert (
-        await client.get(f"{API_PREFIX}/transactions", headers=user_headers)
+        await client.get(f"{API_PREFIX}/transactions", cookies=user_cookies)
     ).status_code == 401
     assert (
-        await client.get(f"{API_PREFIX}/live-events", headers=user_headers)
+        await client.get(f"{API_PREFIX}/live-events", cookies=user_cookies)
     ).status_code == 401
 

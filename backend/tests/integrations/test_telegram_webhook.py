@@ -14,19 +14,19 @@ from tests.integrations.conftest import FakePaymentProvider
 
 async def _create_invoice(
     client: httpx.AsyncClient,
-    user_headers: dict[str, str],
+    user_cookies: dict[str, str],
     credits: int = 100,
 ) -> tuple[dict, str]:
     response = await client.post(
         f"{API_PREFIX}/users/me/payments/stars",
-        headers=user_headers,
+        cookies=user_cookies,
         json={"credits": credits},
     )
     assert response.status_code == 201, response.text
     invoice = response.json()
     payment = await client.get(
         f"{API_PREFIX}/users/me/payments/{invoice['payment_id']}",
-        headers=user_headers,
+        cookies=user_cookies,
     )
     assert payment.status_code == 200
     return invoice, payment.json()["payload"]
@@ -107,12 +107,12 @@ async def test_telegram_webhook_secret_token(
 
 async def test_pre_checkout_validation_errors(
     client: httpx.AsyncClient,
-    admin_headers: dict[str, str],
+    admin_cookies: dict[str, str],
     login_user,
     payment_provider: FakePaymentProvider,
 ) -> None:
-    user_headers, user_id = await login_user(2101, "Alice")
-    _, payload = await _create_invoice(client, user_headers)
+    user_cookies, user_id = await login_user(2101, "Alice")
+    _, payload = await _create_invoice(client, user_cookies)
     webhook = f"{API_PREFIX}/payments/telegram/webhook"
 
     cases = [
@@ -162,7 +162,7 @@ async def test_pre_checkout_validation_errors(
     payment_provider.bot_id_value = 123456
 
     blocked = await client.post(
-        f"{API_PREFIX}/users/{user_id}/block", headers=admin_headers
+        f"{API_PREFIX}/users/{user_id}/block", cookies=admin_cookies
     )
     assert blocked.status_code == 200
     blocked_checkout = await client.post(
@@ -176,14 +176,14 @@ async def test_pre_checkout_validation_errors(
         "This account cannot make purchases",
     )
 
-    second_headers, _ = await login_user(2102, "Bob")
+    second_cookies, _ = await login_user(2102, "Bob")
     second_invoice, second_payload = await _create_invoice(
-        client, second_headers
+        client, second_cookies
     )
     cancelled = await client.post(
         f"{API_PREFIX}/users/me/payments/"
         f"{second_invoice['payment_id']}/cancel",
-        headers=second_headers,
+        cookies=second_cookies,
     )
     assert cancelled.status_code == 204
     non_pending = await client.post(
@@ -203,8 +203,8 @@ async def test_successful_payment_rejects_invalid_updates(
     login_user,
     payment_provider: FakePaymentProvider,
 ) -> None:
-    user_headers, user_id = await login_user(2201, "Alice")
-    invoice, payload = await _create_invoice(client, user_headers)
+    user_cookies, user_id = await login_user(2201, "Alice")
+    invoice, payload = await _create_invoice(client, user_cookies)
     webhook = f"{API_PREFIX}/payments/telegram/webhook"
 
     invalid_updates = [
@@ -233,7 +233,7 @@ async def test_successful_payment_rejects_invalid_updates(
     assert wallet.balance == 0
     payment = await client.get(
         f"{API_PREFIX}/users/me/payments/{invoice['payment_id']}",
-        headers=user_headers,
+        cookies=user_cookies,
     )
     assert payment.json()["status"] == "pending"
 
@@ -271,8 +271,8 @@ async def test_successful_payment_recreates_missing_wallet(
     db_session: AsyncSession,
     login_user,
 ) -> None:
-    user_headers, user_id = await login_user(2301, "Alice")
-    _, payload = await _create_invoice(client, user_headers)
+    user_cookies, user_id = await login_user(2301, "Alice")
+    _, payload = await _create_invoice(client, user_cookies)
     wallets = WalletRepository(db_session)
     wallet = await wallets.get_by_user_id(UUID(user_id))
     assert wallet is not None
@@ -294,23 +294,23 @@ async def test_invoice_provider_failure_rolls_back_payment(
     login_user,
     payment_provider: FakePaymentProvider,
 ) -> None:
-    user_headers, _ = await login_user(2401, "Alice")
+    user_cookies, _ = await login_user(2401, "Alice")
     payment_provider.invoice_error = RuntimeError("provider down")
     failed = await client.post(
         f"{API_PREFIX}/users/me/payments/stars",
-        headers=user_headers,
+        cookies=user_cookies,
         json={"credits": 100},
     )
     assert failed.status_code == 502
     listing = await client.get(
-        f"{API_PREFIX}/users/me/payments", headers=user_headers
+        f"{API_PREFIX}/users/me/payments", cookies=user_cookies
     )
     assert listing.json() == []
 
     payment_provider.invoice_error = None
     retried = await client.post(
         f"{API_PREFIX}/users/me/payments/stars",
-        headers=user_headers,
+        cookies=user_cookies,
         json={"credits": 100},
     )
     assert retried.status_code == 201
@@ -320,25 +320,25 @@ async def test_user_cannot_access_another_users_payment(
     client: httpx.AsyncClient,
     login_user,
 ) -> None:
-    alice_headers, _ = await login_user(2501, "Alice")
-    bob_headers, _ = await login_user(2502, "Bob")
-    invoice, _ = await _create_invoice(client, alice_headers)
+    alice_cookies, _ = await login_user(2501, "Alice")
+    bob_cookies, _ = await login_user(2502, "Bob")
+    invoice, _ = await _create_invoice(client, alice_cookies)
     payment_id = invoice["payment_id"]
 
     assert (
         await client.get(
             f"{API_PREFIX}/users/me/payments/{payment_id}",
-            headers=bob_headers,
+            cookies=bob_cookies,
         )
     ).status_code == 404
     assert (
         await client.post(
             f"{API_PREFIX}/users/me/payments/{payment_id}/cancel",
-            headers=bob_headers,
+            cookies=bob_cookies,
         )
     ).status_code == 404
     bob_listing = await client.get(
-        f"{API_PREFIX}/users/me/payments", headers=bob_headers
+        f"{API_PREFIX}/users/me/payments", cookies=bob_cookies
     )
     assert bob_listing.status_code == 200
     assert bob_listing.json() == []
