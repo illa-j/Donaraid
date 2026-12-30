@@ -87,6 +87,19 @@ async def _poll_active(ctx: dict) -> int:
     return polled
 
 
+async def _expire_stale_generations(ctx: dict) -> int:
+    cutoff = datetime.now(UTC) - timedelta(
+        seconds=settings.GENERATION_SETTINGS.GENERATION_STALE_SECONDS
+    )
+    async with session_scope() as session:
+        db = DatabaseManager(session)
+        service = _pipeline_service(db, ctx)
+        expired = await service.expire_stale_generations(cutoff)
+    if expired:
+        logger.info("Expired %d stale generation(s)", expired)
+    return expired
+
+
 async def dispatch_generations_task(ctx: dict) -> int:
     count = await _dispatch_pending(ctx)
     if count:
@@ -102,6 +115,7 @@ async def poll_generations_task(ctx: dict) -> int:
 
 
 async def reconcile_generations_task(ctx: dict) -> tuple[int, int]:
+    await _expire_stale_generations(ctx)
     dispatched = await _dispatch_pending(ctx)
     polled = await _poll_active(ctx)
     return dispatched, polled
@@ -195,6 +209,7 @@ async def reconcile_stars_payments_task(ctx: dict) -> int:
     processed = await reconcile_payments_once(
         _payment_scope(provider),
         limit=settings.MAINTENANCE_SETTINGS.PAYMENT_RECONCILE_LIMIT,
+        stale_after_seconds=settings.STARS_SETTINGS.PENDING_INVOICE_TTL_SECONDS,
     )
     logger.info("Reconciliation completed, recovered=%d", processed)
     return processed

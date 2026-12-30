@@ -1,4 +1,5 @@
 from abc import abstractmethod
+from datetime import datetime
 from uuid import UUID
 
 from domain.entities import (
@@ -73,4 +74,9 @@ class PaymentServiceInterface(ReadOnlyCrudServiceInterface[Payment]):
     @abstractmethod
     async def reconcile_stars_payments(
         self, *, limit: int = 100, max_pages: int = 10
+    ) -> int: ...
+
+    @abstractmethod
+    async def expire_stale_invoices(
+        self, created_before: datetime, *, limit: int = 100
     ) -> int: ...

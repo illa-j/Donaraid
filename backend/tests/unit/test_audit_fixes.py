@@ -4,7 +4,6 @@ from decimal import Decimal
 from uuid import uuid7
 
 import pytest
-from sqlalchemy.exc import IntegrityError
 
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
@@ -39,7 +38,11 @@ from domain.enums import (
     LiveEventType,
     LivePlatform,
 )
-from domain.exceptions import DatabaseError
+from domain.exceptions import (
+    DatabaseError,
+    DuplicateLiveEventError,
+    PendingInvoiceExistsError,
+)
 
 
 async def _user(db: DatabaseManager, telegram_id: int = 1001) -> User:
@@ -197,7 +200,7 @@ async def test_unique_live_event_constraint(db: DatabaseManager) -> None:
     }
     await events.create(LiveEvent(id=uuid7(), **event_data))
 
-    with pytest.raises(DatabaseError):
+    with pytest.raises(DuplicateLiveEventError):
         await events.create(LiveEvent(id=uuid7(), **event_data))
 
 
@@ -339,7 +342,7 @@ async def test_only_one_pending_payment_per_user(
         )
     )
 
-    with pytest.raises(DatabaseError) as exc_info:
+    with pytest.raises(PendingInvoiceExistsError) as exc_info:
         await payments.create(
             Payment(
                 id=uuid7(),
@@ -349,7 +352,7 @@ async def test_only_one_pending_payment_per_user(
                 payload="pending-2",
             )
         )
-    assert isinstance(exc_info.value.cause, IntegrityError)
+    assert isinstance(exc_info.value.__cause__, DatabaseError)
 
 
 async def test_live_event_rejects_mismatched_amount_currency(

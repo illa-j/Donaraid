@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid7
 
 import pytest
@@ -269,66 +270,42 @@ async def test_create_animation_generation_validation_and_success(
     assert await wallet_balance(db, user.id) == 75
 
 
-async def test_cancel_and_retry_generation(db: DatabaseManager) -> None:
+async def test_retry_generation_copies_draft_and_charges_again(
+    db: DatabaseManager,
+) -> None:
     service, provider, _ = make_service(db)
     user = await create_user(db, credits=100)
     other = await create_user(db, credits=100)
 
     generation = await service.create_for_user(user.id, character_draft())
     assert await wallet_balance(db, user.id) == 60
+    failed = await service.fail_generation(generation.id, "failed")
+    assert failed is not None
+    assert failed.status is GenerationStatus.FAILED
+    # Credits are not refunded on failure or retry.
+    assert await wallet_balance(db, user.id) == 60
     with pytest.raises(NotFoundError):
-        await service.cancel_for_user(other.id, generation.id)
-    cancelled = await service.cancel_for_user(user.id, generation.id)
-    assert cancelled.status is GenerationStatus.CANCELLED
-    assert await wallet_balance(db, user.id) == 100
-    with pytest.raises(ConflictError):
-        await service.cancel_for_user(user.id, generation.id)
+        await service.retry_for_user(other.id, generation.id)
 
     retried = await service.retry_for_user(user.id, generation.id)
     assert retried.status is GenerationStatus.PENDING
     assert retried.id != generation.id
     assert retried.prompt == generation.prompt
     assert retried.provider == "hunyuan"
-    assert await wallet_balance(db, user.id) == 60
+    assert await wallet_balance(db, user.id) == 20
     with pytest.raises(ConflictError):
         await service.retry_for_user(user.id, retried.id)
     with pytest.raises(NotFoundError):
         await service.retry_for_user(other.id, generation.id)
+    assert provider.cancelled == []
 
-    repo = GenerationRepository(db)
-    # Processing cancel: provider accepts cancel and refunds.
-    await service.dispatch_generation(retried.id)
-    await repo.mark_processing(retried.id)
-    await db.commit()
-    provider.cancel_result = True
-    cancelled_processing = await service.cancel_for_user(user.id, retried.id)
-    assert cancelled_processing.status is GenerationStatus.CANCELLED
-    assert provider.cancelled == ["job-1"]
-
-    # Processing cancel refused by provider.
-    third = await service.create_for_user(user.id, character_draft())
-    await service.dispatch_generation(third.id)
-    await repo.mark_processing(third.id)
-    await db.commit()
-    provider.cancel_result = False
-    with pytest.raises(ConflictError):
-        await service.cancel_for_user(user.id, third.id)
-
-    # Processing cancel without a remote job id.
-    fourth = await service.create_for_user(user.id, character_draft())
-    await repo.mark_processing(fourth.id)
-    await db.commit()
-    with pytest.raises(ConflictError):
-        await service.cancel_for_user(user.id, fourth.id)
-
-    # Retry an animation generation copies clip options.
-    await WalletRepository(db).credit(user.id, 25, description="Top up")
+    await WalletRepository(db).credit(user.id, 100, description="Top up")
     await db.commit()
     animation = await service.create_for_user(
         user.id,
         animation_draft((await rigged_character(db, user.id)).id),
     )
-    await service.cancel_for_user(user.id, animation.id)
+    await service.fail_generation(animation.id, "failed")
     animation_retry = await service.retry_for_user(user.id, animation.id)
     assert animation_retry.type is GenerationType.ANIMATION
     assert animation_retry.clip_name == "wave_hello"
@@ -385,7 +362,7 @@ async def test_dispatch_tasks_and_failures(db: DatabaseManager) -> None:
     assert payload["preview_url"] == "https://cdn.example/preview.png"
     assert payload["source_metadata"] == {"faces": 48000}
 
-    # Hy3D API failure fails the generation and refunds credits.
+    # Hy3D API failure fails the generation without refunding credits.
     balance_before = await wallet_balance(db, user.id)
     character_provider.error = GenerationProviderError("api down")
     hy3d_bad = await service.create_for_user(
@@ -395,9 +372,9 @@ async def test_dispatch_tasks_and_failures(db: DatabaseManager) -> None:
     assert failed_hy3d is not None
     assert failed_hy3d.status is GenerationStatus.FAILED
     assert failed_hy3d.error == "api down"
-    assert await wallet_balance(db, user.id) == balance_before
+    assert await wallet_balance(db, user.id) == balance_before - 600
 
-    # RunPod submit failure also fails + refunds.
+    # RunPod submit failure also fails without refund.
     character_provider.error = None
     balance_before = await wallet_balance(db, user.id)
     provider.submit_error = GenerationProviderError("runpod down")
@@ -405,7 +382,7 @@ async def test_dispatch_tasks_and_failures(db: DatabaseManager) -> None:
     failed_submit = await service.dispatch_generation(submit_fail.id)
     assert failed_submit is not None
     assert failed_submit.status is GenerationStatus.FAILED
-    assert await wallet_balance(db, user.id) == balance_before
+    assert await wallet_balance(db, user.id) == balance_before - 40
     provider.submit_error = None
 
     # Missing rig URLs on the character fails animation dispatch.
@@ -419,7 +396,7 @@ async def test_dispatch_tasks_and_failures(db: DatabaseManager) -> None:
     failed_animation = await service.dispatch_generation(broken_animation.id)
     assert failed_animation is not None
     assert failed_animation.status is GenerationStatus.FAILED
-    assert await wallet_balance(db, user.id) == balance_before
+    assert await wallet_balance(db, user.id) == balance_before - 25
 
     # Lost claim race leaves the generation untouched.
     pending = await service.create_for_user(user.id, character_draft())
@@ -568,7 +545,7 @@ async def test_completion_failures_and_animation_result(db: DatabaseManager) -> 
     assert stored_animation.duration_ms == 2500
     assert stored_animation.file_url == "https://cdn.example/clip.glb"
 
-    # Animation completed with missing URLs fails and refunds.
+    # Animation completed with missing URLs fails without refund.
     balance_before = await wallet_balance(db, user.id)
     broken_result = await service.create_for_user(user.id, animation_draft(rigged.id))
     await service.dispatch_generation(broken_result.id)
@@ -578,7 +555,7 @@ async def test_completion_failures_and_animation_result(db: DatabaseManager) -> 
     )
     assert failed is not None
     assert failed.status is GenerationStatus.FAILED
-    assert await wallet_balance(db, user.id) == balance_before
+    assert await wallet_balance(db, user.id) == balance_before - 25
 
     # Character completed with no GLB URL fails.
     no_url = await service.create_for_user(user.id, character_draft())
@@ -612,7 +589,7 @@ async def test_completion_failures_and_animation_result(db: DatabaseManager) -> 
     assert orphan_failed is not None
     assert orphan_failed.status is GenerationStatus.FAILED
 
-    # Provider failure statuses map to terminal statuses and refund credits.
+    # Provider failure statuses map to terminal statuses without refund.
     for remote_status, expected in (
         ("failed", GenerationStatus.FAILED),
         ("timed_out", GenerationStatus.TIMED_OUT),
@@ -628,7 +605,7 @@ async def test_completion_failures_and_animation_result(db: DatabaseManager) -> 
         assert result is not None
         assert result.status is expected
         assert result.error is not None
-        assert await wallet_balance(db, user.id) == balance_before
+        assert await wallet_balance(db, user.id) == balance_before - 40
 
     # Failing unknown/terminal generations is idempotent.
     assert await service.fail_generation(UUID(int=0), "missing") is None
@@ -638,10 +615,11 @@ async def test_completion_failures_and_animation_result(db: DatabaseManager) -> 
     )
 
 
-async def test_refund_skips_zero_credit_generation(db: DatabaseManager) -> None:
+async def test_fail_zero_credit_generation_does_not_touch_wallet(
+    db: DatabaseManager,
+) -> None:
     service, _, _ = make_service(db)
     user = await create_user(db, credits=100)
-    # Zero-credit generation (e.g. legacy/admin-created) should not refund.
     zero = await GenerationRepository(db).create(
         Generation(
             id=uuid7(),
@@ -663,3 +641,54 @@ async def test_refund_skips_zero_credit_generation(db: DatabaseManager) -> None:
         .where(CharacterModel.user_id == user.id)
     )
     assert count == 0
+
+
+async def test_expire_stale_generations_times_out_old_active_jobs(
+    db: DatabaseManager,
+) -> None:
+    service, _, _ = make_service(db)
+    user = await create_user(db, credits=100)
+    now = datetime.now(UTC)
+    repository = GenerationRepository(db)
+    stale_pending = await repository.create(
+        Generation(
+            id=uuid7(),
+            user_id=user.id,
+            type=GenerationType.CHARACTER,
+            status=GenerationStatus.PENDING,
+            prompt="Old pending",
+            provider="hunyuan",
+            credits_spent=40,
+            created_at=now - timedelta(hours=1),
+        )
+    )
+    stale_queued = await repository.create(
+        Generation(
+            id=uuid7(),
+            user_id=user.id,
+            type=GenerationType.CHARACTER,
+            status=GenerationStatus.QUEUED,
+            prompt="Orphaned queued",
+            provider="hy3d36",
+            credits_spent=600,
+            created_at=now - timedelta(hours=1),
+        )
+    )
+    fresh = await service.create_for_user(user.id, character_draft())
+    await db.commit()
+
+    cutoff = now - timedelta(minutes=30)
+    assert await service.expire_stale_generations(cutoff) == 2
+    expired_pending = await repository.find_by_id(stale_pending.id)
+    expired_queued = await repository.find_by_id(stale_queued.id)
+    still_pending = await repository.find_by_id(fresh.id)
+    assert expired_pending is not None
+    assert expired_pending.status is GenerationStatus.TIMED_OUT
+    assert expired_pending.error == "Generation timed out"
+    assert expired_queued is not None
+    assert expired_queued.status is GenerationStatus.TIMED_OUT
+    assert still_pending is not None
+    assert still_pending.status is GenerationStatus.PENDING
+    assert await service.expire_stale_generations(cutoff) == 0
+    # Timeout does not return credits.
+    assert await wallet_balance(db, user.id) == 60

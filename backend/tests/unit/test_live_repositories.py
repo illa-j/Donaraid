@@ -607,3 +607,37 @@ async def test_overlay_action_repository_queue_and_maintenance(
             animation_id=None,
             line="x" * 501,
         )
+
+
+async def test_live_event_repository_maps_integrity_error() -> None:
+    from unittest.mock import AsyncMock, MagicMock
+
+    from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+    from adapters.database.repositories import LiveEventRepository
+    from domain.entities import LiveEvent
+    from domain.enums import LiveEventType, LivePlatform
+    from domain.exceptions import DatabaseError, DuplicateLiveEventError
+
+    def make_event() -> LiveEvent:
+        return LiveEvent(
+            id=uuid7(),
+            overlay_id=uuid7(),
+            platform=LivePlatform.TIKTOK_LIVE,
+            event_type=LiveEventType.GIFT,
+            event_key="rose",
+            event_name="Rose",
+            occurred_at=datetime.now(UTC),
+            external_event_id=f"ext-{uuid7()}",
+        )
+
+    db = MagicMock()
+    orig = Exception("unique")
+    orig.sqlstate = "23505"  # type: ignore[attr-defined]
+    db.flush = AsyncMock(side_effect=IntegrityError("INSERT", {}, orig))
+    repository = LiveEventRepository(db)
+    with pytest.raises(DuplicateLiveEventError):
+        await repository.create(make_event())
+    db.flush = AsyncMock(side_effect=SQLAlchemyError("boom"))
+    with pytest.raises(DatabaseError):
+        await repository.create(make_event())

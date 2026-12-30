@@ -48,3 +48,10 @@ class StorageError(DomainError):
 
     def __init__(self, message: str = "Object storage error") -> None:
         super().__init__(message)
+
+
+class DuplicateLiveEventError(ConflictError):
+    code = "duplicate_live_event"
+
+    def __init__(self, message: str = "Live event already exists") -> None:
+        super().__init__(message)

@@ -1,5 +1,6 @@
 import logging
 import secrets
+from datetime import datetime
 from urllib.parse import urlparse
 from uuid import UUID, uuid7
 
@@ -177,44 +178,6 @@ class GenerationLifecycleService:
             await self.uow.rollback()
             raise
 
-    async def _refund(self, generation: Generation) -> None:
-        if generation.credits_spent <= 0:
-            return
-        await self.wallet_repository.credit(
-            generation.user_id,
-            generation.credits_spent,
-            type=TransactionType.REFUND,
-            description=f"Refund generation {generation.id}",
-            generation_id=generation.id,
-        )
-
-    async def cancel_for_user(self, user_id: UUID, generation_id: UUID) -> Generation:
-        generation = await self.repository.find_by_id(generation_id, for_update=True)
-        if generation is None or generation.user_id != user_id:
-            raise NotFoundError("Generation not found")
-        if generation.status not in _ACTIVE:
-            raise ConflictError("Generation is already finished")
-        if generation.status is GenerationStatus.PROCESSING:
-            if not generation.runpod_job_id:
-                raise ConflictError("Generation cannot be cancelled")
-            if not await self.generation_provider.cancel(generation.runpod_job_id):
-                raise ConflictError("Generation is still processing")
-        try:
-            finished = await self.repository.finish(
-                generation.id, GenerationStatus.CANCELLED
-            )
-            if not finished:
-                raise ConflictError("Generation is already finished")
-            await self._refund(generation)
-            await self.uow.commit()
-        except Exception:
-            await self.uow.rollback()
-            raise
-        updated = await self.repository.find_by_id(generation.id)
-        if updated is None:
-            raise NotFoundError("Generation not found")
-        return updated
-
     async def retry_for_user(self, user_id: UUID, generation_id: UUID) -> Generation:
         original = await self.repository.find_by_id_for_user(generation_id, user_id)
         if original is None:
@@ -262,9 +225,23 @@ class GenerationLifecycleService:
             if not finished:
                 await self.uow.rollback()
                 return await self.repository.find_by_id(generation.id)
-            await self._refund(generation)
             await self.uow.commit()
         except Exception:
             await self.uow.rollback()
             raise
         return await self.repository.find_by_id(generation.id)
+
+    async def expire_stale_generations(
+        self, created_before: datetime, *, limit: int = 100
+    ) -> int:
+        stale = await self.repository.list_stale_active(created_before, limit=limit)
+        expired = 0
+        for generation in stale:
+            result = await self.fail_generation(
+                generation.id,
+                "Generation timed out",
+                GenerationStatus.TIMED_OUT,
+            )
+            if result is not None and result.status is GenerationStatus.TIMED_OUT:
+                expired += 1
+        return expired

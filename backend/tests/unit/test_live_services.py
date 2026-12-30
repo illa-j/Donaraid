@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock
 from uuid import uuid7
 
 import pytest
-from sqlalchemy.exc import IntegrityError
 
 from domain.entities import (
     Character,
@@ -22,7 +21,7 @@ from domain.enums import (
     LivePlatform,
 )
 from domain.exceptions import (
-    DatabaseError,
+    DuplicateLiveEventError,
     ForbiddenError,
     NotFoundError,
     UnauthorizedError,
@@ -328,9 +327,7 @@ async def test_ingest_handles_concurrent_duplicate_integrity_error() -> None:
         occurred_at=datetime.now(UTC),
     )
     repo.find_by_external_event_id.side_effect = [None, existing]
-    repo.create.side_effect = DatabaseError(
-        "duplicate", cause=IntegrityError("INSERT", {}, Exception("unique"))
-    )
+    repo.create.side_effect = DuplicateLiveEventError()
     uow = _rest[4]
 
     result = await service.ingest(
@@ -344,10 +341,8 @@ async def test_ingest_handles_concurrent_duplicate_integrity_error() -> None:
 async def test_ingest_re_raises_integrity_error_without_existing_event() -> None:
     service, repo, *_rest = _event_service()
     repo.find_by_external_event_id.side_effect = [None, None]
-    repo.create.side_effect = DatabaseError(
-        "duplicate", cause=IntegrityError("INSERT", {}, Exception("unique"))
-    )
-    with pytest.raises(DatabaseError):
+    repo.create.side_effect = DuplicateLiveEventError()
+    with pytest.raises(DuplicateLiveEventError):
         await service.ingest("ingest-token", _incoming(external_event_id="event-1"))
 
 

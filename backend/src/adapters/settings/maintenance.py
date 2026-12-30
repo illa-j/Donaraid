@@ -9,3 +9,4 @@ class MaintenanceSettings(BaseAppSettings):
     OVERLAY_ACTION_RETENTION_HOURS: int = Field(default=24, ge=1, le=8760)
     PAYMENT_RETRY_BATCH_SIZE: int = Field(default=100, ge=1, le=500)
     PAYMENT_RECONCILE_LIMIT: int = Field(default=100, ge=1, le=100)
+    OVERLAY_WS_POLL_INTERVAL_SECONDS: float = Field(default=5.0, ge=1.0, le=60.0)

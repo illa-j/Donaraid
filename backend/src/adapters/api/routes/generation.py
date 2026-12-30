@@ -109,20 +109,6 @@ async def create_my_generation(
         raise domain_error_to_http(exc) from exc
 
 
-@user_router.post("/{generation_id}/cancel", response_model=GenerationSchema)
-async def cancel_my_generation(
-    generation_id: UUID,
-    current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[
-        GenerationPipelineService, Depends(get_generation_pipeline_service)
-    ],
-) -> Generation:
-    try:
-        return await service.cancel_for_user(current_user.id, generation_id)
-    except DomainError as exc:
-        raise domain_error_to_http(exc) from exc
-
-
 @user_router.post(
     "/{generation_id}/retry",
     response_model=GenerationSchema,

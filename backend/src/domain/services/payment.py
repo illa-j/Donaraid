@@ -4,8 +4,6 @@ from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid7
 
-from sqlalchemy.exc import IntegrityError
-
 from domain.entities import (
     Payment,
     PaymentCompleted,
@@ -17,7 +15,6 @@ from domain.entities import (
 )
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import (
-    DatabaseError,
     DomainError,
     PaymentNotFoundError,
     PaymentNotPendingError,
@@ -121,27 +118,40 @@ class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
             telegram_bot_id=self.provider.bot_id,
         )
         try:
-            created = await self.repository.create(payment)
+            await self.repository.create(payment)
+            await self.uow.commit()
+        except Exception:
+            await self.uow.rollback()
+            raise
+
+        try:
             link = await self.provider.create_invoice_link(
                 title=title,
                 description=description,
                 payload=payload,
                 stars=stars,
             )
-            await self.repository.update(created, payment_link=link)
-            await self.uow.commit()
-        except DatabaseError as exc:
-            await self.uow.rollback()
-            if isinstance(exc.cause, IntegrityError):
-                raise PendingInvoiceExistsError() from exc
-            raise
         except Exception as exc:
-            await self.uow.rollback()
+            await self._mark_invoice_failed(payment_id)
             if isinstance(exc, DomainError):
                 raise
             raise PaymentProviderError(
                 "Failed to create Telegram Stars invoice"
             ) from exc
+
+        try:
+            attached = await self.repository.attach_invoice_link(payment_id, link)
+            if not attached:
+                await self.uow.rollback()
+                raise PaymentNotPendingError(
+                    "The invoice was cancelled before it could be linked"
+                )
+            await self.uow.commit()
+        except PaymentNotPendingError:
+            raise
+        except Exception:
+            await self.uow.rollback()
+            raise
         logger.info(
             "Created Stars invoice payment=%s credits=%d stars=%d user=%s",
             payment_id,
@@ -155,6 +165,14 @@ class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
             stars=stars,
             credits=credits,
         )
+
+    async def _mark_invoice_failed(self, payment_id: UUID) -> None:
+        try:
+            await self.repository.mark_failed(payment_id)
+            await self.uow.commit()
+        except Exception:
+            await self.uow.rollback()
+            logger.exception("Failed to mark payment %s as failed", payment_id)
 
     async def validate_pre_checkout(
         self,
@@ -341,17 +359,39 @@ class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
             return None
         return payment
 
+    async def expire_stale_invoices(
+        self, created_before: datetime, *, limit: int = 100
+    ) -> int:
+        try:
+            stale = await self.repository.list_stale_pending_invoices(
+                created_before, limit=limit
+            )
+            expired = 0
+            for payment in stale:
+                if await self.repository.mark_failed(payment.id):
+                    expired += 1
+            if expired:
+                await self.uow.commit()
+            else:
+                await self.uow.rollback()
+            return expired
+        except Exception:
+            await self.uow.rollback()
+            raise
+
     async def reconcile_stars_payments(
         self, *, limit: int = 100, max_pages: int = 10
     ) -> int:
         page_size = min(limit, 100)
         if page_size <= 0 or max_pages <= 0:
             return 0
+        offset = await self.repository.get_reconcile_offset()
+        saved_offset = offset
         seen: set[str] = set()
         processed = 0
-        for page in range(max_pages):
+        for _ in range(max_pages):
             transactions = await self.provider.get_star_transactions(
-                offset=page * page_size,
+                offset=offset,
                 limit=page_size,
             )
             if not transactions:
@@ -364,6 +404,16 @@ class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
                 new_in_page += 1
                 if await self._reconcile_star_transaction(transaction):
                     processed += 1
+            next_offset = offset + len(transactions)
+            if next_offset != saved_offset:
+                try:
+                    await self.repository.set_reconcile_offset(next_offset)
+                    await self.uow.commit()
+                except Exception:
+                    await self.uow.rollback()
+                    raise
+                saved_offset = next_offset
+            offset = next_offset
             if len(transactions) < page_size or new_in_page == 0:
                 break
         return processed

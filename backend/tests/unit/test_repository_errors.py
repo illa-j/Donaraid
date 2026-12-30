@@ -130,7 +130,7 @@ async def test_collection_and_generation_repository_errors() -> None:
     await _expect_db_error(
         generations.finish(generation_id, GenerationStatus.COMPLETED)
     )
-    await _expect_db_error(generations.cancel_active_for_user(user_id))
+    await _expect_db_error(generations.list_stale_active(datetime.now(UTC)))
 
 
 async def test_live_repository_errors() -> None:

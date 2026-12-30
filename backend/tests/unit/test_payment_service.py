@@ -1,9 +1,10 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import cast
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid7
 
 import pytest
-from sqlalchemy.exc import IntegrityError
 
 from domain.entities import (
     Payment,
@@ -16,7 +17,6 @@ from domain.entities import (
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import (
     ConflictError,
-    DatabaseError,
     PaymentNotFoundError,
     PaymentNotPendingError,
     PaymentProviderError,
@@ -41,6 +41,9 @@ class FakePaymentRepository:
     def __init__(self) -> None:
         self.payments: dict[UUID, Payment] = {}
         self.create_error: Exception | None = None
+        self.mark_failed_error: Exception | None = None
+        self.attach_result = True
+        self.reconcile_offset = 0
 
     async def create(self, payment: Payment) -> Payment:
         if self.create_error is not None:
@@ -99,6 +102,46 @@ class FakePaymentRepository:
             allowed_from=(PaymentStatus.PENDING,),
             to_status=PaymentStatus.CANCELLED,
         )
+
+    async def mark_failed(self, payment_id: UUID) -> bool:
+        if self.mark_failed_error is not None:
+            raise self.mark_failed_error
+        return await self.transition_status(
+            payment_id,
+            allowed_from=(PaymentStatus.PENDING,),
+            to_status=PaymentStatus.FAILED,
+        )
+
+    async def attach_invoice_link(self, payment_id: UUID, payment_link: str) -> bool:
+        if not self.attach_result:
+            return False
+        payment = self.payments.get(payment_id)
+        if (
+            payment is None
+            or payment.status is not PaymentStatus.PENDING
+            or payment.payment_link is not None
+        ):
+            return False
+        payment.payment_link = payment_link
+        return True
+
+    async def get_reconcile_offset(self) -> int:
+        return self.reconcile_offset
+
+    async def set_reconcile_offset(self, offset: int) -> None:
+        self.reconcile_offset = offset
+
+    async def list_stale_pending_invoices(
+        self, created_before: datetime, limit: int = 100
+    ) -> list[Payment]:
+        return [
+            payment
+            for payment in self.payments.values()
+            if payment.status is PaymentStatus.PENDING
+            and payment.payment_link is None
+            and payment.created_at is not None
+            and payment.created_at < created_before
+        ][:limit]
 
     async def list_by_user(
         self,
@@ -372,7 +415,10 @@ async def test_create_invoice_branches() -> None:
         await service.create_stars_invoice(
             user, 10, title="Credits", description="desc"
         )
-    assert uow.rollbacks == 1
+    assert uow.commits == 2
+    assert [payment.status for payment in payments.payments.values()] == [
+        PaymentStatus.FAILED
+    ]
     payments.payments.clear()
 
     provider.error = None
@@ -381,7 +427,7 @@ async def test_create_invoice_branches() -> None:
         await service.create_stars_invoice(
             user, 10, title="Credits", description="desc"
         )
-    assert uow.rollbacks == 2
+    assert uow.rollbacks == 1
     payments.create_error = None
     payments.payments.clear()
 
@@ -398,7 +444,7 @@ async def test_create_invoice_branches() -> None:
             boundary_payments.payments[invoice.payment_id].status
             is PaymentStatus.PENDING
         )
-        assert boundary_uow.commits == 1
+        assert boundary_uow.commits == 2
         assert boundary_provider.calls == [
             {
                 "title": "Credits",
@@ -408,6 +454,7 @@ async def test_create_invoice_branches() -> None:
             }
         ]
 
+    commits_before = uow.commits
     invoice = await service.create_stars_invoice(
         user, 10, title="Credits", description="desc"
     )
@@ -422,7 +469,7 @@ async def test_create_invoice_branches() -> None:
     payment = payments.payments[invoice.payment_id]
     assert payment.payment_link == "https://t.me/invoice/1"
     assert payment.status is PaymentStatus.PENDING
-    assert uow.commits == 1
+    assert uow.commits == commits_before + 2
 
 
 async def test_validate_pre_checkout_all_branches() -> None:
@@ -756,10 +803,7 @@ async def test_handle_successful_payment_credits_existing_wallet() -> None:
 async def test_create_invoice_maps_pending_unique_conflict() -> None:
     user = User(id=uuid7(), first_name="Alice", telegram_id=7777)
     service, payments, _, _, provider, uow = _service(user=user)
-    payments.create_error = DatabaseError(
-        "duplicate pending payment",
-        cause=IntegrityError("INSERT INTO payments", {}, Exception("unique")),
-    )
+    payments.create_error = PendingInvoiceExistsError()
     with pytest.raises(PendingInvoiceExistsError):
         await service.create_stars_invoice(
             user, 10, title="Credits", description="desc"
@@ -809,7 +853,7 @@ async def test_reconcile_stars_payments_credits_missed_payment() -> None:
 
 
 async def test_reconcile_stars_payments_pagination_and_limits() -> None:
-    service, _, _, _, provider, _ = _service()
+    service, payments, _, _, provider, _ = _service()
     provider.star_transactions = [
         StarsTransaction(id="tx-1", amount=1),
         StarsTransaction(id="tx-2", amount=1),
@@ -821,18 +865,107 @@ async def test_reconcile_stars_payments_pagination_and_limits() -> None:
 
     assert await service.reconcile_stars_payments(limit=2, max_pages=3) == 0
     assert provider.star_calls == [(0, 2), (2, 2)]
+    assert payments.reconcile_offset == 2
 
+    # New transactions appended after the saved cursor are picked up next run.
     provider.star_calls.clear()
-    assert await service.reconcile_stars_payments(limit=1, max_pages=2) == 0
-    assert provider.star_calls == [(0, 1), (1, 1)]
+    provider.star_transactions.append(StarsTransaction(id="tx-3", amount=1))
+    assert await service.reconcile_stars_payments(limit=2, max_pages=3) == 0
+    assert provider.star_calls == [(2, 2)]
+    assert payments.reconcile_offset == 3
 
+    # Max pages limits work per run and the cursor continues on the next call.
+    service, payments, _, _, provider, _ = _service()
+    provider.star_transactions = [
+        StarsTransaction(id=f"tx-{i}", amount=1) for i in range(5)
+    ]
+    assert await service.reconcile_stars_payments(limit=2, max_pages=2) == 0
+    assert provider.star_calls == [(0, 2), (2, 2)]
+    assert payments.reconcile_offset == 4
     provider.star_calls.clear()
-    assert await service.reconcile_stars_payments(limit=1, max_pages=1) == 0
-    assert provider.star_calls == [(0, 1)]
+    assert await service.reconcile_stars_payments(limit=2, max_pages=2) == 0
+    assert provider.star_calls == [(4, 2)]
+    assert payments.reconcile_offset == 5
 
-    provider.star_calls.clear()
+    service, payments, _, _, provider, _ = _service()
     provider.star_transactions = [
         StarsTransaction(id="same", amount=1) for _ in range(4)
     ]
     assert await service.reconcile_stars_payments(limit=2, max_pages=3) == 0
     assert provider.star_calls == [(0, 2), (2, 2)]
+    assert payments.reconcile_offset == 4
+
+    service, payments, _, _, provider, _ = _service()
+    provider.star_transactions = [
+        StarsTransaction(id=f"tx-{i}", amount=1) for i in range(3)
+    ]
+    payments.reconcile_offset = 1
+    assert await service.reconcile_stars_payments(limit=1, max_pages=1) == 0
+    assert provider.star_calls == [(1, 1)]
+    assert payments.reconcile_offset == 2
+
+
+async def test_invoice_link_attachment_and_provider_failure_edge_cases() -> None:
+    user = User(id=uuid7(), first_name="Alice", telegram_id=7777)
+    service, payments, _, _, provider, uow = _service(user=user)
+
+    payments.attach_result = False
+    with pytest.raises(PaymentNotPendingError, match="cancelled before"):
+        await service.create_stars_invoice(
+            user, 10, title="Credits", description="desc"
+        )
+    assert uow.rollbacks == 1
+    payments.attach_result = True
+    payments.payments.clear()
+
+    provider.error = RuntimeError("provider down")
+    payments.mark_failed_error = RuntimeError("db down")
+    with pytest.raises(PaymentProviderError):
+        await service.create_stars_invoice(
+            user, 10, title="Credits", description="desc"
+        )
+    assert uow.rollbacks == 2
+    payments.mark_failed_error = None
+
+
+async def test_expire_stale_pending_invoices() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    user = User(id=uuid7(), first_name="Alice", telegram_id=7777)
+    service, payments, _, _, _, uow = _service(user=user)
+    stale = Payment(
+        id=uuid7(),
+        user_id=user.id,
+        credits=10,
+        stars_amount=10,
+        payload="stale",
+        created_at=datetime.now(UTC) - timedelta(hours=1),
+    )
+    fresh = Payment(
+        id=uuid7(),
+        user_id=user.id,
+        credits=10,
+        stars_amount=10,
+        payload="fresh",
+        created_at=datetime.now(UTC),
+    )
+    await payments.create(stale)
+    await payments.create(fresh)
+    cutoff = datetime.now(UTC) - timedelta(minutes=5)
+    assert await service.expire_stale_invoices(cutoff) == 1
+    assert payments.payments[stale.id].status is PaymentStatus.FAILED
+    assert payments.payments[fresh.id].status is PaymentStatus.PENDING
+    assert uow.commits == 1
+
+    # No stale invoices -> rollback and zero result.
+    assert await service.expire_stale_invoices(cutoff) == 0
+    assert uow.rollbacks == 1
+
+    # Repository error is rolled back and re-raised.
+    original = payments.list_stale_pending_invoices
+    payments.list_stale_pending_invoices = AsyncMock(
+        side_effect=RuntimeError("list failed")
+    )
+    with pytest.raises(RuntimeError, match="list failed"):
+        await service.expire_stale_invoices(cutoff)
+    payments.list_stale_pending_invoices = original

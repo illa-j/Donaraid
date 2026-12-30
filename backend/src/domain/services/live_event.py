@@ -2,8 +2,6 @@ import logging
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid7
 
-from sqlalchemy.exc import IntegrityError
-
 from domain.entities import (
     IncomingLiveEvent,
     LiveEvent,
@@ -19,7 +17,7 @@ from domain.enums import (
     OverlayActionStatus,
 )
 from domain.exceptions import (
-    DatabaseError,
+    DuplicateLiveEventError,
     ForbiddenError,
     NotFoundError,
     UnauthorizedError,
@@ -155,11 +153,9 @@ class LiveEventService(ReadOnlyCrudService[LiveEvent], LiveEventServiceInterface
         try:
             try:
                 created_event = await self.repository.create(event)
-            except DatabaseError as exc:
+            except DuplicateLiveEventError:
                 await self.uow.rollback()
-                if incoming.external_event_id is not None and isinstance(
-                    exc.cause, IntegrityError
-                ):
+                if incoming.external_event_id is not None:
                     concurrent = await self.repository.find_by_external_event_id(
                         overlay.id, incoming.external_event_id
                     )

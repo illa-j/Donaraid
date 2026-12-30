@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from datetime import UTC, datetime, timedelta
 
 from ports.services import (
     PaymentResultQueueInterface,
@@ -46,8 +47,13 @@ async def reconcile_payments_once(
     payment_service_scope: PaymentServiceScope,
     *,
     limit: int = 100,
+    stale_after_seconds: int = 300,
 ) -> int:
+    cutoff = datetime.now(UTC) - timedelta(seconds=stale_after_seconds)
     async with payment_service_scope() as payment_service:
+        expired = await payment_service.expire_stale_invoices(cutoff, limit=limit)
+        if expired:
+            logger.info("Expired %d stale invoice(s) without payment link", expired)
         processed = await payment_service.reconcile_stars_payments(limit=limit)
     if processed:
         logger.info("Reconciled %d missed Stars payment(s)", processed)

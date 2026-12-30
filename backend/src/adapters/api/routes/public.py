@@ -18,10 +18,12 @@ from adapters.api.dependencies import (
     get_animation_service,
     get_character_service,
     get_collection_service,
-    get_overlay_action_service,
     get_overlay_service,
 )
-from adapters.api.dependencies.live import get_overlay_hub
+from adapters.api.dependencies.live import (
+    get_overlay_hub,
+    get_overlay_socket_backend,
+)
 from adapters.api.security import optional_guard_websocket
 from adapters.realtime import OverlayRealtimeHub
 from adapters.schemas.api import (
@@ -31,14 +33,15 @@ from adapters.schemas.api import (
     PublicCollectionSchema,
     PublicOverlaySchema,
 )
+from adapters.settings import settings
 from domain.entities import Animation, Character, Collection, OverlayAction
 from domain.exceptions import DomainError
 from ports.services import (
     AnimationServiceInterface,
     CharacterServiceInterface,
     CollectionServiceInterface,
-    OverlayActionServiceInterface,
     OverlayServiceInterface,
+    OverlaySocketBackendInterface,
 )
 
 router = APIRouter(prefix="/public", tags=["public"])
@@ -155,7 +158,9 @@ async def get_public_overlay(
 
 
 _active_overlay_sockets: dict[UUID, WebSocket] = {}
-_WS_POLL_INTERVAL_SECONDS = 1.0
+_WS_POLL_INTERVAL_SECONDS = (
+    settings.MAINTENANCE_SETTINGS.OVERLAY_WS_POLL_INTERVAL_SECONDS
+)
 _MAX_WS_MESSAGE_LENGTH = 4096
 
 
@@ -194,7 +199,7 @@ def _parse_ws_message(raw: str) -> dict[str, Any] | None:
 async def _handle_ws_message(
     websocket: WebSocket,
     overlay_id: UUID,
-    action_service: OverlayActionServiceInterface,
+    backend: OverlaySocketBackendInterface,
     message: dict[str, Any] | None,
 ) -> UUID | None:
     if message is None:
@@ -210,7 +215,7 @@ async def _handle_ws_message(
         except TypeError, ValueError:
             await websocket.send_json({"type": "error", "code": "invalid_action_id"})
             return None
-        await action_service.acknowledge(overlay_id, action_id)
+        await backend.acknowledge(overlay_id, action_id)
         return action_id
     return None
 
@@ -264,15 +269,14 @@ async def _wait_for_ws_activity(
 async def overlay_websocket(
     websocket: WebSocket,
     token: str,
-    service: Annotated[OverlayServiceInterface, Depends(get_overlay_service)],
-    action_service: Annotated[
-        OverlayActionServiceInterface, Depends(get_overlay_action_service)
+    backend: Annotated[
+        OverlaySocketBackendInterface, Depends(get_overlay_socket_backend)
     ],
     hub: Annotated[OverlayRealtimeHub | None, Depends(get_overlay_hub)],
     _: Annotated[None, Depends(optional_guard_websocket)],
 ) -> None:
     try:
-        overlay, character, animations = await service.get_public(token)
+        overlay, character, animations = await backend.load_public(token)
     except DomainError:
         await websocket.close(code=1008)
         return
@@ -305,7 +309,7 @@ async def overlay_websocket(
             }
         )
         while websocket.client_state is WebSocketState.CONNECTED:
-            action = await action_service.next_action(overlay.id)
+            action = await backend.next_action(overlay.id)
             if action is not None:
                 await websocket.send_json(_action_payload(action, animations))
                 while websocket.client_state is WebSocketState.CONNECTED:
@@ -314,7 +318,7 @@ async def overlay_websocket(
                         return
                     message = _parse_ws_message(raw or "")
                     acknowledged = await _handle_ws_message(
-                        websocket, overlay.id, action_service, message
+                        websocket, overlay.id, backend, message
                     )
                     if acknowledged == action.id:
                         break
@@ -336,10 +340,10 @@ async def overlay_websocket(
                 return
             if kind == "message":
                 message = _parse_ws_message(raw or "")
-                await _handle_ws_message(websocket, overlay.id, action_service, message)
+                await _handle_ws_message(websocket, overlay.id, backend, message)
                 continue
             try:
-                await service.get_public(token)
+                await backend.load_public(token)
             except DomainError:
                 await websocket.close(code=1008)
                 return

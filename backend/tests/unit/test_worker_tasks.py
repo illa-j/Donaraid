@@ -243,6 +243,26 @@ async def test_generation_poll_task_handles_errors_and_reconcile(monkeypatch) ->
 
     dispatch_mock = AsyncMock(return_value=2)
     poll_mock = AsyncMock(return_value=3)
+    expire_mock = AsyncMock(return_value=1)
     monkeypatch.setattr(tasks, "_dispatch_pending", dispatch_mock)
     monkeypatch.setattr(tasks, "_poll_active", poll_mock)
+    monkeypatch.setattr(tasks, "_expire_stale_generations", expire_mock)
     assert await tasks.reconcile_generations_task(ctx) == (2, 3)
+    expire_mock.assert_awaited_once_with(ctx)
+
+
+async def test_generation_expire_stale_task_uses_setting(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    session = object()
+    monkeypatch.setattr(tasks, "session_scope", lambda: _session_scope(session)())
+    expire = AsyncMock(return_value=2)
+    fake_service = SimpleNamespace(expire_stale_generations=expire)
+    monkeypatch.setattr(tasks, "_pipeline_service", lambda db, ctx: fake_service)
+    ctx = {"generation_provider": object(), "character_provider": object()}
+    assert await tasks._expire_stale_generations(ctx) == 2
+    cutoff = expire.call_args.args[0]
+    expected = timedelta(
+        seconds=tasks.settings.GENERATION_SETTINGS.GENERATION_STALE_SECONDS
+    )
+    assert abs((datetime.now(UTC) - cutoff) - expected) < timedelta(seconds=5)

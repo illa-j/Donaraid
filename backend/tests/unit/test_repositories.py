@@ -468,9 +468,3 @@ async def test_generation_repository_lifecycle(db: DatabaseManager) -> None:
         await generations.finish(character_generation.id, GenerationStatus.COMPLETED)
         is False
     )
-
-    assert await generations.cancel_active_for_user(user.id) == 1
-    cancelled = await generations.find_by_id(animation_generation.id)
-    assert cancelled is not None
-    assert cancelled.status is GenerationStatus.CANCELLED
-    assert await generations.cancel_active_for_user(user.id) == 0

@@ -2,13 +2,14 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from adapters.database.models import LiveEventModel, OverlayModel
 from adapters.database.repositories import CrudRepository
+from adapters.database.repositories.errors import is_unique_violation
 from domain.entities import LiveEvent
 from domain.enums import LiveEventStatus, LiveEventType
-from domain.exceptions import DatabaseError
+from domain.exceptions import DatabaseError, DuplicateLiveEventError
 from ports.repositories import LiveEventRepositoryInterface
 
 
@@ -17,6 +18,14 @@ class LiveEventRepository(
 ):
     model_class = LiveEventModel
     entity_class = LiveEvent
+
+    async def create(self, instance: LiveEvent) -> LiveEvent:
+        try:
+            return await super().create(instance)
+        except DatabaseError as exc:
+            if isinstance(exc.cause, IntegrityError) and is_unique_violation(exc.cause):
+                raise DuplicateLiveEventError() from exc
+            raise
 
     async def find_by_external_event_id(
         self, overlay_id: UUID, external_event_id: str

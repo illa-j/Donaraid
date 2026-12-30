@@ -196,11 +196,11 @@ async def test_update_rejects_foreign_or_mismatched_links(
     )
     assert generation.status_code == 201
     generation_id = generation.json()["id"]
-    foreign_cancel = await client.post(
-        f"{API_PREFIX}/users/me/generations/{generation_id}/cancel",
+    foreign_detail = await client.get(
+        f"{API_PREFIX}/users/me/generations/{generation_id}",
         cookies=alice_cookies,
     )
-    assert foreign_cancel.status_code == 404
+    assert foreign_detail.status_code == 404
 
     patch_spoof = await client.patch(
         f"{API_PREFIX}/users/me/characters/{bob_character['id']}",

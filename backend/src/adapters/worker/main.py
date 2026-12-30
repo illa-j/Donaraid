@@ -71,21 +71,21 @@ class WorkerSettings:
             dispatch_generations_task,
             second=set(range(0, 60, 5)),
             run_at_startup=True,
-            timeout=60,
+            timeout=settings.GENERATION_SETTINGS.HY3D_TIMEOUT_SECONDS + 60,
             max_tries=1,
         ),
         cron(
             poll_generations_task,
             second=set(range(0, 60, 10)),
             run_at_startup=True,
-            timeout=60,
+            timeout=120,
             max_tries=1,
         ),
         cron(
             reconcile_generations_task,
             second=set(range(0, 60, 30)),
             run_at_startup=True,
-            timeout=120,
+            timeout=settings.GENERATION_SETTINGS.HY3D_TIMEOUT_SECONDS + 120,
             max_tries=1,
         ),
     ]
@@ -94,5 +94,5 @@ class WorkerSettings:
     on_startup = on_startup
     on_shutdown = on_shutdown
     max_jobs = 10
-    job_timeout = 300
+    job_timeout = max(1200, settings.GENERATION_SETTINGS.RUNPOD_TIMEOUT_SECONDS)
     keep_result = 60

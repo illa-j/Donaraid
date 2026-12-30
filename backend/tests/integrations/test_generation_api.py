@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import httpx
 from fastapi import FastAPI
@@ -7,7 +8,10 @@ from fastapi import FastAPI
 from adapters.api.dependencies import get_generation_pipeline_service
 from adapters.api.dependencies.storage import get_object_storage
 from adapters.api.main import API_PREFIX
+from adapters.database import DatabaseManager
+from adapters.database.repositories import GenerationRepository
 from adapters.settings import settings
+from domain.enums import GenerationStatus
 from domain.exceptions import StorageError, ValidationError
 from ports.services import ObjectStorageInterface, PresignedUpload
 
@@ -129,8 +133,12 @@ async def test_upload_presign_and_validation(
         app.dependency_overrides.pop(get_object_storage, None)
 
 
-async def test_generation_create_list_cancel_and_retry(
-    client: httpx.AsyncClient, login_user, fund_user, create_character
+async def test_generation_create_list_and_retry(
+    client: httpx.AsyncClient,
+    login_user,
+    fund_user,
+    create_character,
+    db: DatabaseManager,
 ) -> None:
     cookies, user_id = await login_user(8902, "Creator")
     await fund_user(user_id, 200)
@@ -171,17 +179,15 @@ async def test_generation_create_list_cancel_and_retry(
         f"{API_PREFIX}/users/me/generations/{generation['id']}/cancel",
         cookies=cookies,
     )
-    assert cancelled.status_code == 200, cancelled.text
-    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.status_code == 404
     wallet = await client.get(f"{API_PREFIX}/users/me/wallet", cookies=cookies)
-    assert wallet.json()["balance"] == 200
+    assert wallet.json()["balance"] == 160
 
-    again = await client.post(
-        f"{API_PREFIX}/users/me/generations/{generation['id']}/cancel",
-        cookies=cookies,
+    failed = await GenerationRepository(db).finish(
+        UUID(generation["id"]), GenerationStatus.FAILED, error="failed"
     )
-    assert again.status_code == 409
-
+    assert failed is True
+    await db.commit()
     retried = await client.post(
         f"{API_PREFIX}/users/me/generations/{generation['id']}/retry",
         cookies=cookies,
@@ -191,7 +197,7 @@ async def test_generation_create_list_cancel_and_retry(
     assert retried.json()["id"] != generation["id"]
     assert retried.json()["provider"] == "hunyuan"
     wallet = await client.get(f"{API_PREFIX}/users/me/wallet", cookies=cookies)
-    assert wallet.json()["balance"] == 160
+    assert wallet.json()["balance"] == 120
 
     active_retry = await client.post(
         f"{API_PREFIX}/users/me/generations/{retried.json()['id']}/retry",
@@ -286,11 +292,11 @@ async def test_generation_create_list_cancel_and_retry(
     )
     assert bad_provider.status_code == 422
 
-    # Foreign generation IDs are not visible for cancel/retry.
+    # Foreign generation IDs are not visible for reads or retry.
     other_cookies, _ = await login_user(8903, "Other")
     assert (
-        await client.post(
-            f"{API_PREFIX}/users/me/generations/{generation['id']}/cancel",
+        await client.get(
+            f"{API_PREFIX}/users/me/generations/{generation['id']}",
             cookies=other_cookies,
         )
     ).status_code == 404

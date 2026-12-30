@@ -30,6 +30,11 @@ class GenerationRepositoryInterface(UserOwnedRepositoryInterface[Generation]):
     async def list_active(self, limit: int = 500) -> list[Generation]: ...
 
     @abstractmethod
+    async def list_stale_active(
+        self, created_before: datetime, limit: int = 100
+    ) -> list[Generation]: ...
+
+    @abstractmethod
     async def claim_for_submit(self, generation_id: UUID) -> bool: ...
 
     @abstractmethod
@@ -64,6 +69,3 @@ class GenerationRepositoryInterface(UserOwnedRepositoryInterface[Generation]):
     async def mark_processing(
         self, generation_id: UUID, progress: int | None = None
     ) -> bool: ...
-
-    @abstractmethod
-    async def cancel_active_for_user(self, user_id: UUID) -> int: ...

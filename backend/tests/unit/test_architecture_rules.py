@@ -54,6 +54,16 @@ def test_domain_and_ports_do_not_import_adapters() -> None:
     assert violations == []
 
 
+def test_domain_and_ports_do_not_import_sqlalchemy() -> None:
+    violations: list[str] = []
+    for root in ("domain", "ports"):
+        for path in _python_files(BACKEND_SRC / root):
+            for module in _imported_modules(path):
+                if module == "sqlalchemy" or module.startswith("sqlalchemy."):
+                    violations.append(f"{path.relative_to(BACKEND_SRC)}:{module}")
+    assert violations == []
+
+
 def test_schemas_package_does_not_import_api_or_fastapi() -> None:
     violations: list[str] = []
     for path in _python_files(SCHEMAS_ROOT):

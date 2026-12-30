@@ -143,12 +143,17 @@ async def test_payment_recovery_processes_queue_and_skips_failures() -> None:
 
 async def test_payment_recovery_reconcile_payments() -> None:
     payment_service = AsyncMock()
+    payment_service.expire_stale_invoices.return_value = 0
     payment_service.reconcile_stars_payments.return_value = 2
 
     assert (
         await payment_recovery.reconcile_payments_once(
-            _scope(payment_service), limit=25
+            _scope(payment_service), limit=25, stale_after_seconds=60
         )
         == 2
     )
+    payment_service.expire_stale_invoices.assert_awaited_once()
     payment_service.reconcile_stars_payments.assert_awaited_once_with(limit=25)
+
+    payment_service.expire_stale_invoices.return_value = 3
+    await payment_recovery.reconcile_payments_once(_scope(payment_service), limit=5)

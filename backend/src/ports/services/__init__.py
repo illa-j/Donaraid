@@ -32,6 +32,7 @@ from ports.services.object_storage import (
 from ports.services.overlay import OverlayServiceInterface
 from ports.services.overlay_action import OverlayActionServiceInterface
 from ports.services.overlay_notifier import OverlayActionNotifierInterface
+from ports.services.overlay_socket import OverlaySocketBackendInterface
 from ports.services.payment import PaymentServiceInterface
 from ports.services.payment_queue import PaymentResultQueueInterface
 from ports.services.payments import PaymentProviderInterface
@@ -59,6 +60,7 @@ __all__ = [
     "OverlayActionNotifierInterface",
     "OverlayActionServiceInterface",
     "OverlayServiceInterface",
+    "OverlaySocketBackendInterface",
     "PaymentProviderInterface",
     "PaymentResultQueueInterface",
     "PaymentServiceInterface",

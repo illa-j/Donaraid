@@ -48,3 +48,22 @@ class PaymentRepositoryInterface(CrudRepositoryInterface[Payment]):
 
     @abstractmethod
     async def cancel_pending(self, payment_id: UUID) -> bool: ...
+
+    @abstractmethod
+    async def mark_failed(self, payment_id: UUID) -> bool: ...
+
+    @abstractmethod
+    async def attach_invoice_link(
+        self, payment_id: UUID, payment_link: str
+    ) -> bool: ...
+
+    @abstractmethod
+    async def list_stale_pending_invoices(
+        self, created_before: datetime, limit: int = 100
+    ) -> list[Payment]: ...
+
+    @abstractmethod
+    async def get_reconcile_offset(self) -> int: ...
+
+    @abstractmethod
+    async def set_reconcile_offset(self, offset: int) -> None: ...

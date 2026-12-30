@@ -116,6 +116,23 @@ class GenerationRepository(
         except SQLAlchemyError as e:
             raise DatabaseError("Failed to list active generations", cause=e) from e
 
+    async def list_stale_active(
+        self, created_before: datetime, limit: int = 100
+    ) -> list[Generation]:
+        try:
+            result = await self.db.scalars(
+                select(GenerationModel)
+                .where(
+                    GenerationModel.status.in_(_ACTIVE_STATUSES),
+                    GenerationModel.created_at < created_before,
+                )
+                .order_by(GenerationModel.created_at.asc())
+                .limit(limit)
+            )
+            return [model.to_entity() for model in result.all()]
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to list stale generations", cause=e) from e
+
     async def claim_for_submit(self, generation_id: UUID) -> bool:
         try:
             result = await self.db.execute(
@@ -233,22 +250,3 @@ class GenerationRepository(
         if progress is not None:
             fields["progress"] = progress
         return await self._update_active(generation_id, **fields)
-
-    async def cancel_active_for_user(self, user_id: UUID) -> int:
-        try:
-            result = await self.db.execute(
-                update(GenerationModel)
-                .where(
-                    GenerationModel.user_id == user_id,
-                    GenerationModel.status.in_(_ACTIVE_STATUSES),
-                )
-                .values(
-                    status=GenerationStatus.CANCELLED,
-                    completed_at=datetime.now(UTC),
-                )
-                .execution_options(synchronize_session=False)
-            )
-            await self.db.flush()
-            return int(result.rowcount or 0)
-        except SQLAlchemyError as e:
-            raise DatabaseError("Failed to cancel user generations", cause=e) from e

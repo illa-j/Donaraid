@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from domain.entities import Generation, GenerationDraft
@@ -66,9 +67,6 @@ class GenerationPipelineService:
     ) -> Generation:
         return await self.lifecycle.create_for_user(user_id, draft)
 
-    async def cancel_for_user(self, user_id: UUID, generation_id: UUID) -> Generation:
-        return await self.lifecycle.cancel_for_user(user_id, generation_id)
-
     async def retry_for_user(self, user_id: UUID, generation_id: UUID) -> Generation:
         return await self.lifecycle.retry_for_user(user_id, generation_id)
 
@@ -79,6 +77,13 @@ class GenerationPipelineService:
         status: GenerationStatus = GenerationStatus.FAILED,
     ) -> Generation | None:
         return await self.lifecycle.fail_generation(generation_id, error, status)
+
+    async def expire_stale_generations(
+        self, created_before: datetime, *, limit: int = 100
+    ) -> int:
+        return await self.lifecycle.expire_stale_generations(
+            created_before, limit=limit
+        )
 
     async def dispatch_generation(self, generation_id: UUID) -> Generation | None:
         return await self.worker.dispatch_generation(generation_id)

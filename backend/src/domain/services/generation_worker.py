@@ -84,6 +84,7 @@ class GenerationWorkerService:
             if generation.provider == "hy3d36":
                 if not generation.prompt or not generation.input_image_url:
                     raise ValidationError("prompt", "Invalid character generation")
+                await self.uow.commit()
                 assets = await self.character_provider.generate(
                     prompt=generation.prompt,
                     image_url=generation.input_image_url,
@@ -102,6 +103,7 @@ class GenerationWorkerService:
         if generation.character_id is None:
             raise ValidationError("character_id", "Animation has no character")
         character = await self.character_repository.get_by_id(generation.character_id)
+        await self.uow.commit()
         if (
             character is None
             or not character.is_rigged
@@ -133,9 +135,6 @@ class GenerationWorkerService:
             await self.uow.rollback()
             return await self.repository.find_by_id(generation_id)
         await self.uow.commit()
-        generation = await self.repository.find_by_id(generation_id)
-        if generation is None:
-            return None
         try:
             task, payload = await self._build_task_payload(generation)
             job_id = await self.generation_provider.submit(task, payload)
