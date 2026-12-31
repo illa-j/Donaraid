@@ -23,17 +23,12 @@ class GenerationSettings(BaseAppSettings):
     GENERATION_STALE_SECONDS: int = 1800
 
     CHARACTER_HUNYUAN_COST_CREDITS: int = 40
-    CHARACTER_HY3D36_COST_CREDITS: int = 600
     ANIMATION_COST_CREDITS: int = 25
     ANIMATION_DURATION_MIN_SECONDS: int = DEFAULT_MIN_DURATION_SECONDS
     ANIMATION_DURATION_MAX_SECONDS: int = DEFAULT_MAX_DURATION_SECONDS
     ANIMATION_DURATION_DEFAULT_SECONDS: int = DEFAULT_DURATION_SECONDS
     MAX_PROMPT_LENGTH: int = DEFAULT_MAX_PROMPT_LENGTH
     MAX_CLIP_NAME_LENGTH: int = DEFAULT_MAX_CLIP_NAME_LENGTH
-
-    HY3D_API_URL: str = ""
-    HY3D_API_KEY: str = ""
-    HY3D_TIMEOUT_SECONDS: int = 300
 
     def policy(self) -> GenerationPolicy:
         return GenerationPolicy(
@@ -43,12 +38,6 @@ class GenerationSettings(BaseAppSettings):
                     label="Hunyuan 2.1",
                     description="Local studio model — balanced quality and cost.",
                     cost_credits=self.CHARACTER_HUNYUAN_COST_CREDITS,
-                ),
-                GenerationProviderPolicy(
-                    id=GenerationProvider.HY3D36,
-                    label="Hy3D 3.6",
-                    description="Tencent API — higher detail for complex references.",
-                    cost_credits=self.CHARACTER_HY3D36_COST_CREDITS,
                 ),
             ),
             animation_cost_credits=self.ANIMATION_COST_CREDITS,

@@ -11,10 +11,7 @@ from adapters.api.dependencies import (
     get_telegram_verifier,
 )
 from adapters.api.dependencies.live import get_overlay_notifier
-from adapters.api.dependencies.providers import (
-    get_character_model_provider,
-    get_generation_provider,
-)
+from adapters.api.dependencies.providers import get_generation_provider
 from adapters.api.dependencies.storage import get_object_storage
 from adapters.container import (
     build_payment_service,
@@ -58,7 +55,6 @@ from ports.security import PasswordHasherInterface
 from ports.services import (
     AdminServiceInterface,
     AnimationServiceInterface,
-    CharacterModelProviderInterface,
     CharacterServiceInterface,
     CollectionServiceInterface,
     GenerationProviderInterface,
@@ -139,9 +135,6 @@ def get_generation_pipeline_service(
     generation_provider: Annotated[
         GenerationProviderInterface, Depends(get_generation_provider)
     ],
-    character_provider: Annotated[
-        CharacterModelProviderInterface, Depends(get_character_model_provider)
-    ],
 ) -> GenerationPipelineService:
     return GenerationPipelineService(
         GenerationRepository(db),
@@ -149,7 +142,6 @@ def get_generation_pipeline_service(
         AnimationRepository(db),
         WalletRepository(db),
         generation_provider,
-        character_provider,
         db,
         policy=settings.GENERATION_SETTINGS.policy(),
     )

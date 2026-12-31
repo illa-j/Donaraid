@@ -5,7 +5,6 @@ import pytest
 
 from adapters.runpod import RunPodGenerationProvider
 from adapters.settings import GenerationSettings
-from adapters.tencent3d import TencentHy3D36Client
 from domain.exceptions import GenerationProviderError
 
 
@@ -15,9 +14,6 @@ def make_config(**overrides: Any) -> GenerationSettings:
         "RUNPOD_ENDPOINT_ID": "endpoint-1",
         "RUNPOD_API_BASE": "https://api.runpod.example/v2",
         "RUNPOD_TIMEOUT_SECONDS": 30,
-        "HY3D_API_URL": "https://hy3d.example/generate",
-        "HY3D_API_KEY": "hy-key",
-        "HY3D_TIMEOUT_SECONDS": 30,
     }
     defaults.update(overrides)
     return GenerationSettings(**defaults)
@@ -233,86 +229,3 @@ async def test_runpod_error_paths_and_owned_client_lifecycle() -> None:
     await bad_status_client.aclose()
     if provider_json._client is not None:
         await provider_json._client.aclose()
-
-
-async def test_tencent_hy3d_generate_and_errors() -> None:
-    requests: list[httpx.Request] = []
-    response_queue: list[httpx.Response] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return response_queue.pop(0)
-
-    client = make_client(handler)
-    provider = TencentHy3D36Client(make_config(), client=client)
-    response_queue.append(
-        httpx.Response(
-            200,
-            json={
-                "static_glb_url": "https://x/static.glb",
-                "preview_url": "https://x/preview.png",
-                "metadata": {"faces": 48000},
-            },
-        )
-    )
-    assets = await provider.generate(
-        prompt="Hero", image_url="https://x/ref.png", seed=7
-    )
-    assert assets.static_glb_url == "https://x/static.glb"
-    assert assets.preview_url == "https://x/preview.png"
-    assert assets.metadata == {"faces": 48000}
-    assert str(requests[0].url) == "https://hy3d.example/generate"
-    assert requests[0].headers["authorization"] == "Bearer hy-key"
-
-    response_queue.extend(
-        [
-            httpx.Response(500),
-            httpx.Response(200, text="bad"),
-            httpx.Response(200, json=["bad"]),
-            httpx.Response(200, json={"preview_url": "https://x/p.png"}),
-            httpx.Response(
-                200,
-                json={
-                    "static_glb_url": "https://x/static.glb",
-                    "preview_url": None,
-                },
-            ),
-        ]
-    )
-    with pytest.raises(GenerationProviderError):
-        await provider.generate(prompt="Hero", image_url="https://x/ref.png", seed=1)
-    with pytest.raises(GenerationProviderError):
-        await provider.generate(prompt="Hero", image_url="https://x/ref.png", seed=1)
-    with pytest.raises(GenerationProviderError):
-        await provider.generate(prompt="Hero", image_url="https://x/ref.png", seed=1)
-    with pytest.raises(GenerationProviderError):
-        await provider.generate(prompt="Hero", image_url="https://x/ref.png", seed=1)
-    fallback = await provider.generate(
-        prompt="Hero", image_url="https://x/ref.png", seed=1
-    )
-    assert fallback.preview_url is None
-    assert fallback.metadata == {}
-
-    def network_error(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("down", request=request)
-
-    offline = TencentHy3D36Client(make_config(), client=make_client(network_error))
-    with pytest.raises(GenerationProviderError):
-        await offline.generate(prompt="Hero", image_url="https://x/ref.png", seed=1)
-
-    unconfigured = TencentHy3D36Client(make_config(HY3D_API_URL=""))
-    with pytest.raises(GenerationProviderError):
-        await unconfigured.generate(
-            prompt="Hero", image_url="https://x/ref.png", seed=1
-        )
-
-    import adapters.tencent3d.client as tencent_module
-
-    monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setattr(tencent_module.httpx, "AsyncClient", lambda **kwargs: client)
-    owned = TencentHy3D36Client(make_config())
-    assert owned._http() is client
-    await owned.aclose()
-    closed_marker = client.is_closed
-    assert closed_marker is True
-    monkeypatch.undo()

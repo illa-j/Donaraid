@@ -57,12 +57,6 @@ async def test_generation_options_endpoint(client: httpx.AsyncClient) -> None:
             "description": "Local studio model — balanced quality and cost.",
             "cost_credits": 40,
         },
-        {
-            "id": "hy3d36",
-            "label": "Hy3D 3.6",
-            "description": "Tencent API — higher detail for complex references.",
-            "cost_credits": 600,
-        },
     ]
     assert body["animation_cost_credits"] == 25
     assert body["animation_duration_seconds"] == {
@@ -205,10 +199,11 @@ async def test_generation_create_list_and_retry(
     )
     assert active_retry.status_code == 409
 
+    poor_cookies, _ = await login_user(8904, "Poor")
     insufficient = await client.post(
         f"{API_PREFIX}/users/me/generations",
-        cookies=cookies,
-        json={**payload, "provider": "hy3d36"},
+        cookies=poor_cookies,
+        json=payload,
     )
     assert insufficient.status_code == 400
     assert "Not enough credits" in insufficient.json()["detail"]
@@ -224,6 +219,12 @@ async def test_generation_create_list_and_retry(
         {
             "type": "character",
             "provider": "other",
+            "prompt": "x",
+            "input_image_url": "https://cdn.test/ref.png",
+        },
+        {
+            "type": "character",
+            "provider": "hy3d36",
             "prompt": "x",
             "input_image_url": "https://cdn.test/ref.png",
         },

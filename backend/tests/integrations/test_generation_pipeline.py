@@ -30,12 +30,7 @@ from domain.exceptions import (
     ValidationError,
 )
 from domain.services.generation_pipeline import GenerationPipelineService
-from ports.services import (
-    CharacterModelProviderInterface,
-    CharacterSourceAssets,
-    GenerationProviderInterface,
-    ProviderJobStatus,
-)
+from ports.services import GenerationProviderInterface, ProviderJobStatus
 
 
 class FakeGenerationProvider(GenerationProviderInterface):
@@ -65,29 +60,9 @@ class FakeGenerationProvider(GenerationProviderInterface):
         return self.cancel_result
 
 
-class FakeCharacterProvider(CharacterModelProviderInterface):
-    def __init__(self) -> None:
-        self.calls: list[dict[str, object]] = []
-        self.error: Exception | None = None
-        self.assets = CharacterSourceAssets(
-            static_glb_url="https://cdn.example/static.glb",
-            preview_url="https://cdn.example/preview.png",
-            metadata={"faces": 48000},
-        )
-
-    async def generate(
-        self, *, prompt: str, image_url: str, seed: int
-    ) -> CharacterSourceAssets:
-        if self.error is not None:
-            raise self.error
-        self.calls.append({"prompt": prompt, "image_url": image_url, "seed": seed})
-        return self.assets
-
-
 def make_config(**overrides: object) -> GenerationSettings:
     defaults: dict[str, object] = {
         "CHARACTER_HUNYUAN_COST_CREDITS": 40,
-        "CHARACTER_HY3D36_COST_CREDITS": 600,
         "ANIMATION_COST_CREDITS": 25,
         "ANIMATION_DURATION_MIN_SECONDS": 2,
         "ANIMATION_DURATION_MAX_SECONDS": 10,
@@ -115,22 +90,19 @@ def make_service(
     db: DatabaseManager,
     *,
     provider: FakeGenerationProvider | None = None,
-    character_provider: FakeCharacterProvider | None = None,
     config: GenerationSettings | None = None,
-) -> tuple[GenerationPipelineService, FakeGenerationProvider, FakeCharacterProvider]:
+) -> tuple[GenerationPipelineService, FakeGenerationProvider]:
     generation_provider = provider or FakeGenerationProvider()
-    model_provider = character_provider or FakeCharacterProvider()
     service = GenerationPipelineService(
         GenerationRepository(db),
         CharacterRepository(db),
         AnimationRepository(db),
         WalletRepository(db),
         generation_provider,
-        model_provider,
         db,
         policy=(config or make_config()).policy(),
     )
-    return service, generation_provider, model_provider
+    return service, generation_provider
 
 
 async def wallet_balance(db: DatabaseManager, user_id: UUID) -> int:
@@ -185,9 +157,9 @@ def animation_draft(character: UUID | None, **overrides: object) -> GenerationDr
 async def test_create_character_generation_validation_and_debit(
     db: DatabaseManager,
 ) -> None:
-    service, _, _ = make_service(db, config=make_config(MAX_PROMPT_LENGTH=20))
+    service, _ = make_service(db, config=make_config(MAX_PROMPT_LENGTH=20))
     options = service.options()
-    assert len(options["character_providers"]) == 2  # type: ignore[arg-type]
+    assert len(options["character_providers"]) == 1  # type: ignore[arg-type]
     user = await create_user(db, credits=0)
 
     with pytest.raises(InsufficientBalanceError) as exc:
@@ -200,6 +172,7 @@ async def test_create_character_generation_validation_and_debit(
         character_draft(prompt=""),
         character_draft(prompt="x" * 21),
         character_draft(provider="bad"),
+        character_draft(provider="hy3d36"),
         character_draft(input_image_url=None),
         character_draft(input_image_url="ftp://bad/ref.png"),
         character_draft(clip_name="wave"),
@@ -225,7 +198,7 @@ async def test_create_character_generation_validation_and_debit(
 async def test_create_animation_generation_validation_and_success(
     db: DatabaseManager,
 ) -> None:
-    service, _, _ = make_service(db)
+    service, _ = make_service(db)
     user = await create_user(db, credits=100)
     other = await create_user(db, credits=100)
     unrigged = await rigged_character(db, user.id, is_rigged=False)
@@ -273,7 +246,7 @@ async def test_create_animation_generation_validation_and_success(
 async def test_retry_generation_copies_draft_and_charges_again(
     db: DatabaseManager,
 ) -> None:
-    service, provider, _ = make_service(db)
+    service, provider = make_service(db)
     user = await create_user(db, credits=100)
     other = await create_user(db, credits=100)
 
@@ -315,7 +288,7 @@ async def test_retry_generation_copies_draft_and_charges_again(
 
 
 async def test_dispatch_tasks_and_failures(db: DatabaseManager) -> None:
-    service, provider, character_provider = make_service(db)
+    service, provider = make_service(db)
     user = await create_user(db, credits=2000)
 
     hunyuan = await service.create_for_user(user.id, character_draft())
@@ -350,32 +323,7 @@ async def test_dispatch_tasks_and_failures(db: DatabaseManager) -> None:
     assert payload["clip_name"] == "wave_hello"
     assert payload["loop"] is True
 
-    # Hy3D provider path calls the model API and submits character_finish.
-    hy3d = await service.create_for_user(user.id, character_draft(provider="hy3d36"))
-    dispatched_hy3d = await service.dispatch_generation(hy3d.id)
-    assert dispatched_hy3d is not None
-    assert dispatched_hy3d.status is GenerationStatus.QUEUED
-    assert character_provider.calls[0]["prompt"] == "A mint moon robot"
-    task, payload = provider.submitted[2]
-    assert task == "character_finish"
-    assert payload["static_glb_url"] == "https://cdn.example/static.glb"
-    assert payload["preview_url"] == "https://cdn.example/preview.png"
-    assert payload["source_metadata"] == {"faces": 48000}
-
-    # Hy3D API failure fails the generation without refunding credits.
-    balance_before = await wallet_balance(db, user.id)
-    character_provider.error = GenerationProviderError("api down")
-    hy3d_bad = await service.create_for_user(
-        user.id, character_draft(provider="hy3d36")
-    )
-    failed_hy3d = await service.dispatch_generation(hy3d_bad.id)
-    assert failed_hy3d is not None
-    assert failed_hy3d.status is GenerationStatus.FAILED
-    assert failed_hy3d.error == "api down"
-    assert await wallet_balance(db, user.id) == balance_before - 600
-
     # RunPod submit failure also fails without refund.
-    character_provider.error = None
     balance_before = await wallet_balance(db, user.id)
     provider.submit_error = GenerationProviderError("runpod down")
     submit_fail = await service.create_for_user(user.id, character_draft())
@@ -412,7 +360,7 @@ async def test_dispatch_tasks_and_failures(db: DatabaseManager) -> None:
 
 
 async def test_provider_status_updates_and_completion(db: DatabaseManager) -> None:
-    service, _provider, _ = make_service(db)
+    service, _provider = make_service(db)
     user = await create_user(db, credits=2000)
     generation = await service.create_for_user(user.id, character_draft())
     await service.dispatch_generation(generation.id)
@@ -489,7 +437,7 @@ async def test_provider_status_updates_and_completion(db: DatabaseManager) -> No
 
 
 async def test_completion_failures_and_animation_result(db: DatabaseManager) -> None:
-    service, provider, _ = make_service(db)
+    service, provider = make_service(db)
     user = await create_user(db, credits=2000)
     rigged = await rigged_character(db, user.id)
 
@@ -618,7 +566,7 @@ async def test_completion_failures_and_animation_result(db: DatabaseManager) -> 
 async def test_fail_zero_credit_generation_does_not_touch_wallet(
     db: DatabaseManager,
 ) -> None:
-    service, _, _ = make_service(db)
+    service, _ = make_service(db)
     user = await create_user(db, credits=100)
     zero = await GenerationRepository(db).create(
         Generation(
@@ -646,7 +594,7 @@ async def test_fail_zero_credit_generation_does_not_touch_wallet(
 async def test_expire_stale_generations_times_out_old_active_jobs(
     db: DatabaseManager,
 ) -> None:
-    service, _, _ = make_service(db)
+    service, _ = make_service(db)
     user = await create_user(db, credits=100)
     now = datetime.now(UTC)
     repository = GenerationRepository(db)
@@ -669,8 +617,8 @@ async def test_expire_stale_generations_times_out_old_active_jobs(
             type=GenerationType.CHARACTER,
             status=GenerationStatus.QUEUED,
             prompt="Orphaned queued",
-            provider="hy3d36",
-            credits_spent=600,
+            provider="hunyuan",
+            credits_spent=40,
             created_at=now - timedelta(hours=1),
         )
     )

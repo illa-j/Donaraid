@@ -17,7 +17,6 @@ from adapters.database.repositories import (
 from adapters.payments import RedisPaymentRetryQueue, TelegramStarsPayments
 from adapters.runpod import RunPodGenerationProvider
 from adapters.settings import settings
-from adapters.tencent3d import TencentHy3D36Client
 from adapters.worker.payment_recovery import (
     PaymentServiceScope,
     process_retry_queue_once,
@@ -38,7 +37,6 @@ def _pipeline_service(db: DatabaseManager, ctx: dict) -> GenerationPipelineServi
         AnimationRepository(db),
         WalletRepository(db),
         ctx["generation_provider"],
-        ctx["character_provider"],
         db,
         policy=settings.GENERATION_SETTINGS.policy(),
     )
@@ -228,7 +226,6 @@ async def on_startup(ctx: dict) -> None:
     ctx["payment_queue"] = RedisPaymentRetryQueue(redis)
     ctx["payment_provider"] = TelegramStarsPayments()
     ctx["generation_provider"] = RunPodGenerationProvider()
-    ctx["character_provider"] = TencentHy3D36Client()
 
 
 async def on_shutdown(ctx: dict) -> None:
@@ -238,9 +235,6 @@ async def on_shutdown(ctx: dict) -> None:
     generation_provider = ctx.get("generation_provider")
     if generation_provider is not None:
         await generation_provider.aclose()
-    character_provider = ctx.get("character_provider")
-    if character_provider is not None:
-        await character_provider.aclose()
     redis = ctx.get("redis")
     if redis is not None:
         await redis.aclose()

@@ -85,9 +85,6 @@ async def test_worker_startup_and_shutdown(monkeypatch) -> None:
     fake_runpod = MagicMock()
     fake_runpod.aclose = AsyncMock()
     monkeypatch.setattr(tasks, "RunPodGenerationProvider", lambda: fake_runpod)
-    fake_tencent = MagicMock()
-    fake_tencent.aclose = AsyncMock()
-    monkeypatch.setattr(tasks, "TencentHy3D36Client", lambda: fake_tencent)
     ctx: dict = {}
 
     await tasks.on_startup(ctx)
@@ -95,11 +92,9 @@ async def test_worker_startup_and_shutdown(monkeypatch) -> None:
     assert ctx["payment_provider"] is fake_provider
     assert ctx["payment_queue"] is not None
     assert ctx["generation_provider"] is fake_runpod
-    assert ctx["character_provider"] is fake_tencent
     await tasks.on_shutdown(ctx)
     fake_provider.close.assert_awaited_once()
     fake_runpod.aclose.assert_awaited_once()
-    fake_tencent.aclose.assert_awaited_once()
     fake_redis.aclose.assert_awaited_once()
     await tasks.on_shutdown({})
 
@@ -174,7 +169,7 @@ async def test_generation_dispatch_task_filters_pending(monkeypatch) -> None:
     fake_service = SimpleNamespace(dispatch_generation=dispatch)
     monkeypatch.setattr(tasks, "GenerationRepository", FakeRepo)
     monkeypatch.setattr(tasks, "_pipeline_service", lambda db, ctx: fake_service)
-    ctx = {"generation_provider": object(), "character_provider": object()}
+    ctx = {"generation_provider": object()}
     assert await tasks.dispatch_generations_task(ctx) == 1
 
     async def no_submit(_gid):
@@ -237,7 +232,7 @@ async def test_generation_poll_task_handles_errors_and_reconcile(monkeypatch) ->
     fake_service = SimpleNamespace(sync_provider_status=sync)
     monkeypatch.setattr(tasks, "GenerationRepository", FakeRepo)
     monkeypatch.setattr(tasks, "_pipeline_service", lambda db, ctx: fake_service)
-    ctx = {"generation_provider": FakeProvider(), "character_provider": object()}
+    ctx = {"generation_provider": FakeProvider()}
     assert await tasks.poll_generations_task(ctx) == 1
     assert synced == [(job_id, synced[0][1])]
 
@@ -259,7 +254,7 @@ async def test_generation_expire_stale_task_uses_setting(monkeypatch) -> None:
     expire = AsyncMock(return_value=2)
     fake_service = SimpleNamespace(expire_stale_generations=expire)
     monkeypatch.setattr(tasks, "_pipeline_service", lambda db, ctx: fake_service)
-    ctx = {"generation_provider": object(), "character_provider": object()}
+    ctx = {"generation_provider": object()}
     assert await tasks._expire_stale_generations(ctx) == 2
     cutoff = expire.call_args.args[0]
     expected = timedelta(

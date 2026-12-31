@@ -71,7 +71,7 @@ class WorkerSettings:
             dispatch_generations_task,
             second=set(range(0, 60, 5)),
             run_at_startup=True,
-            timeout=settings.GENERATION_SETTINGS.HY3D_TIMEOUT_SECONDS + 60,
+            timeout=settings.GENERATION_SETTINGS.RUNPOD_TIMEOUT_SECONDS + 60,
             max_tries=1,
         ),
         cron(
@@ -85,7 +85,7 @@ class WorkerSettings:
             reconcile_generations_task,
             second=set(range(0, 60, 30)),
             run_at_startup=True,
-            timeout=settings.GENERATION_SETTINGS.HY3D_TIMEOUT_SECONDS + 120,
+            timeout=settings.GENERATION_SETTINGS.RUNPOD_TIMEOUT_SECONDS + 120,
             max_tries=1,
         ),
     ]

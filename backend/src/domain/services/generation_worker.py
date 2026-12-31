@@ -21,11 +21,7 @@ from ports.repositories import (
     GenerationRepositoryInterface,
     UnitOfWorkInterface,
 )
-from ports.services import (
-    CharacterModelProviderInterface,
-    GenerationProviderInterface,
-    ProviderJobStatus,
-)
+from ports.services import GenerationProviderInterface, ProviderJobStatus
 
 logger = logging.getLogger(__name__)
 _ACTIVE_STATUSES = (
@@ -47,7 +43,6 @@ class GenerationWorkerService:
         character_repository: CharacterRepositoryInterface,
         animation_repository: AnimationRepositoryInterface,
         generation_provider: GenerationProviderInterface,
-        character_provider: CharacterModelProviderInterface,
         lifecycle: GenerationLifecycleService,
         uow: UnitOfWorkInterface,
         policy: GenerationPolicy | None = None,
@@ -56,7 +51,6 @@ class GenerationWorkerService:
         self.character_repository = character_repository
         self.animation_repository = animation_repository
         self.generation_provider = generation_provider
-        self.character_provider = character_provider
         self.lifecycle = lifecycle
         self.uow = uow
         self.policy = policy or DEFAULT_GENERATION_POLICY
@@ -76,30 +70,12 @@ class GenerationWorkerService:
             },
         }
         if generation.type is GenerationType.CHARACTER:
-            if generation.provider == "hunyuan":
-                return (
-                    "character_generate",
-                    {**payload_base, "image_url": generation.input_image_url},
-                )
-            if generation.provider == "hy3d36":
-                if not generation.prompt or not generation.input_image_url:
-                    raise ValidationError("prompt", "Invalid character generation")
-                await self.uow.commit()
-                assets = await self.character_provider.generate(
-                    prompt=generation.prompt,
-                    image_url=generation.input_image_url,
-                    seed=generation.seed or 0,
-                )
-                return (
-                    "character_finish",
-                    {
-                        **payload_base,
-                        "static_glb_url": assets.static_glb_url,
-                        "preview_url": assets.preview_url,
-                        "source_metadata": assets.metadata,
-                    },
-                )
-            raise ValidationError("provider", "Unsupported character provider")
+            if generation.provider != "hunyuan":
+                raise ValidationError("provider", "Unsupported character provider")
+            return (
+                "character_generate",
+                {**payload_base, "image_url": generation.input_image_url},
+            )
         if generation.character_id is None:
             raise ValidationError("character_id", "Animation has no character")
         character = await self.character_repository.get_by_id(generation.character_id)

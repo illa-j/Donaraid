@@ -11,10 +11,6 @@ from ports.services.auth_providers import (
     TelegramAuthVerifierInterface,
 )
 from ports.services.character import CharacterServiceInterface
-from ports.services.character_provider import (
-    CharacterModelProviderInterface,
-    CharacterSourceAssets,
-)
 from ports.services.collection import CollectionServiceInterface
 from ports.services.generation import GenerationServiceInterface
 from ports.services.generation_provider import (
@@ -44,9 +40,7 @@ from ports.services.wallet import WalletServiceInterface
 __all__ = [
     "AdminServiceInterface",
     "AnimationServiceInterface",
-    "CharacterModelProviderInterface",
     "CharacterServiceInterface",
-    "CharacterSourceAssets",
     "CollectionServiceInterface",
     "CrudServiceInterface",
     "GenerationProviderInterface",

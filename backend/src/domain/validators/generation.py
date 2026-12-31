@@ -14,10 +14,7 @@ DEFAULT_MIN_DURATION_SECONDS: Final = 2
 DEFAULT_MAX_DURATION_SECONDS: Final = 10
 DEFAULT_DURATION_SECONDS: Final = 3
 
-CHARACTER_PROVIDER_VALUES: Final = (
-    GenerationProvider.HUNYUAN.value,
-    GenerationProvider.HY3D36.value,
-)
+CHARACTER_PROVIDER_VALUES: Final = (GenerationProvider.HUNYUAN.value,)
 ANIMATION_PROVIDER_VALUE: Final = GenerationProvider.HYMOTION.value
 ALL_PROVIDER_VALUES: Final = tuple(provider.value for provider in GenerationProvider)
 

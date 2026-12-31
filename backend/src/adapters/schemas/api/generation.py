@@ -30,11 +30,8 @@ class CharacterGenerationCreateSchema(ApiSchema):
 
     @model_validator(mode="after")
     def validate_provider(self) -> CharacterGenerationCreateSchema:
-        if self.provider not in (
-            GenerationProvider.HUNYUAN,
-            GenerationProvider.HY3D36,
-        ):
-            raise ValueError("provider must be hunyuan or hy3d36")
+        if self.provider is not GenerationProvider.HUNYUAN:
+            raise ValueError("provider must be hunyuan")
         return self
 
     def to_draft(self) -> GenerationDraft:

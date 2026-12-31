@@ -3,7 +3,6 @@ from enum import StrEnum
 
 class GenerationProvider(StrEnum):
     HUNYUAN = "hunyuan"
-    HY3D36 = "hy3d36"
     HYMOTION = "hymotion"
 
 

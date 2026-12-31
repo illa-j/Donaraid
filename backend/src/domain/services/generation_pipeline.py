@@ -16,11 +16,7 @@ from ports.repositories import (
     UnitOfWorkInterface,
     WalletRepositoryInterface,
 )
-from ports.services import (
-    CharacterModelProviderInterface,
-    GenerationProviderInterface,
-    ProviderJobStatus,
-)
+from ports.services import GenerationProviderInterface, ProviderJobStatus
 
 
 class GenerationPipelineService:
@@ -33,7 +29,6 @@ class GenerationPipelineService:
         animation_repository: AnimationRepositoryInterface,
         wallet_repository: WalletRepositoryInterface,
         generation_provider: GenerationProviderInterface,
-        character_provider: CharacterModelProviderInterface,
         uow: UnitOfWorkInterface,
         policy: GenerationPolicy | None = None,
     ) -> None:
@@ -53,7 +48,6 @@ class GenerationPipelineService:
             character_repository,
             animation_repository,
             generation_provider,
-            character_provider,
             self.lifecycle,
             uow,
             resolved_policy,

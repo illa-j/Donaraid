@@ -59,12 +59,6 @@ DEFAULT_GENERATION_POLICY = GenerationPolicy(
             description="Local studio model — balanced quality and cost.",
             cost_credits=40,
         ),
-        GenerationProviderPolicy(
-            id=GenerationProvider.HY3D36,
-            label="Hy3D 3.6",
-            description="Tencent API — higher detail for complex references.",
-            cost_credits=600,
-        ),
     ),
     animation_cost_credits=25,
     duration_min_seconds=2,
