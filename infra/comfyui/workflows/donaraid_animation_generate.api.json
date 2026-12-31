@@ -1,0 +1,120 @@
+{
+  "2": {
+    "inputs": {
+      "clip_name": "clip-vit-large-patch14.safetensors",
+      "llm_name": "Qwen3-8B-Q6_K.gguf",
+      "device": "cuda"
+    },
+    "class_type": "HYMotionTextEncoderLoader",
+    "_meta": {
+      "title": "PARAM · text encoders"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text": "A person waves their right hand in greeting while standing.",
+      "text_encoder": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "HYMotionTextEncode",
+    "_meta": {
+      "title": "PARAM · MOTION PROMPT"
+    }
+  },
+  "4": {
+    "inputs": {
+      "model_name": "HY-Motion-1.0",
+      "device": "cuda"
+    },
+    "class_type": "HYMotionDiTLoader",
+    "_meta": {
+      "title": "Load HY-Motion 1.0 (Full)"
+    }
+  },
+  "5": {
+    "inputs": {
+      "duration": 4.0,
+      "seed": 42,
+      "cfg_scale": 5.0,
+      "num_samples": 1,
+      "validation_steps": 50,
+      "use_special_game_feat": false,
+      "special_game_prob": 1.0,
+      "enable_ctxt_null_feat": true,
+      "sampler_method": "euler",
+      "atol": 0.0001,
+      "rtol": 0.0001,
+      "align_ground": true,
+      "ground_offset": 0.0,
+      "skip_smoothing": false,
+      "body_chunk_size": 64,
+      "denoise": 1.0,
+      "transition_frames": 5,
+      "smoothing_sigma": 1.0,
+      "smoothing_window": 11,
+      "force_origin": false,
+      "momentum_guidance_scale": 0.7,
+      "dit_model": [
+        "4",
+        0
+      ],
+      "text_embeds": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "HYMotionSampler",
+    "_meta": {
+      "title": "PARAM · duration / seed"
+    }
+  },
+  "6": {
+    "inputs": {
+      "target_fbx": "output/hymotion_rigged/rigged_character_00001_.fbx",
+      "output_dir": "hymotion_retarget",
+      "filename_prefix": "character_anim",
+      "mapping_file": "",
+      "yaw_offset": 0.0,
+      "neutral_fingers": true,
+      "unique_names": true,
+      "in_place": true,
+      "in_place_x": false,
+      "in_place_y": false,
+      "in_place_z": false,
+      "preserve_position": false,
+      "fps": 30.0,
+      "target_pose_type": "A-Pose",
+      "motion_data": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "HYMotionRetargetFBX",
+    "_meta": {
+      "title": "PARAM · retarget to rigged character FBX"
+    }
+  },
+  "7": {
+    "inputs": {
+      "character_glb": "3d/rigged_character_00001_.glb",
+      "clip_name": "wave",
+      "filename_prefix": "3d/character_animated",
+      "loop": false,
+      "loop_blend_frames": 10,
+      "keep_existing_clips": true,
+      "export_animation_only": true,
+      "filename_prefix_clip": "3d/character_clip",
+      "fps": 30.0,
+      "fbx_path": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "CharacterAnimationExport",
+    "_meta": {
+      "title": "PARAM · clip name / loop / base GLB"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "task": "animation_generate",
+  "generation_id": "test-animation-generate",
+  "prompt": "A person waves their right hand in greeting while standing.",
+  "seed": 42,
+  "duration": 3,
+  "clip_name": "wave",
+  "loop": false,
+  "character_glb_url": "https://storage.example/rigged.glb",
+  "character_fbx_url": "https://storage.example/rigged.fbx"
+}

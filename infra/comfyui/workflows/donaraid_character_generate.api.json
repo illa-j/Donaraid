@@ -1,0 +1,446 @@
+{
+  "2": {
+    "inputs": {
+      "image": "character.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "PARAM · INPUT PHOTO"
+    }
+  },
+  "3": {
+    "inputs": {
+      "bg_removal_name": "birefnet.safetensors"
+    },
+    "class_type": "LoadBackgroundRemovalModel",
+    "_meta": {
+      "title": "Load BiRefNet (matte)"
+    }
+  },
+  "4": {
+    "inputs": {
+      "resolution": 1024,
+      "bg_removal_model": [
+        "3",
+        0
+      ],
+      "image": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "RemoveBackground",
+    "_meta": {
+      "title": "BiRefNet matte"
+    }
+  },
+  "5": {
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "pad_factor": 1.2,
+      "grow_mask": 0,
+      "background": "#FFFFFF",
+      "images": [
+        "2",
+        0
+      ],
+      "masks": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "ImageCropToMask",
+    "_meta": {
+      "title": "Square 1024² on white"
+    }
+  },
+  "6": {
+    "inputs": {
+      "ckpt_name": "hunyuan_3d_v2.1.safetensors"
+    },
+    "class_type": "ImageOnlyCheckpointLoader",
+    "_meta": {
+      "title": "Hunyuan3D 2.1 (hunyuan_3d_v2.1)"
+    }
+  },
+  "7": {
+    "inputs": {
+      "crop": "center",
+      "clip_vision": [
+        "6",
+        1
+      ],
+      "image": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "CLIPVisionEncode",
+    "_meta": {
+      "title": "CLIP Vision encode"
+    }
+  },
+  "8": {
+    "inputs": {
+      "clip_vision_output": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "Hunyuan3Dv2Conditioning",
+    "_meta": {
+      "title": "Hunyuan 3D conditioning"
+    }
+  },
+  "9": {
+    "inputs": {
+      "shift": 1.0,
+      "sampling": "flow",
+      "model": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingAuraFlow",
+    "_meta": {
+      "title": "Model sampling (AuraFlow)"
+    }
+  },
+  "10": {
+    "inputs": {
+      "resolution": 4096,
+      "batch_size": 1
+    },
+    "class_type": "EmptyLatentHunyuan3Dv2",
+    "_meta": {
+      "title": "Hunyuan 3D latent"
+    }
+  },
+  "11": {
+    "inputs": {
+      "seed": 42,
+      "steps": 30,
+      "cfg": 5.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": [
+        "9",
+        0
+      ],
+      "positive": [
+        "8",
+        0
+      ],
+      "negative": [
+        "8",
+        1
+      ],
+      "latent_image": [
+        "10",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "PARAM · SEED shape"
+    }
+  },
+  "12": {
+    "inputs": {
+      "num_chunks": 8000,
+      "octree_resolution": 256,
+      "samples": [
+        "11",
+        0
+      ],
+      "vae": [
+        "6",
+        2
+      ]
+    },
+    "class_type": "VAEDecodeHunyuan3D",
+    "_meta": {
+      "title": "Hunyuan VAE decode (octree 256)"
+    }
+  },
+  "13": {
+    "inputs": {
+      "algorithm": "surface net",
+      "threshold": 0.6,
+      "voxel": [
+        "12",
+        0
+      ]
+    },
+    "class_type": "VoxelToMesh",
+    "_meta": {
+      "title": "Voxel → mesh"
+    }
+  },
+  "14": {
+    "inputs": {
+      "epsilon_rel": 1e-05,
+      "epsilon_abs": 0.0,
+      "mesh": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "WeldVertices",
+    "_meta": {
+      "title": "Weld vertices"
+    }
+  },
+  "15": {
+    "inputs": {
+      "max_perimeter": 0.03,
+      "weld_epsilon_rel": 1e-05,
+      "max_vertices": 16,
+      "fill_chains": false,
+      "mesh": [
+        "14",
+        0
+      ]
+    },
+    "class_type": "FillHoles",
+    "_meta": {
+      "title": "Fill holes"
+    }
+  },
+  "16": {
+    "inputs": {
+      "target_face_count": 48000,
+      "placement_mode": "midpoint",
+      "mesh": [
+        "15",
+        0
+      ]
+    },
+    "class_type": "DecimateMesh",
+    "_meta": {
+      "title": "PARAM · web face budget"
+    }
+  },
+  "17": {
+    "inputs": {
+      "segmenter": "pec",
+      "resolution": 1024,
+      "padding": 2,
+      "weld_distance": 0.0002,
+      "mesh": [
+        "16",
+        0
+      ]
+    },
+    "class_type": "UnwrapMesh",
+    "_meta": {
+      "title": "UV unwrap 1024"
+    }
+  },
+  "18": {
+    "inputs": {
+      "model_name": "hunyuan3d-paintpbr-v2-1.bin"
+    },
+    "class_type": "Hunyuan3DPaintModelLoader",
+    "_meta": {
+      "title": "Paint UNet (PaintPBR v2.1)"
+    }
+  },
+  "19": {
+    "inputs": {
+      "vae_name": "hunyuan3d_paintpbr_v2_1_vae.bin"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Paint VAE (SD 2.1)"
+    }
+  },
+  "20": {
+    "inputs": {
+      "num_views": 6,
+      "resolution": 512,
+      "model": [
+        "18",
+        0
+      ],
+      "vae": [
+        "19",
+        0
+      ],
+      "mesh": [
+        "17",
+        0
+      ],
+      "reference_image": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "Hunyuan3DPaintConditioning",
+    "_meta": {
+      "title": "Paint conditioning (6 views × 512)"
+    }
+  },
+  "21": {
+    "inputs": {
+      "seed": 42,
+      "steps": 15,
+      "cfg": 6.0,
+      "sampler_name": "euler",
+      "scheduler": "sgm_uniform",
+      "denoise": 1.0,
+      "model": [
+        "20",
+        0
+      ],
+      "positive": [
+        "20",
+        1
+      ],
+      "negative": [
+        "20",
+        2
+      ],
+      "latent_image": [
+        "20",
+        3
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "PARAM · SEED paint"
+    }
+  },
+  "22": {
+    "inputs": {
+      "model": [
+        "20",
+        0
+      ],
+      "samples": [
+        "21",
+        0
+      ]
+    },
+    "class_type": "Hunyuan3DPaintSplitLatent",
+    "_meta": {
+      "title": "Split paint latent (albedo / mr)"
+    }
+  },
+  "23": {
+    "inputs": {
+      "samples": [
+        "22",
+        0
+      ],
+      "vae": [
+        "19",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "Decode albedo views"
+    }
+  },
+  "24": {
+    "inputs": {
+      "samples": [
+        "22",
+        1
+      ],
+      "vae": [
+        "19",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "Decode metallic/roughness views"
+    }
+  },
+  "25": {
+    "inputs": {
+      "texture_size": 1024,
+      "bake_exponent": 4.0,
+      "fill_holes": true,
+      "mesh": [
+        "17",
+        0
+      ],
+      "albedo": [
+        "23",
+        0
+      ],
+      "mr": [
+        "24",
+        0
+      ],
+      "cameras": [
+        "20",
+        4
+      ]
+    },
+    "class_type": "Hunyuan3DBakeMultiView",
+    "_meta": {
+      "title": "Bake PBR → albedo + MR 1024²"
+    }
+  },
+  "26": {
+    "inputs": {
+      "crease_angle": 180.0,
+      "mesh": [
+        "25",
+        0
+      ]
+    },
+    "class_type": "MeshSmoothNormals",
+    "_meta": {
+      "title": "Smooth normals (final)"
+    }
+  },
+  "27": {
+    "inputs": {
+      "filename_prefix": "3d/character",
+      "mesh": [
+        "26",
+        0
+      ]
+    },
+    "class_type": "SaveGLB",
+    "_meta": {
+      "title": "PARAM · OUTPUT_L static character"
+    }
+  },
+  "28": {
+    "inputs": {
+      "mode": "texture",
+      "width": 768,
+      "height": 768,
+      "background": "#111111",
+      "mesh": [
+        "26",
+        0
+      ]
+    },
+    "class_type": "RenderMesh",
+    "_meta": {
+      "title": "Render preview (front)"
+    }
+  },
+  "29": {
+    "inputs": {
+      "filename_prefix": "previews/character",
+      "images": [
+        "28",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "PARAM · OUTPUT_L preview"
+    }
+  }
+}

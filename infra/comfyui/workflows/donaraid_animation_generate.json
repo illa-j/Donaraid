@@ -1,0 +1,380 @@
+{
+  "id": "86e7af8a-c391-424d-888e-57b483442a7f",
+  "revision": 0,
+  "last_node_id": 7,
+  "last_link_id": 5,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MarkdownNote",
+      "title": "ABOUT",
+      "pos": [
+        -1250,
+        -760
+      ],
+      "size": [
+        720,
+        340
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "# Donaraid · Animation Generate (HY-Motion 1.0 → named clip merged into character GLB)\n\nThe character is already rigged by `donaraid_character_rig` — no re-rigging per animation.\n**Inputs:** rigged character GLB + its FBX skeleton (from the rig step), motion prompt, duration, seed.\n**Outputs:**\n- `output/3d/character_animated_XXXXX_.glb` — character with the existing clips + new clip named `clip_name` (this is what the Three.js overlay loads)\n- `output/3d/character_clip_XXXXX_.glb` — small animation-only GLB (same clip name, no mesh/textures)\n- `output/3d/character_animated_XXXXX_.json` — metadata: `clip_name`, `duration_ms`, `fps`, `frames`, `loop`, `clips`\n\nPrompt: English, < 60 words, body/limb motion only. For loops set `loop = true` (tail cross-fades into frame 0).\n`in_place = true` removes root travel (good for overlay triggers); disable it for walk/run clips if you want root motion.\n"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "HYMotionTextEncoderLoader",
+      "title": "PARAM · text encoders",
+      "pos": [
+        -1200,
+        -300
+      ],
+      "size": [
+        320,
+        160
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "text_encoder",
+          "type": "HYMOTION_TEXT_ENCODER",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "HYMotionTextEncoderLoader"
+      },
+      "widgets_values": [
+        "clip-vit-large-patch14.safetensors",
+        "Qwen3-8B-Q6_K.gguf",
+        "cuda"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "HYMotionTextEncode",
+      "title": "PARAM · MOTION PROMPT",
+      "pos": [
+        -900,
+        -300
+      ],
+      "size": [
+        320,
+        160
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "text_encoder",
+          "type": "HYMOTION_TEXT_ENCODER",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text_embeds",
+          "type": "HYMOTION_TEXT_EMBEDS",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "HYMotionTextEncode"
+      },
+      "widgets_values": [
+        "A person waves their right hand in greeting while standing."
+      ]
+    },
+    {
+      "id": 4,
+      "type": "HYMotionDiTLoader",
+      "title": "Load HY-Motion 1.0 (Full)",
+      "pos": [
+        -1200,
+        -80
+      ],
+      "size": [
+        320,
+        160
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "dit_model",
+          "type": "HYMOTION_DIT",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "HYMotionDiTLoader"
+      },
+      "widgets_values": [
+        "HY-Motion-1.0",
+        "cuda"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "HYMotionSampler",
+      "title": "PARAM · duration / seed",
+      "pos": [
+        -650,
+        -160
+      ],
+      "size": [
+        320,
+        160
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "dit_model",
+          "type": "HYMOTION_DIT",
+          "link": 2
+        },
+        {
+          "name": "text_embeds",
+          "type": "HYMOTION_TEXT_EMBEDS",
+          "link": 3
+        },
+        {
+          "name": "motion_data",
+          "type": "HYMOTION_DATA",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "first_frame",
+          "type": "HYMOTION_FRAME",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "latent",
+          "type": "LATENT",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "motion_data",
+          "type": "HYMOTION_DATA",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "HYMotionSampler"
+      },
+      "widgets_values": [
+        4.0,
+        42,
+        5.0,
+        1,
+        50,
+        false,
+        1.0,
+        true,
+        "euler",
+        0.0001,
+        0.0001,
+        true,
+        0.0,
+        false,
+        64,
+        1.0,
+        5,
+        1.0,
+        11,
+        false,
+        0.7
+      ]
+    },
+    {
+      "id": 6,
+      "type": "HYMotionRetargetFBX",
+      "title": "PARAM · retarget to rigged character FBX",
+      "pos": [
+        -200,
+        -160
+      ],
+      "size": [
+        320,
+        160
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "motion_data",
+          "type": "HYMOTION_DATA",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fbx_path",
+          "type": "STRING",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "fbx",
+          "type": "FBX",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "HYMotionRetargetFBX"
+      },
+      "widgets_values": [
+        "output/hymotion_rigged/rigged_character_00001_.fbx",
+        "hymotion_retarget",
+        "character_anim",
+        "",
+        0.0,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        30.0,
+        "A-Pose"
+      ]
+    },
+    {
+      "id": 7,
+      "type": "CharacterAnimationExport",
+      "title": "PARAM · clip name / loop / base GLB",
+      "pos": [
+        320,
+        -160
+      ],
+      "size": [
+        360,
+        300
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "fbx_path",
+          "type": "STRING",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "character_glb_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "clip_glb_path",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "metadata_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CharacterAnimationExport"
+      },
+      "widgets_values": [
+        "3d/rigged_character_00001_.glb",
+        "wave",
+        "3d/character_animated",
+        false,
+        10,
+        true,
+        true,
+        "3d/character_clip",
+        30.0
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "HYMOTION_TEXT_ENCODER"
+    ],
+    [
+      2,
+      4,
+      0,
+      5,
+      0,
+      "HYMOTION_DIT"
+    ],
+    [
+      3,
+      3,
+      0,
+      5,
+      1,
+      "HYMOTION_TEXT_EMBEDS"
+    ],
+    [
+      4,
+      5,
+      0,
+      6,
+      0,
+      "HYMOTION_DATA"
+    ],
+    [
+      5,
+      6,
+      0,
+      7,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.55,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

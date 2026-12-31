@@ -1,0 +1,59 @@
+{
+  "2": {
+    "inputs": {
+      "model_file": "3d/character_00001_.glb"
+    },
+    "class_type": "LoadGLBFileFromPath",
+    "_meta": {
+      "title": "PARAM · INPUT static character GLB"
+    }
+  },
+  "3": {
+    "inputs": {
+      "model_name": "skintokens_bf16.safetensors"
+    },
+    "class_type": "SkinTokensModelLoader",
+    "_meta": {
+      "title": "Load SkinTokens"
+    }
+  },
+  "4": {
+    "inputs": {
+      "seed": 7,
+      "num_beams": 10,
+      "top_k": 5,
+      "top_p": 0.95,
+      "temperature": 1.0,
+      "repetition_penalty": 2.0,
+      "use_skeleton": false,
+      "bone_names": "mixamo",
+      "postprocess": false,
+      "skeleton_style": "articulation",
+      "model": [
+        "3",
+        0
+      ],
+      "model_3d": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "SkinTokensGenerator",
+    "_meta": {
+      "title": "PARAM · rig seed / skeleton"
+    }
+  },
+  "5": {
+    "inputs": {
+      "filename_prefix": "3d/rigged_character",
+      "glb": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "RiggedGLBToFBX",
+    "_meta": {
+      "title": "PARAM · OUTPUT_L rigged GLB + FBX"
+    }
+  }
+}

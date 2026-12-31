@@ -1,0 +1,59 @@
+{
+  "base_dir": "/opt/ComfyUI/models",
+  "models": [
+    {
+      "path": "checkpoints/hunyuan_3d_v2.1.safetensors",
+      "size_bytes": 7365943290,
+      "sha256": "5f21e98a6cb99b13b5e224abaee33929570fff7af2b6a0060001559a04ba9d72",
+      "source": "https://huggingface.co/Comfy-Org/Hunyuan-3D-2.1/resolve/main/hunyuan_3d_v2.1.safetensors"
+    },
+    {
+      "path": "diffusion_models/hunyuan3d-paintpbr-v2-1.bin",
+      "size_bytes": 3925293863,
+      "sha256": "675a1b5cd0098b2002637c443946529c03c5cd54427f40245263350feb3dd5b8",
+      "source": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/main/hunyuan3d-paintpbr-v2-1/unet/diffusion_pytorch_model.bin"
+    },
+    {
+      "path": "vae/hunyuan3d_paintpbr_v2_1_vae.bin",
+      "size_bytes": 334707217,
+      "sha256": "1b4889b6b1d4ce7ae320a02dedaeff1780ad77d415ea0d744b476155c6377ddc",
+      "source": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/main/hunyuan3d-paintpbr-v2-1/vae/diffusion_pytorch_model.bin"
+    },
+    {
+      "path": "background_removal/birefnet.safetensors",
+      "size_bytes": 444473596,
+      "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+      "source": "https://huggingface.co/ZhengPeng7/BiRefNet/resolve/main/model.safetensors"
+    },
+    {
+      "path": "checkpoints/skintokens_bf16.safetensors",
+      "size_bytes": 1087942874,
+      "sha256": "64b3b657bc690dfa5677a035ad730519e553b2eb0e631dbe93f69dac547686ee",
+      "source": "https://huggingface.co/Aero-Ex/ComfyUI-SkinToken/resolve/main/checkpoints/skintokens_bf16.safetensors"
+    },
+    {
+      "path": "hymotion/HY-Motion-1.0/latest.ckpt",
+      "size_bytes": 4171703514,
+      "sha256": "4fa91c6085f30c49bccda150b28d6c8d0887dc07e6d5d4ec0055482732635f10",
+      "source": "https://huggingface.co/tencent/HY-Motion-1.0/resolve/main/HY-Motion-1.0/latest.ckpt"
+    },
+    {
+      "path": "hymotion/HY-Motion-1.0/config.yml",
+      "size_bytes": 956,
+      "sha256": "ed90095c0d6a8032520ebdd14a2294adb43a19916dd84d4751e36dcecb5c6427",
+      "source": "https://huggingface.co/tencent/HY-Motion-1.0/resolve/main/HY-Motion-1.0/config.yml"
+    },
+    {
+      "path": "text_encoders/clip-vit-large-patch14.safetensors",
+      "size_bytes": 1710540580,
+      "sha256": "a2bf730a0c7debf160f7a6b50b3aaf3703e7e88ac73de7a314903141db026dcb",
+      "source": "https://huggingface.co/openai/clip-vit-large-patch14/resolve/main/model.safetensors"
+    },
+    {
+      "path": "text_encoders/Qwen3-8B-Q6_K.gguf",
+      "size_bytes": 6725899040,
+      "sha256": "cb042ccd76795a8830d6be6bd4165245847cc68e41797b13bd61aed4c2cfbce6",
+      "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q6_K.gguf"
+    }
+  ]
+}
