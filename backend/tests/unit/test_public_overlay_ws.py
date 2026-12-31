@@ -115,6 +115,7 @@ def test_public_overlay_websocket_snapshot_ping_and_action_ack() -> None:
         websocket.send_text("ping")
         assert websocket.receive_json() == {"type": "pong"}
         assert action_service.acknowledged == [action.id]
+        websocket.close()
 
 
 def test_public_overlay_websocket_rejects_unknown_token() -> None:
