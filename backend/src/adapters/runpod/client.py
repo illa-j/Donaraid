@@ -22,6 +22,8 @@ _STATUS_MAP: dict[str, str] = {
     "CANCELLED": "cancelled",
     "TIMED_OUT": "timed_out",
 }
+_SUBMIT_ATTEMPTS = 3
+_SUBMIT_RETRY_DELAY_SECONDS = 0.1
 
 
 class RunPodGenerationProvider(GenerationProviderInterface):
@@ -57,24 +59,34 @@ class RunPodGenerationProvider(GenerationProviderInterface):
         url: str,
         *,
         json_body: dict[str, object] | None = None,
+        request_timeout: float | None = None,
+        attempts: int = 2,
     ) -> httpx.Response:
         last_error: Exception | None = None
-        for attempt in range(2):
+        for attempt in range(attempts):
+            is_last = attempt == attempts - 1
             try:
                 response = await self._http().request(
                     method,
                     url,
                     headers=self._headers,
                     json=json_body,
+                    timeout=request_timeout
+                    if request_timeout is not None
+                    else self.config.RUNPOD_TIMEOUT_SECONDS,
                 )
-            except httpx.TransportError as exc:
+            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
                 last_error = exc
-                if attempt == 0:
-                    await asyncio.sleep(0.05)
-                    continue
+                if is_last:
+                    raise GenerationProviderError("RunPod request failed") from exc
+                await asyncio.sleep(_SUBMIT_RETRY_DELAY_SECONDS * (attempt + 1))
+                continue
+            except httpx.TransportError as exc:
+                # A read timeout/connection reset can mean the job was already
+                # accepted. Never submit a second job in that ambiguous case.
                 raise GenerationProviderError("RunPod request failed") from exc
-            if response.status_code >= 500 and attempt == 0:
-                await asyncio.sleep(0.05)
+            if response.status_code >= 500 and not is_last:
+                await asyncio.sleep(_SUBMIT_RETRY_DELAY_SECONDS * (attempt + 1))
                 continue
             if response.status_code >= 400:
                 raise GenerationProviderError(
@@ -91,6 +103,8 @@ class RunPodGenerationProvider(GenerationProviderInterface):
             "POST",
             url,
             json_body={"input": {"task": task, **payload}},
+            request_timeout=self.config.RUNPOD_SUBMIT_TIMEOUT_SECONDS,
+            attempts=_SUBMIT_ATTEMPTS,
         )
         try:
             parsed = RunPodSubmitResponse.model_validate_json(response.text)

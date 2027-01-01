@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -80,6 +81,15 @@ class GenerationModel(TimestampMixin, Base):
             name="ck_generations_clip_name_not_empty",
         ),
         Index("ix_generations_status_created", "status", "created_at"),
+        CheckConstraint(
+            "idempotency_key IS NULL OR length(idempotency_key) > 0",
+            name="ck_generations_idempotency_key_not_empty",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "idempotency_key",
+            name="uq_generations_user_idempotency_key",
+        ),
     )
 
     id: Mapped[UUID_PRIMARY_KEY]
@@ -138,6 +148,7 @@ class GenerationModel(TimestampMixin, Base):
     seed: Mapped[BIGINT | None] = mapped_column(nullable=True)
     error: Mapped[STRING_500 | None] = mapped_column(nullable=True)
     completed_at: Mapped[TIMESTAMPTZ | None] = mapped_column(nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     @validates("prompt")
     def validate_prompt(self, key: str, value: str | None) -> str | None:
@@ -199,6 +210,12 @@ class GenerationModel(TimestampMixin, Base):
     def validate_clip_name(self, key: str, value: str | None) -> str | None:
         return validate_clip_name(value, column=key)
 
+    @validates("idempotency_key")
+    def validate_idempotency_key(self, key: str, value: str | None) -> str | None:
+        return TextValidator.validate_text(
+            key, value, min_length=1, max_length=128, allow_none=True
+        )
+
     def to_entity(self) -> Generation:
         return Generation(
             id=self.id,
@@ -225,6 +242,7 @@ class GenerationModel(TimestampMixin, Base):
             completed_at=self.completed_at,
             created_at=self.created_at,
             updated_at=self.updated_at,
+            idempotency_key=self.idempotency_key,
         )
 
     @classmethod
@@ -254,4 +272,5 @@ class GenerationModel(TimestampMixin, Base):
             completed_at=generation.completed_at,
             created_at=generation.created_at,
             updated_at=generation.updated_at,
+            idempotency_key=generation.idempotency_key,
         )

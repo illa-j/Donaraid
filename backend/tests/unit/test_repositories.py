@@ -414,6 +414,7 @@ async def test_generation_repository_lifecycle(db: DatabaseManager) -> None:
     )
 
     assert await generations.find_by_id(character_generation.id) == character_generation
+    assert await generations.find_by_idempotency_key(user.id, "missing") is None
     assert (
         await generations.find_by_id(character_generation.id, for_update=True)
         == character_generation

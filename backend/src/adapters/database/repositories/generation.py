@@ -67,6 +67,22 @@ class GenerationRepository(
                 "Failed to find generation by RunPod job id", cause=e
             ) from e
 
+    async def find_by_idempotency_key(
+        self, user_id: UUID, idempotency_key: str
+    ) -> Generation | None:
+        try:
+            model = await self.db.scalar(
+                select(GenerationModel).where(
+                    GenerationModel.user_id == user_id,
+                    GenerationModel.idempotency_key == idempotency_key,
+                )
+            )
+            return model.to_entity() if model else None
+        except SQLAlchemyError as e:
+            raise DatabaseError(
+                "Failed to find generation by idempotency key", cause=e
+            ) from e
+
     async def list_by_user(
         self,
         user_id: UUID,

@@ -23,6 +23,7 @@ from adapters.api.routes.generation import (
     router as generation_router,
     user_router as generation_user_router,
 )
+from adapters.api.routes.generation_result import router as generation_internal_router
 from adapters.api.routes.generation_webhook import router as webhook_router
 from adapters.api.routes.live_channel import (
     router as live_channel_router,
@@ -44,7 +45,6 @@ from adapters.api.routes.overlay import (
 from adapters.api.routes.payment import router as payment_router
 from adapters.api.routes.public import router as public_router
 from adapters.api.routes.transaction import router as transaction_router
-from adapters.api.routes.uploads import router as uploads_router
 from adapters.api.routes.user import router as user_router
 from adapters.api.routes.wallet import router as wallet_router
 
@@ -60,6 +60,7 @@ __all__ = [
     "create_read_only_crud_router",
     "create_user_crud_router",
     "domain_error_to_http",
+    "generation_internal_router",
     "generation_options_router",
     "generation_router",
     "generation_user_router",
@@ -75,7 +76,6 @@ __all__ = [
     "payment_router",
     "public_router",
     "transaction_router",
-    "uploads_router",
     "user_router",
     "wallet_router",
     "webhook_router",

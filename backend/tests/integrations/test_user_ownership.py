@@ -12,6 +12,7 @@ async def test_user_crud_is_scoped_to_owner(
     create_character,
     create_animation,
     create_live_setup,
+    create_character_generation,
     fund_user,
 ) -> None:
     alice_cookies, alice_id = await login_user(1201, "Alice")
@@ -39,18 +40,9 @@ async def test_user_crud_is_scoped_to_owner(
     )
     assert alice_collection_response.status_code == 201
     alice_collection = alice_collection_response.json()
-    alice_generation_response = await client.post(
-        f"{API_PREFIX}/users/me/generations",
-        cookies=alice_cookies,
-        json={
-            "type": "character",
-            "provider": "hunyuan",
-            "prompt": "Alice hero",
-            "input_image_url": "https://cdn.example/reference.png",
-        },
+    alice_generation = await create_character_generation(
+        alice_cookies, prompt="Alice hero"
     )
-    assert alice_generation_response.status_code == 201
-    alice_generation = alice_generation_response.json()
     assert alice_generation["user_id"] == alice_id
     (
         alice_channel,

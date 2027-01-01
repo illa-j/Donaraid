@@ -17,6 +17,11 @@ class GenerationRepositoryInterface(UserOwnedRepositoryInterface[Generation]):
     async def find_by_runpod_job_id(self, runpod_job_id: str) -> Generation | None: ...
 
     @abstractmethod
+    async def find_by_idempotency_key(
+        self, user_id: UUID, idempotency_key: str
+    ) -> Generation | None: ...
+
+    @abstractmethod
     async def list_by_user(
         self,
         user_id: UUID,

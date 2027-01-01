@@ -1,49 +1,36 @@
-from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
+import io
+import json
 from uuid import UUID
 
 import httpx
 from fastapi import FastAPI
+from PIL import Image
 
-from adapters.api.dependencies import get_generation_pipeline_service
-from adapters.api.dependencies.storage import get_object_storage
+from adapters.api.dependencies import (
+    get_generation_pipeline_service,
+    get_generation_result_signer,
+)
 from adapters.api.main import API_PREFIX
 from adapters.database import DatabaseManager
-from adapters.database.repositories import GenerationRepository
+from adapters.database.repositories import CharacterRepository, GenerationRepository
 from adapters.settings import settings
 from domain.enums import GenerationStatus
-from domain.exceptions import StorageError, ValidationError
-from ports.services import ObjectStorageInterface, PresignedUpload
+from tests.integrations.conftest import FakeObjectStorage
 
 
-class FakeObjectStorage(ObjectStorageInterface):
-    def __init__(self) -> None:
-        self.error: Exception | None = None
-        self.upload_key: str | None = None
+def image_bytes(fmt: str = "PNG", size: tuple[int, int] = (128, 128)) -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", size, color=(20, 100, 200)).save(output, format=fmt)
+    return output.getvalue()
 
-    async def presign_upload(
-        self, *, key: str, content_type: str, size_bytes: int
-    ) -> PresignedUpload:
-        self.upload_key = key
-        if self.error is not None:
-            raise self.error
-        return PresignedUpload(
-            upload_url=f"https://storage.test/upload/{key}",
-            method="PUT",
-            headers={"Content-Type": content_type},
-            key=key,
-            public_url=f"https://cdn.test/{key}",
-            expires_at=datetime.now(UTC) + timedelta(minutes=5),
-        )
 
-    async def presign_download(self, key: str) -> str:
-        return f"https://storage.test/download/{key}"
-
-    async def delete_prefix(self, prefix: str) -> int:
-        return 0
-
-    def public_url(self, key: str) -> str:
-        return f"https://cdn.test/{key}"
+def character_form(**overrides: str) -> dict[str, str]:
+    data = {
+        "provider": "hunyuan",
+        "prompt": "A mint moon robot",
+    }
+    data.update(overrides)
+    return data
 
 
 async def test_generation_options_endpoint(
@@ -78,65 +65,142 @@ async def test_generation_options_endpoint(
         f"{API_PREFIX}/users/me/generations/{{generation_id}}/cancel"
         not in openapi["paths"]
     )
+    assert f"{API_PREFIX}/uploads/presign" not in openapi["paths"]
+    character_path = openapi["paths"][f"{API_PREFIX}/users/me/generations/character"][
+        "post"
+    ]
+    assert "multipart/form-data" in character_path["requestBody"]["content"]
 
 
-async def test_upload_presign_and_validation(
-    app: FastAPI, client: httpx.AsyncClient, login_user
+async def test_character_multipart_generation_and_idempotency(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    login_user,
+    fund_user,
+    generation_input_buffer,
+    generation_dispatch_queue,
+    monkeypatch,
 ) -> None:
-    cookies, user_id = await login_user(8901, "Uploader")
-    storage = FakeObjectStorage()
-    app.dependency_overrides[get_object_storage] = lambda: storage
-    try:
-        response = await client.post(
-            f"{API_PREFIX}/uploads/presign",
-            cookies=cookies,
-            json={"content_type": "image/png", "size_bytes": 1234},
-        )
-        assert response.status_code == 201, response.text
-        body = response.json()
-        assert body["method"] == "PUT"
-        assert body["headers"] == {"Content-Type": "image/png"}
-        assert body["upload_url"].startswith("https://storage.test/upload/")
-        assert body["public_url"].startswith("https://cdn.test/users/")
-        assert storage.upload_key is not None
-        assert storage.upload_key.startswith(f"users/{user_id}/uploads/")
-        assert storage.upload_key.endswith(".png")
-        assert body["key"] == storage.upload_key
+    del app
+    cookies, user_id = await login_user(8902, "Creator")
+    await fund_user(user_id, 200)
+    photo = image_bytes("PNG")
+    response = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        cookies=cookies,
+        data=character_form(),
+        files={"image": ("photo.png", photo, "image/png")},
+        headers={"Idempotency-Key": "char-idem-1"},
+    )
+    assert response.status_code == 201, response.text
+    generation = response.json()
+    assert generation["provider"] == "hunyuan"
+    assert generation["credits_spent"] == 40
+    assert generation["status"] == "pending"
+    assert generation["progress"] == 0
+    assert generation["input_image_url"] is None
+    assert generation["duration_seconds"] is None
+    assert generation["result"] is None
+    assert generation["clip_name"] is None
+    assert generation["is_loop"] is None
+    assert generation["stage"] is None
+    assert generation["seed"] is not None
+    assert UUID(generation["id"]) in generation_input_buffer.items
+    stored_input = generation_input_buffer.items[UUID(generation["id"])]
+    assert stored_input.image_mime == "image/jpeg"
+    assert stored_input.size_bytes > 0
+    assert generation_input_buffer.ttls[UUID(generation["id"])] == (
+        settings.GENERATION_SETTINGS.GENERATION_INPUT_TTL_SECONDS
+    )
+    assert generation_dispatch_queue.ids == [UUID(generation["id"])]
 
-        storage.error = StorageError("Object storage unavailable")
-        invalid = await client.post(
-            f"{API_PREFIX}/uploads/presign",
-            cookies=cookies,
-            json={"content_type": "image/webp", "size_bytes": 10},
-        )
-        assert invalid.status_code == 502
-        storage.error = ValidationError("content_type", "Bad content type")
+    repeated = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        cookies=cookies,
+        data=character_form(),
+        files={"image": ("photo.png", photo, "image/png")},
+        headers={"Idempotency-Key": "char-idem-1"},
+    )
+    assert repeated.status_code == 201, repeated.text
+    assert repeated.json()["id"] == generation["id"]
+    wallet = await client.get(f"{API_PREFIX}/users/me/wallet", cookies=cookies)
+    assert wallet.json()["balance"] == 160
+    assert len(generation_dispatch_queue.ids) == 2
+
+    for data, files in (
+        (
+            character_form(provider="hy3d36"),
+            {"image": ("photo.png", photo, "image/png")},
+        ),
+        (
+            character_form(provider="hymotion"),
+            {"image": ("photo.png", photo, "image/png")},
+        ),
+        (character_form(prompt="   "), {"image": ("photo.png", photo, "image/png")}),
+        (character_form(), {"image": ("photo.png", b"not-image", "image/png")}),
+        (character_form(), None),
+    ):
         bad = await client.post(
-            f"{API_PREFIX}/uploads/presign",
+            f"{API_PREFIX}/users/me/generations/character",
             cookies=cookies,
-            json={"content_type": "image/jpeg", "size_bytes": 10},
+            data=data,
+            files=files,
         )
-        assert bad.status_code == 422
+        assert bad.status_code == 422, (data, bad.text)
 
-        for payload in (
-            {"content_type": "image/gif", "size_bytes": 10},
-            {"content_type": "image/png", "size_bytes": 0},
-            {"content_type": "image/png", "size_bytes": 10 * 1024 * 1024 + 1},
-        ):
-            bad = await client.post(
-                f"{API_PREFIX}/uploads/presign",
-                cookies=cookies,
-                json=payload,
-            )
-            assert bad.status_code == 422
+    anonymous = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        data=character_form(),
+        files={"image": ("photo.png", photo, "image/png")},
+    )
+    assert anonymous.status_code == 401
 
-        anonymous = await client.post(
-            f"{API_PREFIX}/uploads/presign",
-            json={"content_type": "image/png", "size_bytes": 10},
-        )
-        assert anonymous.status_code == 401
-    finally:
-        app.dependency_overrides.pop(get_object_storage, None)
+    old_json = await client.post(
+        f"{API_PREFIX}/users/me/generations",
+        cookies=cookies,
+        json={
+            "type": "character",
+            "provider": "hunyuan",
+            "prompt": "Hero",
+            "input_image_url": "https://cdn.test/users/u/ref.png",
+        },
+    )
+    assert old_json.status_code == 422
+
+    monkeypatch.setattr(settings.GENERATION_SETTINGS, "GENERATION_IMAGE_MAX_BYTES", 10)
+    too_large = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        cookies=cookies,
+        data=character_form(),
+        files={"image": ("photo.png", photo, "image/png")},
+    )
+    assert too_large.status_code == 422
+    monkeypatch.setattr(
+        settings.GENERATION_SETTINGS,
+        "GENERATION_IMAGE_MAX_BYTES",
+        10 * 1024 * 1024,
+    )
+
+    poor_cookies, _ = await login_user(8904, "Poor")
+    insufficient = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        cookies=poor_cookies,
+        data=character_form(),
+        files={"image": ("photo.png", photo, "image/png")},
+    )
+    assert insufficient.status_code == 400
+    assert "Not enough credits" in insufficient.json()["detail"]
+
+    # A queue outage does not lose the generation; cron dispatch picks it up.
+    generation_dispatch_queue.fail = True
+    queued_failure = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        cookies=cookies,
+        data=character_form(),
+        files={"image": ("photo.png", photo, "image/png")},
+    )
+    assert queued_failure.status_code == 201
+    generation_dispatch_queue.fail = False
 
 
 async def test_generation_create_list_and_retry(
@@ -146,27 +210,32 @@ async def test_generation_create_list_and_retry(
     create_character,
     db: DatabaseManager,
 ) -> None:
-    cookies, user_id = await login_user(8902, "Creator")
+    cookies, user_id = await login_user(8903, "Creator")
     await fund_user(user_id, 200)
-    payload = {
-        "type": "character",
-        "provider": "hunyuan",
-        "prompt": "A mint moon robot",
-        "input_image_url": "https://cdn.test/users/u/ref.png",
+    rigged = await create_character(cookies, name="Rigged", is_rigged=True)
+    animation_payload = {
+        "type": "animation",
+        "character_id": rigged["id"],
+        "prompt": "Wave hello",
+        "duration_seconds": 3,
+        "clip_name": "wave_hello",
+        "is_loop": False,
     }
     created = await client.post(
-        f"{API_PREFIX}/users/me/generations", cookies=cookies, json=payload
+        f"{API_PREFIX}/users/me/generations",
+        cookies=cookies,
+        json=animation_payload,
     )
     assert created.status_code == 201, created.text
     generation = created.json()
-    assert generation["provider"] == "hunyuan"
-    assert generation["credits_spent"] == 40
+    assert generation["provider"] == "hymotion"
+    assert generation["clip_name"] == "wave_hello"
+    assert generation["is_loop"] is False
+    assert generation["duration_seconds"] == 3
+    assert generation["credits_spent"] == 25
     assert generation["status"] == "pending"
     assert generation["progress"] == 0
-    assert generation["duration_seconds"] is None
     assert generation["result"] is None
-    assert generation["clip_name"] is None
-    assert generation["is_loop"] is None
     assert generation["stage"] is None
 
     listed = await client.get(f"{API_PREFIX}/users/me/generations", cookies=cookies)
@@ -187,7 +256,7 @@ async def test_generation_create_list_and_retry(
     )
     assert cancelled.status_code == 404
     wallet = await client.get(f"{API_PREFIX}/users/me/wallet", cookies=cookies)
-    assert wallet.json()["balance"] == 160
+    assert wallet.json()["balance"] == 175
 
     failed = await GenerationRepository(db).finish(
         UUID(generation["id"]), GenerationStatus.FAILED, error="failed"
@@ -201,9 +270,9 @@ async def test_generation_create_list_and_retry(
     assert retried.status_code == 201, retried.text
     assert retried.json()["status"] == "pending"
     assert retried.json()["id"] != generation["id"]
-    assert retried.json()["provider"] == "hunyuan"
+    assert retried.json()["provider"] == "hymotion"
     wallet = await client.get(f"{API_PREFIX}/users/me/wallet", cookies=cookies)
-    assert wallet.json()["balance"] == 120
+    assert wallet.json()["balance"] == 150
 
     active_retry = await client.post(
         f"{API_PREFIX}/users/me/generations/{retried.json()['id']}/retry",
@@ -211,42 +280,14 @@ async def test_generation_create_list_and_retry(
     )
     assert active_retry.status_code == 409
 
-    poor_cookies, _ = await login_user(8904, "Poor")
-    insufficient = await client.post(
-        f"{API_PREFIX}/users/me/generations",
-        cookies=poor_cookies,
-        json=payload,
-    )
-    assert insufficient.status_code == 400
-    assert "Not enough credits" in insufficient.json()["detail"]
-
     for invalid in (
-        {"type": "character", "provider": "hunyuan", "prompt": "x"},
-        {
-            "type": "character",
-            "provider": "hunyuan",
-            "prompt": "x",
-            "input_image_url": "ftp://bad",
-        },
-        {
-            "type": "character",
-            "provider": "other",
-            "prompt": "x",
-            "input_image_url": "https://cdn.test/ref.png",
-        },
-        {
-            "type": "character",
-            "provider": "hy3d36",
-            "prompt": "x",
-            "input_image_url": "https://cdn.test/ref.png",
-        },
-        {
-            "type": "character",
-            "provider": "hunyuan",
-            "prompt": "x",
-            "input_image_url": "https://cdn.test/ref.png",
-            "clip_name": "wave",
-        },
+        {"type": "animation", "prompt": "x"},
+        {**animation_payload, "duration_seconds": 1},
+        {**animation_payload, "duration_seconds": 11},
+        {**animation_payload, "clip_name": "Bad Name"},
+        {**animation_payload, "prompt": ""},
+        {**animation_payload, "provider": "hunyuan"},
+        {**animation_payload, "type": "character"},
     ):
         response = await client.post(
             f"{API_PREFIX}/users/me/generations", cookies=cookies, json=invalid
@@ -254,59 +295,16 @@ async def test_generation_create_list_and_retry(
         assert response.status_code == 422, (invalid, response.text)
 
     unrigged = await create_character(cookies, name="Flat")
-    animation_payload = {
-        "type": "animation",
-        "character_id": unrigged["id"],
-        "prompt": "Wave hello",
-        "duration_seconds": 3,
-        "clip_name": "wave_hello",
-        "is_loop": False,
-    }
     unrigged_response = await client.post(
         f"{API_PREFIX}/users/me/generations",
         cookies=cookies,
-        json=animation_payload,
+        json={**animation_payload, "character_id": unrigged["id"]},
     )
     assert unrigged_response.status_code == 422
     assert "rigged" in unrigged_response.json()["detail"]
 
-    rigged = await create_character(cookies, name="Rigged", is_rigged=True)
-    await fund_user(user_id, 25)
-    animation_payload["character_id"] = rigged["id"]
-    animation = await client.post(
-        f"{API_PREFIX}/users/me/generations",
-        cookies=cookies,
-        json=animation_payload,
-    )
-    assert animation.status_code == 201, animation.text
-    body = animation.json()
-    assert body["provider"] == "hymotion"
-    assert body["clip_name"] == "wave_hello"
-    assert body["is_loop"] is False
-    assert body["duration_seconds"] == 3
-    assert body["credits_spent"] == 25
-
-    for field, value in (
-        ("duration_seconds", 1),
-        ("duration_seconds", 11),
-        ("clip_name", "Bad Name"),
-        ("prompt", ""),
-    ):
-        bad_animation = await client.post(
-            f"{API_PREFIX}/users/me/generations",
-            cookies=cookies,
-            json={**animation_payload, field: value},
-        )
-        assert bad_animation.status_code == 422
-    bad_provider = await client.post(
-        f"{API_PREFIX}/users/me/generations",
-        cookies=cookies,
-        json={**animation_payload, "provider": "hunyuan"},
-    )
-    assert bad_provider.status_code == 422
-
     # Foreign generation IDs are not visible for reads or retry.
-    other_cookies, _ = await login_user(8903, "Other")
+    other_cookies, _ = await login_user(8905, "Other")
     assert (
         await client.get(
             f"{API_PREFIX}/users/me/generations/{generation['id']}",
@@ -321,11 +319,150 @@ async def test_generation_create_list_and_retry(
     ).status_code == 404
 
 
+async def test_character_retry_requires_new_photo(
+    client: httpx.AsyncClient,
+    login_user,
+    fund_user,
+    db: DatabaseManager,
+) -> None:
+    cookies, user_id = await login_user(8906, "Retry")
+    await fund_user(user_id, 100)
+    created = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        cookies=cookies,
+        data=character_form(),
+        files={"image": ("photo.png", image_bytes(), "image/png")},
+    )
+    assert created.status_code == 201
+    assert (
+        await GenerationRepository(db).finish(
+            UUID(created.json()["id"]), GenerationStatus.FAILED, error="failed"
+        )
+        is True
+    )
+    await db.commit()
+    retried = await client.post(
+        f"{API_PREFIX}/users/me/generations/{created.json()['id']}/retry",
+        cookies=cookies,
+    )
+    assert retried.status_code == 422
+    assert "new photo" in retried.json()["detail"].lower()
+
+
+async def test_internal_result_upload_endpoint(
+    client: httpx.AsyncClient,
+    login_user,
+    fund_user,
+    db: DatabaseManager,
+    fake_object_storage: FakeObjectStorage,
+) -> None:
+    cookies, user_id = await login_user(8907, "Uploader")
+    await fund_user(user_id, 100)
+    created = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        cookies=cookies,
+        data=character_form(),
+        files={"image": ("photo.png", image_bytes(), "image/png")},
+    )
+    assert created.status_code == 201
+    generation_id = UUID(created.json()["id"])
+    signer = get_generation_result_signer()
+    token = signer.create_token(generation_id)
+    glb = b"glTF" + b"\x00" * 16
+    png = image_bytes()
+    meta = {
+        "rig": {"ok": True, "seed": 7, "error": None},
+        "clips": ["idle"],
+        "duration_ms": 1000,
+        "metadata": {"duration_ms": 1000},
+    }
+
+    unauthorized = await client.post(
+        f"{API_PREFIX}/internal/generations/{generation_id}/result",
+        data={"result": "{}"},
+        files={"model_glb": ("model.glb", glb, "model/gltf-binary")},
+    )
+    assert unauthorized.status_code == 401
+
+    bad_token = await client.post(
+        f"{API_PREFIX}/internal/generations/{generation_id}/result",
+        headers={"X-Result-Token": "bad"},
+        data={"result": "{}"},
+        files={"model_glb": ("model.glb", glb, "model/gltf-binary")},
+    )
+    assert bad_token.status_code == 401
+
+    bad_meta = await client.post(
+        f"{API_PREFIX}/internal/generations/{generation_id}/result",
+        headers={"X-Result-Token": token},
+        data={"result": "not-json"},
+        files={"model_glb": ("model.glb", glb, "model/gltf-binary")},
+    )
+    assert bad_meta.status_code == 422
+
+    bad_artifact = await client.post(
+        f"{API_PREFIX}/internal/generations/{generation_id}/result",
+        headers={"X-Result-Token": token},
+        data={"result": "{}"},
+        files={"model_glb": ("model.glb", b"not-glb", "model/gltf-binary")},
+    )
+    assert bad_artifact.status_code == 422
+
+    processed = await client.post(
+        f"{API_PREFIX}/internal/generations/{generation_id}/result",
+        headers={"Authorization": f"Bearer {token}"},
+        data={"result": json.dumps(meta)},
+        files={
+            "model_glb": ("model.glb", glb, "model/gltf-binary"),
+            "preview_png": ("preview.png", png, "image/png"),
+        },
+    )
+    assert processed.status_code == 200, processed.text
+    assert processed.json() == {
+        "status": "processed",
+        "generation_id": str(generation_id),
+    }
+    detail = await client.get(
+        f"{API_PREFIX}/users/me/generations/{generation_id}", cookies=cookies
+    )
+    assert detail.status_code == 200
+    assert detail.json()["status"] == "completed"
+    character = await CharacterRepository(db).get_by_id(
+        UUID(detail.json()["character_id"])
+    )
+    assert character is not None
+    assert character.model_url == (
+        f"https://cdn.test/generations/{generation_id}/model.glb"
+    )
+    assert character.preview_url == (
+        f"https://cdn.test/generations/{generation_id}/preview.png"
+    )
+    assert f"generations/{generation_id}/model.glb" in fake_object_storage.objects
+
+    repeated = await client.post(
+        f"{API_PREFIX}/internal/generations/{generation_id}/result",
+        headers={"X-Result-Token": token},
+        data={"result": json.dumps(meta)},
+        files={"model_glb": ("model.glb", glb, "model/gltf-binary")},
+    )
+    assert repeated.status_code == 200
+
+    other_generation = await client.post(
+        f"{API_PREFIX}/users/me/generations/character",
+        cookies=cookies,
+        data=character_form(),
+        files={"image": ("photo.png", image_bytes(), "image/png")},
+    )
+    assert other_generation.status_code == 201
+
+
 async def test_runpod_webhook_validation_and_dispatch(
     app: FastAPI,
     client: httpx.AsyncClient,
     monkeypatch,
 ) -> None:
+    from unittest.mock import AsyncMock
+
     service = AsyncMock()
     service.sync_job.return_value = object()
     app.dependency_overrides[get_generation_pipeline_service] = lambda: service

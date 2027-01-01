@@ -9,6 +9,7 @@ async def test_user_can_update_and_delete_own_resources(
     create_character,
     create_animation,
     create_live_setup,
+    create_character_generation,
     fund_user,
 ) -> None:
     cookies, user_id = await login_user(1801, "Alice")
@@ -21,20 +22,10 @@ async def test_user_can_update_and_delete_own_resources(
         json={"name": "Favorites"},
     )
     assert collection.status_code == 201
-    generation = await client.post(
-        f"{API_PREFIX}/users/me/generations",
-        cookies=cookies,
-        json={
-            "type": "character",
-            "provider": "hunyuan",
-            "prompt": "Hero",
-            "input_image_url": "https://cdn.example/reference.png",
-        },
-    )
-    assert generation.status_code == 201
+    generation = await create_character_generation(cookies)
     assert (
         await client.get(
-            f"{API_PREFIX}/users/me/generations/{generation.json()['id']}",
+            f"{API_PREFIX}/users/me/generations/{generation['id']}",
             cookies=cookies,
         )
     ).status_code == 200

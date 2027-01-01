@@ -1,5 +1,6 @@
 from adapters.settings import BaseAppSettings
 from domain.enums import GenerationProvider
+from domain.generation_image_policy import MAX_GENERATION_IMAGE_BYTES
 from domain.services.generation_policy import (
     GenerationPolicy,
     GenerationProviderPolicy,
@@ -19,8 +20,18 @@ class GenerationSettings(BaseAppSettings):
     RUNPOD_API_BASE: str = "https://api.runpod.ai/v2"
     RUNPOD_WEBHOOK_SECRET: str = ""
     RUNPOD_TIMEOUT_SECONDS: int = 900
+    RUNPOD_SUBMIT_TIMEOUT_SECONDS: int = 30
     RUNPOD_POLL_INTERVAL_SECONDS: int = 2
     GENERATION_STALE_SECONDS: int = 1800
+
+    GENERATION_INPUT_TTL_SECONDS: int = 1800
+    GENERATION_IMAGE_MAX_BYTES: int = MAX_GENERATION_IMAGE_BYTES
+    GENERATION_RESULT_UPLOAD_BASE_URL: str = "http://localhost:8000"
+    GENERATION_RESULT_TOKEN_SECRET: str = ""
+    GENERATION_RESULT_TOKEN_TTL_SECONDS: int = 7200
+    GENERATION_RESULT_MAX_FILE_BYTES: int = 50 * 1024 * 1024
+    GENERATION_RESULT_MAX_TOTAL_BYTES: int = 100 * 1024 * 1024
+    GENERATION_MAX_INLINE_ASSET_BYTES: int = 25 * 1024 * 1024
 
     CHARACTER_HUNYUAN_COST_CREDITS: int = 40
     ANIMATION_COST_CREDITS: int = 25

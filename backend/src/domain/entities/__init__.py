@@ -2,7 +2,12 @@ from domain.entities.admin import Admin
 from domain.entities.animation import Animation
 from domain.entities.character import Character
 from domain.entities.collection import Collection
-from domain.entities.generation import Generation, GenerationDraft
+from domain.entities.generation import (
+    Generation,
+    GenerationDraft,
+    GenerationImageInput,
+    GenerationResultUpload,
+)
 from domain.entities.live_channel import LiveChannel
 from domain.entities.live_event import (
     IncomingLiveEvent,
@@ -37,6 +42,8 @@ __all__ = [
     "Collection",
     "Generation",
     "GenerationDraft",
+    "GenerationImageInput",
+    "GenerationResultUpload",
     "GoogleAccountData",
     "IncomingLiveEvent",
     "LiveChannel",

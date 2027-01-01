@@ -13,9 +13,16 @@ from ports.services.auth_providers import (
 from ports.services.character import CharacterServiceInterface
 from ports.services.collection import CollectionServiceInterface
 from ports.services.generation import GenerationServiceInterface
+from ports.services.generation_dispatch import GenerationDispatchQueueInterface
+from ports.services.generation_input import GenerationInputBufferInterface
 from ports.services.generation_provider import (
     GenerationProviderInterface,
     ProviderJobStatus,
+)
+from ports.services.generation_result import GenerationResultSignerInterface
+from ports.services.image_processing import (
+    GenerationImageProcessorInterface,
+    NormalizedImage,
 )
 from ports.services.live_channel import LiveChannelServiceInterface
 from ports.services.live_event import LiveEventServiceInterface
@@ -23,7 +30,7 @@ from ports.services.live_trigger import LiveTriggerServiceInterface
 from ports.services.maintenance import MaintenanceServiceInterface
 from ports.services.object_storage import (
     ObjectStorageInterface,
-    PresignedUpload,
+    StoredObject,
 )
 from ports.services.overlay import OverlayServiceInterface
 from ports.services.overlay_action import OverlayActionServiceInterface
@@ -33,7 +40,6 @@ from ports.services.payment import PaymentServiceInterface
 from ports.services.payment_queue import PaymentResultQueueInterface
 from ports.services.payments import PaymentProviderInterface
 from ports.services.transaction import TransactionServiceInterface
-from ports.services.upload import UploadServiceInterface
 from ports.services.user import UserServiceInterface
 from ports.services.wallet import WalletServiceInterface
 
@@ -43,13 +49,18 @@ __all__ = [
     "CharacterServiceInterface",
     "CollectionServiceInterface",
     "CrudServiceInterface",
+    "GenerationDispatchQueueInterface",
+    "GenerationImageProcessorInterface",
+    "GenerationInputBufferInterface",
     "GenerationProviderInterface",
+    "GenerationResultSignerInterface",
     "GenerationServiceInterface",
     "GoogleAuthVerifierInterface",
     "LiveChannelServiceInterface",
     "LiveEventServiceInterface",
     "LiveTriggerServiceInterface",
     "MaintenanceServiceInterface",
+    "NormalizedImage",
     "ObjectStorageInterface",
     "OverlayActionNotifierInterface",
     "OverlayActionServiceInterface",
@@ -58,12 +69,11 @@ __all__ = [
     "PaymentProviderInterface",
     "PaymentResultQueueInterface",
     "PaymentServiceInterface",
-    "PresignedUpload",
     "ProviderJobStatus",
     "ReadOnlyCrudServiceInterface",
+    "StoredObject",
     "TelegramAuthVerifierInterface",
     "TransactionServiceInterface",
-    "UploadServiceInterface",
     "UserOwnedServiceInterface",
     "UserServiceInterface",
     "WalletServiceInterface",

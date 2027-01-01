@@ -10,6 +10,10 @@ from adapters.api.dependencies import (
     get_payment_provider,
     get_telegram_verifier,
 )
+from adapters.api.dependencies.generation import (
+    get_generation_input_buffer,
+    get_generation_result_signer,
+)
 from adapters.api.dependencies.live import get_overlay_notifier
 from adapters.api.dependencies.providers import get_generation_provider
 from adapters.api.dependencies.storage import get_object_storage
@@ -50,14 +54,15 @@ from domain.services import (
     TransactionService,
 )
 from domain.services.generation_pipeline import GenerationPipelineService
-from domain.services.upload import UploadService
 from ports.security import PasswordHasherInterface
 from ports.services import (
     AdminServiceInterface,
     AnimationServiceInterface,
     CharacterServiceInterface,
     CollectionServiceInterface,
+    GenerationInputBufferInterface,
     GenerationProviderInterface,
+    GenerationResultSignerInterface,
     GenerationServiceInterface,
     GoogleAuthVerifierInterface,
     LiveChannelServiceInterface,
@@ -71,7 +76,6 @@ from ports.services import (
     PaymentServiceInterface,
     TelegramAuthVerifierInterface,
     TransactionServiceInterface,
-    UploadServiceInterface,
     UserServiceInterface,
     WalletServiceInterface,
 )
@@ -135,7 +139,15 @@ def get_generation_pipeline_service(
     generation_provider: Annotated[
         GenerationProviderInterface, Depends(get_generation_provider)
     ],
+    input_buffer: Annotated[
+        GenerationInputBufferInterface, Depends(get_generation_input_buffer)
+    ],
+    storage: Annotated[ObjectStorageInterface, Depends(get_object_storage)],
+    result_signer: Annotated[
+        GenerationResultSignerInterface, Depends(get_generation_result_signer)
+    ],
 ) -> GenerationPipelineService:
+    generation_settings = settings.GENERATION_SETTINGS
     return GenerationPipelineService(
         GenerationRepository(db),
         CharacterRepository(db),
@@ -143,7 +155,15 @@ def get_generation_pipeline_service(
         WalletRepository(db),
         generation_provider,
         db,
-        policy=settings.GENERATION_SETTINGS.policy(),
+        policy=generation_settings.policy(),
+        input_buffer=input_buffer,
+        storage=storage,
+        result_signer=result_signer,
+        result_upload_base_url=generation_settings.GENERATION_RESULT_UPLOAD_BASE_URL,
+        input_ttl_seconds=generation_settings.GENERATION_INPUT_TTL_SECONDS,
+        max_inline_asset_bytes=generation_settings.GENERATION_MAX_INLINE_ASSET_BYTES,
+        max_result_file_bytes=generation_settings.GENERATION_RESULT_MAX_FILE_BYTES,
+        max_result_total_bytes=generation_settings.GENERATION_RESULT_MAX_TOTAL_BYTES,
     )
 
 
@@ -201,13 +221,4 @@ def get_live_event_service(
         OverlayActionRepository(db),
         db,
         notifier,
-    )
-
-
-def get_upload_service(
-    storage: Annotated[ObjectStorageInterface, Depends(get_object_storage)],
-) -> UploadServiceInterface:
-    return UploadService(
-        storage,
-        max_bytes=settings.STORAGE_SETTINGS.S3_MAX_UPLOAD_BYTES,
     )

@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, Field
 
 from adapters.schemas.common.base import ApiSchema, PartialUpdateSchema
 from adapters.schemas.common.fields import (
@@ -20,27 +20,6 @@ from domain.validators.generation import (
     DEFAULT_MAX_PROMPT_LENGTH,
     DEFAULT_MIN_DURATION_SECONDS,
 )
-
-
-class CharacterGenerationCreateSchema(ApiSchema):
-    type: Literal[GenerationType.CHARACTER]
-    provider: GenerationProvider
-    prompt: str = Field(min_length=1, max_length=DEFAULT_MAX_PROMPT_LENGTH)
-    input_image_url: UrlField
-
-    @model_validator(mode="after")
-    def validate_provider(self) -> CharacterGenerationCreateSchema:
-        if self.provider is not GenerationProvider.HUNYUAN:
-            raise ValueError("provider must be hunyuan")
-        return self
-
-    def to_draft(self) -> GenerationDraft:
-        return GenerationDraft(
-            type=GenerationType.CHARACTER,
-            provider=self.provider.value,
-            prompt=self.prompt,
-            input_image_url=self.input_image_url,
-        )
 
 
 class AnimationGenerationCreateSchema(ApiSchema):
@@ -62,12 +41,6 @@ class AnimationGenerationCreateSchema(ApiSchema):
             clip_name=self.clip_name,
             is_loop=self.is_loop,
         )
-
-
-UserGenerationCreateSchema = Annotated[
-    CharacterGenerationCreateSchema | AnimationGenerationCreateSchema,
-    Field(discriminator="type"),
-]
 
 
 class GenerationCreateSchema(ApiSchema):
@@ -167,3 +140,15 @@ class GenerationOptionsSchema(ApiSchema):
     animation_duration_seconds: GenerationDurationLimitsSchema
     max_prompt_length: int = Field(ge=1)
     max_clip_name_length: int = Field(ge=1)
+
+
+class GenerationResultMetaSchema(ApiSchema):
+    rig: dict[str, Any] | None = None
+    clips: list[Any] | None = None
+    duration_ms: int | None = Field(default=None, ge=0)
+    metadata: dict[str, Any] | None = None
+
+
+class GenerationResultUploadResponseSchema(ApiSchema):
+    status: str
+    generation_id: UUID

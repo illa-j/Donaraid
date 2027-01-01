@@ -7,6 +7,7 @@ from domain.exceptions.business import (
     ForbiddenError,
     InsufficientBalanceError,
     NotFoundError,
+    ServiceUnavailableError,
     StorageError,
     UnauthorizedError,
 )
@@ -28,6 +29,7 @@ from domain.exceptions.payments import (
     PendingInvoiceExistsError,
 )
 from domain.exceptions.validation import (
+    GenerationInputExpiredError,
     NumberValidationError,
     PasswordValidationError,
     TextValidationError,
@@ -43,6 +45,7 @@ __all__ = [
     "DomainError",
     "DuplicateLiveEventError",
     "ForbiddenError",
+    "GenerationInputExpiredError",
     "GenerationProviderError",
     "GoogleAuthError",
     "InsufficientBalanceError",
@@ -57,6 +60,7 @@ __all__ = [
     "PaymentNotPendingError",
     "PaymentProviderError",
     "PendingInvoiceExistsError",
+    "ServiceUnavailableError",
     "StorageError",
     "TelegramAuthError",
     "TextValidationError",

@@ -1,6 +1,13 @@
 # ruff: noqa: I001
 from adapters.api.dependencies.errors import domain_error_to_http
 from adapters.api.dependencies.database import DbDep, get_db_manager
+from adapters.api.dependencies.generation import (
+    close_generation_dependencies,
+    get_generation_dispatch_queue,
+    get_generation_image_processor,
+    get_generation_input_buffer,
+    get_generation_result_signer,
+)
 from adapters.api.dependencies.security import (
     get_cookie_manager,
     get_google_oauth_client,
@@ -25,7 +32,6 @@ from adapters.api.dependencies.services import (
     get_overlay_service,
     get_payment_service,
     get_transaction_service,
-    get_upload_service,
     get_user_service,
     get_wallet_service,
 )
@@ -37,6 +43,7 @@ from adapters.api.dependencies.auth import (
 
 __all__ = [
     "DbDep",
+    "close_generation_dependencies",
     "domain_error_to_http",
     "get_admin_service",
     "get_animation_service",
@@ -47,7 +54,11 @@ __all__ = [
     "get_current_owner",
     "get_current_user",
     "get_db_manager",
+    "get_generation_dispatch_queue",
+    "get_generation_image_processor",
+    "get_generation_input_buffer",
     "get_generation_pipeline_service",
+    "get_generation_result_signer",
     "get_generation_service",
     "get_google_oauth_client",
     "get_google_verifier",
@@ -63,7 +74,6 @@ __all__ = [
     "get_telegram_oauth_client",
     "get_telegram_verifier",
     "get_transaction_service",
-    "get_upload_service",
     "get_user_service",
     "get_wallet_service",
 ]

@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
+from urllib.parse import urlparse
 
 import boto3
 from botocore.config import Config
@@ -9,21 +9,13 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from adapters.settings import StorageSettings, settings
 from domain.exceptions import StorageError
-from ports.services.object_storage import (
-    ObjectStorageInterface,
-    PresignedUpload,
-)
+from ports.services.object_storage import ObjectStorageInterface, StoredObject
 
 
 class S3ClientProtocol(Protocol):
-    def generate_presigned_url(
-        self,
-        ClientMethod: str,
-        *,
-        Params: dict[str, Any],
-        ExpiresIn: int,
-        HttpMethod: str | None = None,
-    ) -> str: ...
+    def put_object(self, **kwargs: Any) -> dict[str, Any]: ...
+
+    def get_object(self, **kwargs: Any) -> dict[str, Any]: ...
 
     def list_objects_v2(self, **kwargs: Any) -> dict[str, Any]: ...
 
@@ -46,15 +38,14 @@ def _make_client(*, endpoint_url: str, storage: StorageSettings) -> S3ClientProt
 
 
 class S3ObjectStorage(ObjectStorageInterface):
+    """Backend-side MinIO client; internal endpoint is used for all I/O."""
+
     def __init__(
         self,
         storage: StorageSettings | None = None,
         client_factory: ClientFactory = _make_client,
     ) -> None:
         self.storage = storage or settings.STORAGE_SETTINGS
-        self._public_client = client_factory(
-            endpoint_url=self._public_endpoint(), storage=self.storage
-        )
         self._internal_client = client_factory(
             endpoint_url=self.storage.S3_ENDPOINT_URL, storage=self.storage
         )
@@ -69,47 +60,52 @@ class S3ObjectStorage(ObjectStorageInterface):
         endpoint = self._public_endpoint().rstrip("/")
         return f"{endpoint}/{self.storage.S3_BUCKET}/{key}"
 
-    async def presign_upload(
-        self, *, key: str, content_type: str, size_bytes: int
-    ) -> PresignedUpload:
-        if not key.strip() or size_bytes <= 0:
-            raise StorageError("Invalid upload parameters")
-        ttl = self.storage.S3_PRESIGN_TTL_SECONDS
-        try:
-            url = await asyncio.to_thread(
-                self._public_client.generate_presigned_url,
-                "put_object",
-                Params={
-                    "Bucket": self.storage.S3_BUCKET,
-                    "Key": key,
-                    "ContentType": content_type,
-                },
-                ExpiresIn=ttl,
-            )
-        except (BotoCoreError, ClientError) as exc:
-            raise StorageError("Could not sign upload URL") from exc
-        return PresignedUpload(
-            upload_url=url,
-            method="PUT",
-            headers={"Content-Type": content_type},
-            key=key,
-            public_url=self.public_url(key),
-            expires_at=datetime.now(UTC) + timedelta(seconds=ttl),
-        )
+    def key_from_url(self, url: str) -> str | None:
+        parsed = urlparse(url)
+        base = self.storage.S3_PUBLIC_BASE_URL.rstrip("/")
+        if base and url.startswith(f"{base}/"):
+            key = url[len(base) + 1 :]
+            if not key or key.startswith("/") or ".." in key.split("/"):
+                return None
+            return key
+        path = parsed.path.lstrip("/")
+        bucket_prefix = f"{self.storage.S3_BUCKET}/"
+        if path.startswith(bucket_prefix):
+            key = path[len(bucket_prefix) :]
+            return key if key and ".." not in key.split("/") else None
+        return None
 
-    async def presign_download(self, key: str) -> str:
-        if not key.strip():
-            raise StorageError("Storage key is required")
+    async def put_bytes(
+        self, key: str, data: bytes, *, content_type: str
+    ) -> StoredObject:
+        if not key.strip() or key.startswith("/") or ".." in key.split("/"):
+            raise StorageError("Invalid storage key")
         try:
-            url = await asyncio.to_thread(
-                self._public_client.generate_presigned_url,
-                "get_object",
-                Params={"Bucket": self.storage.S3_BUCKET, "Key": key},
-                ExpiresIn=self.storage.S3_PRESIGN_TTL_SECONDS,
+            await asyncio.to_thread(
+                self._internal_client.put_object,
+                Bucket=self.storage.S3_BUCKET,
+                Key=key,
+                Body=data,
+                ContentType=content_type,
             )
         except (BotoCoreError, ClientError) as exc:
-            raise StorageError("Could not sign download URL") from exc
-        return url
+            raise StorageError("Could not store object") from exc
+        return StoredObject(key=key, public_url=self.public_url(key))
+
+    async def get_bytes(self, key: str) -> bytes:
+        if not key.strip() or key.startswith("/") or ".." in key.split("/"):
+            raise StorageError("Invalid storage key")
+        try:
+            response = await asyncio.to_thread(
+                self._internal_client.get_object,
+                Bucket=self.storage.S3_BUCKET,
+                Key=key,
+            )
+            body = response["Body"]
+            data: bytes = await asyncio.to_thread(body.read)
+            return data
+        except (BotoCoreError, ClientError, KeyError, AttributeError) as exc:
+            raise StorageError("Could not read object") from exc
 
     def _delete_prefix_sync(self, prefix: str) -> int:
         deleted = 0
@@ -138,6 +134,8 @@ class S3ObjectStorage(ObjectStorageInterface):
         return deleted
 
     async def delete_prefix(self, prefix: str) -> int:
+        if not prefix.strip():
+            return 0
         try:
             return await asyncio.to_thread(self._delete_prefix_sync, prefix)
         except (BotoCoreError, ClientError) as exc:

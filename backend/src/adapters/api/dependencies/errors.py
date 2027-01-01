@@ -7,6 +7,7 @@ from domain.exceptions import (
     ForbiddenError,
     NotFoundError,
     PaymentProviderError,
+    ServiceUnavailableError,
     StorageError,
     UnauthorizedError,
     ValidationError,
@@ -26,6 +27,8 @@ def domain_error_to_http(exc: DomainError) -> HTTPException:
         return HTTPException(status_code=403, detail=exc.message)
     if isinstance(exc, PaymentProviderError):
         return HTTPException(status_code=502, detail="Payment provider unavailable")
+    if isinstance(exc, ServiceUnavailableError):
+        return HTTPException(status_code=503, detail=exc.message)
     if isinstance(exc, StorageError):
         return HTTPException(status_code=502, detail="Object storage unavailable")
     if isinstance(exc, DatabaseError):

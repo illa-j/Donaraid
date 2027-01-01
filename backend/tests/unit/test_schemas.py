@@ -12,7 +12,6 @@ from adapters.schemas.api import (
     AnimationGenerationCreateSchema,
     ChangePasswordSchema,
     CharacterCreateSchema,
-    CharacterGenerationCreateSchema,
     GenerationCreateSchema,
     GoogleAuthSchema,
     LiveEventIngestSchema,
@@ -548,15 +547,6 @@ def test_user_create_schemas_have_no_user_id_field() -> None:
             },
         ),
         (UserCollectionCreateSchema, {"name": "Favorites"}),
-        (
-            CharacterGenerationCreateSchema,
-            {
-                "type": "character",
-                "provider": "hunyuan",
-                "prompt": "Hero",
-                "input_image_url": "https://cdn.example/ref.png",
-            },
-        ),
         (
             AnimationGenerationCreateSchema,
             {

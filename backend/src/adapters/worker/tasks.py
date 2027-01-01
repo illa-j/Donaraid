@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from adapters.container import build_payment_service
 from adapters.database import DatabaseManager, session_scope
@@ -15,8 +16,11 @@ from adapters.database.repositories import (
     WalletRepository,
 )
 from adapters.payments import RedisPaymentRetryQueue, TelegramStarsPayments
+from adapters.redis import RedisGenerationInputBuffer
 from adapters.runpod import RunPodGenerationProvider
+from adapters.security import build_result_upload_signer
 from adapters.settings import settings
+from adapters.storage import S3ObjectStorage
 from adapters.worker.payment_recovery import (
     PaymentServiceScope,
     process_retry_queue_once,
@@ -31,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 
 def _pipeline_service(db: DatabaseManager, ctx: dict) -> GenerationPipelineService:
+    generation_settings = settings.GENERATION_SETTINGS
     return GenerationPipelineService(
         GenerationRepository(db),
         CharacterRepository(db),
@@ -38,7 +43,15 @@ def _pipeline_service(db: DatabaseManager, ctx: dict) -> GenerationPipelineServi
         WalletRepository(db),
         ctx["generation_provider"],
         db,
-        policy=settings.GENERATION_SETTINGS.policy(),
+        policy=generation_settings.policy(),
+        input_buffer=ctx.get("input_buffer"),
+        storage=ctx.get("object_storage"),
+        result_signer=ctx.get("result_signer"),
+        result_upload_base_url=generation_settings.GENERATION_RESULT_UPLOAD_BASE_URL,
+        input_ttl_seconds=generation_settings.GENERATION_INPUT_TTL_SECONDS,
+        max_inline_asset_bytes=generation_settings.GENERATION_MAX_INLINE_ASSET_BYTES,
+        max_result_file_bytes=generation_settings.GENERATION_RESULT_MAX_FILE_BYTES,
+        max_result_total_bytes=generation_settings.GENERATION_RESULT_MAX_TOTAL_BYTES,
     )
 
 
@@ -103,6 +116,19 @@ async def dispatch_generations_task(ctx: dict) -> int:
     if count:
         logger.info("Dispatched %d generation(s)", count)
     return count
+
+
+async def dispatch_generation_task(ctx: dict, generation_id: str) -> bool:
+    try:
+        parsed_id = UUID(generation_id)
+    except ValueError:
+        logger.warning("Ignoring invalid generation id %r", generation_id)
+        return False
+    async with session_scope() as session:
+        db = DatabaseManager(session)
+        service = _pipeline_service(db, ctx)
+        result = await service.dispatch_generation(parsed_id)
+    return result is not None and result.status is GenerationStatus.QUEUED
 
 
 async def poll_generations_task(ctx: dict) -> int:
@@ -226,6 +252,9 @@ async def on_startup(ctx: dict) -> None:
     ctx["payment_queue"] = RedisPaymentRetryQueue(redis)
     ctx["payment_provider"] = TelegramStarsPayments()
     ctx["generation_provider"] = RunPodGenerationProvider()
+    ctx["input_buffer"] = RedisGenerationInputBuffer(redis)
+    ctx["object_storage"] = S3ObjectStorage()
+    ctx["result_signer"] = build_result_upload_signer()
 
 
 async def on_shutdown(ctx: dict) -> None:

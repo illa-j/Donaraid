@@ -6,6 +6,7 @@ from arq.connections import RedisSettings
 from adapters.settings import settings
 from adapters.worker.tasks import (
     cleanup_expired_refresh_tokens_task,
+    dispatch_generation_task,
     dispatch_generations_task,
     expire_and_cleanup_overlay_actions_task,
     on_shutdown,
@@ -25,6 +26,7 @@ class WorkerSettings:
         purge_old_live_events_task,
         process_payment_retry_queue_task,
         reconcile_stars_payments_task,
+        dispatch_generation_task,
         dispatch_generations_task,
         poll_generations_task,
         reconcile_generations_task,

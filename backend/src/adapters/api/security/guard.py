@@ -21,6 +21,8 @@ DEFAULT_ENDPOINT_RATE_LIMITS: dict[str, tuple[int, int]] = {
     "/api/v1/users/me/link/telegram": (10, 60),
     "/api/v1/users/me/link/google": (10, 60),
     "/api/v1/users/me/payments/stars": (10, 60),
+    "/api/v1/users/me/generations/character": (10, 60),
+    "/api/v1/users/me/generations": (20, 60),
 }
 
 
@@ -77,7 +79,10 @@ def build_security_config() -> SecurityConfig:
         enforce_https=security.SECURITY_ENFORCE_HTTPS,
         security_headers=_security_headers_config(),
         enable_cors=False,
-        exclude_paths=security.exclude_paths,
+        exclude_paths=[
+            *security.exclude_paths,
+            "/api/v1/internal",
+        ],
         route_resolution_strict=False,
         enable_agent=False,
     )

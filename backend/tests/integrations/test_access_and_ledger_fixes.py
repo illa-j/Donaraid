@@ -23,20 +23,25 @@ async def test_user_generation_fields_are_service_owned(
     client: httpx.AsyncClient,
     login_user,
     fund_user,
+    create_character,
+    generation_photo_bytes: bytes,
 ) -> None:
     cookies, user_id = await login_user(8801, "Alice")
     await fund_user(user_id, 1000)
-    base_payload = {
-        "type": "character",
-        "provider": "hunyuan",
-        "prompt": "Hero",
-        "input_image_url": "https://cdn.example/reference.png",
-    }
-
     created = await client.post(
-        f"{API_PREFIX}/users/me/generations",
+        f"{API_PREFIX}/users/me/generations/character",
         cookies=cookies,
-        json=base_payload,
+        data={
+            "provider": "hunyuan",
+            "prompt": "Hero",
+            "status": "completed",
+            "credits_spent": "999999",
+            "user_id": user_id,
+            "runpod_job_id": "job-1",
+        },
+        files={
+            "image": ("photo.png", generation_photo_bytes, "image/png"),
+        },
     )
     assert created.status_code == 201, created.text
     generation = created.json()
@@ -44,7 +49,7 @@ async def test_user_generation_fields_are_service_owned(
     assert generation["status"] == "pending"
     assert generation["credits_spent"] == 40
     assert generation["provider"] == "hunyuan"
-    assert generation["input_image_url"] == "https://cdn.example/reference.png"
+    assert generation["input_image_url"] is None
     assert generation["progress"] == 0
     assert isinstance(generation["seed"], int)
     assert generation["seed"] >= 0
@@ -57,36 +62,44 @@ async def test_user_generation_fields_are_service_owned(
     assert wallet.json()["balance"] == 960
 
     second = await client.post(
-        f"{API_PREFIX}/users/me/generations",
+        f"{API_PREFIX}/users/me/generations/character",
         cookies=cookies,
-        json=base_payload,
+        data={"provider": "hunyuan", "prompt": "Hero two"},
+        files={"image": ("photo.png", generation_photo_bytes, "image/png")},
     )
     assert second.status_code == 201
     assert second.json()["seed"] != generation["seed"]
 
-    forbidden_fields: dict[str, object] = {
+    rigged = await create_character(cookies, name="Rigged", is_rigged=True)
+    animation_payload = {
+        "type": "animation",
+        "character_id": rigged["id"],
+        "prompt": "Wave hello",
+        "duration_seconds": 3,
+        "clip_name": "wave_hello",
+        "is_loop": False,
+    }
+    for field, value in {
         "status": "completed",
         "credits_spent": 999999,
         "runpod_job_id": "job-1",
-        "runpod_endpoint_id": "endpoint-1",
-        "seed": 123,
-        "error": "boom",
-        "completed_at": "2026-01-01T00:00:00Z",
         "user_id": user_id,
         "animation_id": "00000000-0000-0000-0000-000000000001",
-    }
-    for field, value in forbidden_fields.items():
+    }.items():
         response = await client.post(
             f"{API_PREFIX}/users/me/generations",
             cookies=cookies,
-            json={**base_payload, field: value},
+            json={**animation_payload, field: value},
         )
         assert response.status_code == 422, (field, response.text)
 
     mixed = await client.post(
         f"{API_PREFIX}/users/me/generations",
         cookies=cookies,
-        json={**base_payload, "character_id": "00000000-0000-0000-0000-000000000001"},
+        json={
+            **animation_payload,
+            "input_image_url": "https://cdn.example/reference.png",
+        },
     )
     assert mixed.status_code == 422
 

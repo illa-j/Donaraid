@@ -118,6 +118,7 @@ async def test_related_models_round_trip_to_entities(
         input_image_url="https://cdn.example/input.jpg",
         character=character,
         credits_spent=50,
+        idempotency_key="model-idem",
     )
     animation_generation = GenerationModel(
         id=uuid7(),
@@ -185,6 +186,7 @@ async def test_related_models_round_trip_to_entities(
     assert generation_entity.type is GenerationType.CHARACTER
     assert generation_entity.status is GenerationStatus.PENDING
     assert generation_entity.input_image_url == "https://cdn.example/input.jpg"
+    assert generation_entity.idempotency_key == "model-idem"
     assert generation_entity.character_id == character.id
     assert animation_generation.type is GenerationType.ANIMATION
     assert animation_generation.animation_id == animation.id

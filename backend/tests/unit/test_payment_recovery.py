@@ -106,7 +106,7 @@ def _scope(payment_service):
 
 
 def test_worker_settings_registers_cron_jobs() -> None:
-    assert len(WorkerSettings.functions) == 8
+    assert len(WorkerSettings.functions) == 9
     assert len(WorkerSettings.cron_jobs) == 8
     assert "on_startup" in WorkerSettings.__dict__
     assert "on_shutdown" in WorkerSettings.__dict__

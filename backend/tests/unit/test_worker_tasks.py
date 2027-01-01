@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid7
 
@@ -135,8 +136,44 @@ async def test_overlay_notifier_publishes_and_dependency_closes() -> None:
     assert live_dependencies.get_overlay_notifier.cache_info().currsize == 0
 
 
+async def test_individual_generation_dispatch_task(monkeypatch) -> None:
+    from uuid import uuid7
+
+    session = object()
+    monkeypatch.setattr(tasks, "session_scope", lambda: _session_scope(session)())
+    generation_id = uuid7()
+    seen = []
+
+    async def dispatch(gid):
+        from domain.enums import GenerationStatus
+
+        seen.append(gid)
+        return SimpleNamespace(status=GenerationStatus.QUEUED)
+
+    monkeypatch.setattr(
+        tasks,
+        "_pipeline_service",
+        lambda db, ctx: SimpleNamespace(dispatch_generation=dispatch),
+    )
+    assert await tasks.dispatch_generation_task({}, str(generation_id)) is True
+    assert seen == [generation_id]
+    assert await tasks.dispatch_generation_task({}, "not-a-uuid") is False
+
+    async def failed(gid):
+        from domain.enums import GenerationStatus
+
+        return SimpleNamespace(status=GenerationStatus.FAILED)
+
+    monkeypatch.setattr(
+        tasks,
+        "_pipeline_service",
+        lambda db, ctx: SimpleNamespace(dispatch_generation=failed),
+    )
+    assert await tasks.dispatch_generation_task({}, str(generation_id)) is False
+
+
 def test_worker_settings_structure() -> None:
-    assert len(WorkerSettings.functions) == 8
+    assert len(WorkerSettings.functions) == 9
     assert len(WorkerSettings.cron_jobs) == 8
     assert WorkerSettings.queue_name == "donaraid:arq"
 

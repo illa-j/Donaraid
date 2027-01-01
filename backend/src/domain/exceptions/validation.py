@@ -37,3 +37,10 @@ class URLValidationError(ValidationError):
 
     def __init__(self, message: str):
         super().__init__(field="url", message=message)
+
+
+class GenerationInputExpiredError(ValidationError):
+    code = "generation_input_expired"
+
+    def __init__(self) -> None:
+        super().__init__("input_image", "Generation input is missing or expired")

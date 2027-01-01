@@ -43,11 +43,12 @@ from adapters.schemas.api.auth import (
 )
 from adapters.schemas.api.generation import (
     AnimationGenerationCreateSchema,
-    CharacterGenerationCreateSchema,
     GenerationCreateSchema,
     GenerationDurationLimitsSchema,
     GenerationOptionsSchema,
     GenerationProviderOptionSchema,
+    GenerationResultMetaSchema,
+    GenerationResultUploadResponseSchema,
     GenerationSchema,
     GenerationUpdateSchema,
 )
@@ -76,10 +77,6 @@ from adapters.schemas.api.payment import (
     StarsInvoiceSchema,
 )
 from adapters.schemas.api.transaction import TransactionSchema
-from adapters.schemas.api.upload import (
-    UploadPresignRequestSchema,
-    UploadPresignResponseSchema,
-)
 from adapters.schemas.api.webhook import RunPodWebhookSchema
 from adapters.schemas.api.user import (
     UserCreateSchema,
@@ -104,7 +101,6 @@ __all__ = [
     "ApiSchema",
     "ChangePasswordSchema",
     "CharacterCreateSchema",
-    "CharacterGenerationCreateSchema",
     "CharacterSchema",
     "CharacterUpdateSchema",
     "CollectionCreateSchema",
@@ -114,6 +110,8 @@ __all__ = [
     "GenerationDurationLimitsSchema",
     "GenerationOptionsSchema",
     "GenerationProviderOptionSchema",
+    "GenerationResultMetaSchema",
+    "GenerationResultUploadResponseSchema",
     "GenerationSchema",
     "GenerationUpdateSchema",
     "GoogleAuthSchema",
@@ -138,8 +136,6 @@ __all__ = [
     "StarsInvoiceSchema",
     "TelegramAuthSchema",
     "TransactionSchema",
-    "UploadPresignRequestSchema",
-    "UploadPresignResponseSchema",
     "UserAnimationCreateSchema",
     "UserAnimationUpdateSchema",
     "UserCharacterCreateSchema",

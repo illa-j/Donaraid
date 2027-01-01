@@ -50,6 +50,13 @@ class StorageError(DomainError):
         super().__init__(message)
 
 
+class ServiceUnavailableError(DomainError):
+    code = "service_unavailable"
+
+    def __init__(self, message: str = "Service temporarily unavailable") -> None:
+        super().__init__(message)
+
+
 class DuplicateLiveEventError(ConflictError):
     code = "duplicate_live_event"
 

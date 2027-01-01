@@ -1,3 +1,4 @@
+import io
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -8,6 +9,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.api.dependencies import (
@@ -15,7 +17,12 @@ from adapters.api.dependencies import (
     get_payment_provider,
     get_telegram_verifier,
 )
+from adapters.api.dependencies.generation import (
+    get_generation_dispatch_queue,
+    get_generation_input_buffer,
+)
 from adapters.api.dependencies.live import get_overlay_notifier
+from adapters.api.dependencies.storage import get_object_storage
 from adapters.api.main import API_PREFIX, create_app
 from adapters.api.security import CSRF_COOKIE
 from adapters.bot import BotContainer, BotServices, build_bot, build_dispatcher
@@ -33,8 +40,12 @@ from domain.entities import (
 )
 from domain.exceptions import GoogleAuthError
 from ports.services import (
+    GenerationDispatchQueueInterface,
+    GenerationInputBufferInterface,
     GoogleAuthVerifierInterface,
+    ObjectStorageInterface,
     PaymentProviderInterface,
+    StoredObject,
     TelegramAuthVerifierInterface,
 )
 from tests.support import BotTestRuntime, FakeBotSession, FakePaymentRetryQueue
@@ -133,6 +144,88 @@ class FakePaymentProvider(PaymentProviderInterface):
         return None
 
 
+class FakeObjectStorage(ObjectStorageInterface):
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.content_types: dict[str, str] = {}
+        self.deleted_prefixes: list[str] = []
+        self.fail_put = False
+        self.fail_get = False
+
+    async def put_bytes(
+        self, key: str, data: bytes, *, content_type: str
+    ) -> StoredObject:
+        if self.fail_put:
+            from domain.exceptions import StorageError
+
+            raise StorageError("Object storage unavailable")
+        self.objects[key] = data
+        self.content_types[key] = content_type
+        return StoredObject(key=key, public_url=self.public_url(key))
+
+    async def get_bytes(self, key: str) -> bytes:
+        if self.fail_get or key not in self.objects:
+            from domain.exceptions import StorageError
+
+            raise StorageError("Object not found")
+        return self.objects[key]
+
+    async def delete_prefix(self, prefix: str) -> int:
+        self.deleted_prefixes.append(prefix)
+        keys = [key for key in self.objects if key.startswith(prefix)]
+        for key in keys:
+            self.objects.pop(key, None)
+        return len(keys)
+
+    def public_url(self, key: str) -> str:
+        return f"https://cdn.test/{key}"
+
+    def key_from_url(self, url: str) -> str | None:
+        prefix = "https://cdn.test/"
+        if url.startswith(prefix):
+            return url[len(prefix) :]
+        return None
+
+
+class FakeGenerationInputBuffer(GenerationInputBufferInterface):
+    def __init__(self) -> None:
+        self.items: dict = {}
+        self.ttls: dict = {}
+        self.fail_store = False
+        self.fail_load = False
+
+    async def store(self, generation_id, payload, *, ttl_seconds: int) -> None:
+        if self.fail_store:
+            from domain.exceptions import ServiceUnavailableError
+
+            raise ServiceUnavailableError("Generation input buffer unavailable")
+        self.items[generation_id] = payload
+        self.ttls[generation_id] = ttl_seconds
+
+    async def load(self, generation_id):
+        if self.fail_load:
+            from domain.exceptions import ServiceUnavailableError
+
+            raise ServiceUnavailableError("Generation input buffer unavailable")
+        return self.items.get(generation_id)
+
+    async def delete(self, generation_id) -> None:
+        self.items.pop(generation_id, None)
+
+
+class FakeGenerationDispatchQueue(GenerationDispatchQueueInterface):
+    def __init__(self) -> None:
+        self.ids: list = []
+        self.fail = False
+
+    async def enqueue(self, generation_id) -> None:
+        if self.fail:
+            from domain.exceptions import ServiceUnavailableError
+
+            raise ServiceUnavailableError("queue down")
+        self.ids.append(generation_id)
+
+
 def extract_cookies(response: httpx.Response) -> dict[str, str]:
     return dict(response.cookies)
 
@@ -192,10 +285,28 @@ def payment_provider() -> FakePaymentProvider:
     return FakePaymentProvider()
 
 
+@pytest.fixture
+def fake_object_storage() -> FakeObjectStorage:
+    return FakeObjectStorage()
+
+
+@pytest.fixture
+def generation_input_buffer() -> FakeGenerationInputBuffer:
+    return FakeGenerationInputBuffer()
+
+
+@pytest.fixture
+def generation_dispatch_queue() -> FakeGenerationDispatchQueue:
+    return FakeGenerationDispatchQueue()
+
+
 @pytest_asyncio.fixture(loop_scope="session")
 async def app(
     db_session: AsyncSession,
     payment_provider: FakePaymentProvider,
+    fake_object_storage: FakeObjectStorage,
+    generation_input_buffer: FakeGenerationInputBuffer,
+    generation_dispatch_queue: FakeGenerationDispatchQueue,
 ) -> FastAPI:
     app = create_app()
 
@@ -207,6 +318,13 @@ async def app(
     app.dependency_overrides[get_google_verifier] = lambda: FakeGoogleVerifier()
     app.dependency_overrides[get_payment_provider] = lambda: payment_provider
     app.dependency_overrides[get_overlay_notifier] = lambda: FakeOverlayNotifier()
+    app.dependency_overrides[get_object_storage] = lambda: fake_object_storage
+    app.dependency_overrides[get_generation_input_buffer] = lambda: (
+        generation_input_buffer
+    )
+    app.dependency_overrides[get_generation_dispatch_queue] = lambda: (
+        generation_dispatch_queue
+    )
     return app
 
 
@@ -346,6 +464,41 @@ async def create_character(client: httpx.AsyncClient, db: DatabaseManager):
         return created
 
     return _create_character
+
+
+@pytest.fixture
+def generation_photo_bytes() -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", (128, 128), color=(20, 100, 200)).save(output, format="PNG")
+    return output.getvalue()
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def create_character_generation(
+    client: httpx.AsyncClient, generation_photo_bytes: bytes
+):
+    async def _create_character_generation(
+        cookies: dict[str, str],
+        *,
+        prompt: str = "Hero",
+        idempotency_key: str | None = None,
+    ) -> dict:
+        headers = (
+            {"Idempotency-Key": idempotency_key}
+            if idempotency_key is not None
+            else None
+        )
+        response = await client.post(
+            f"{API_PREFIX}/users/me/generations/character",
+            cookies=cookies,
+            data={"provider": "hunyuan", "prompt": prompt},
+            files={"image": ("photo.png", generation_photo_bytes, "image/png")},
+            headers=headers,
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _create_character_generation
 
 
 @pytest_asyncio.fixture(loop_scope="session")
