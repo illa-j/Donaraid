@@ -17,7 +17,8 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    # Upstream minio/minio is no longer published on Docker Hub; pgsty/minio is a drop-in community build.
+    image: pgsty/minio:latest
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -36,7 +37,8 @@ services:
       retries: 12
 
   minio-init:
-    image: minio/mc:latest
+    # Upstream minio/mc is no longer published on Docker Hub; pgsty/mc is a drop-in community build.
+    image: pgsty/mc:latest
     restart: "no"
     depends_on:
       minio:
