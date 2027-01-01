@@ -180,7 +180,7 @@ const triggerSpecs = [
   },
   {
     platform: "tiktok_live",
-    event_type: "subscription",
+    event_type: "follow",
     event_key: "default",
     event_name: "New subscriber",
     animation: "Happy dance",
@@ -190,7 +190,7 @@ const triggerSpecs = [
   },
   {
     platform: "tiktok_live",
-    event_type: "paid_subscription",
+    event_type: "paid_follow",
     event_key: "paid_sub",
     event_name: "Paid subscription",
     animation: "Spin jump",
@@ -210,7 +210,7 @@ const triggerSpecs = [
   },
   {
     platform: "youtube",
-    event_type: "subscription",
+    event_type: "follow",
     event_key: "default",
     event_name: "New subscriber",
     animation: null,
@@ -220,7 +220,7 @@ const triggerSpecs = [
   },
   {
     platform: "youtube",
-    event_type: "paid_subscription",
+    event_type: "paid_follow",
     event_key: "tier_1",
     event_name: "Membership Tier 1",
     animation: "Happy dance",
