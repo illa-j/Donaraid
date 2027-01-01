@@ -157,9 +157,10 @@ const overlays = await request("/api/v1/users/me/overlays");
 const overlay = await ensure(
   "/api/v1/users/me/overlays",
   overlays,
-  (item) => item.character_id === bolt.id,
+  (item) => item.character_id === bolt.id && item.channel_id === tiktokChannel.id,
   {
     character_id: bolt.id,
+    channel_id: tiktokChannel.id,
     is_active: true,
   },
   "overlay Bolt",
@@ -174,7 +175,7 @@ const triggerSpecs = [
     event_name: "Rose",
     animation: "Wave hello",
     line: "Aww, a rose for me? You are making my LEDs blush.",
-    cooldown_seconds: 0,
+    queue_ttl_seconds: 0,
     priority: 10,
   },
   {
@@ -184,7 +185,7 @@ const triggerSpecs = [
     event_name: "New subscriber",
     animation: "Happy dance",
     line: "Welcome to the crew!",
-    cooldown_seconds: 10,
+    queue_ttl_seconds: 10,
     priority: 5,
   },
   {
@@ -194,7 +195,7 @@ const triggerSpecs = [
     event_name: "Paid subscription",
     animation: "Spin jump",
     line: "Paid sub squad — welcome to the inner circle!",
-    cooldown_seconds: 15,
+    queue_ttl_seconds: 15,
     priority: 8,
   },
   {
@@ -204,7 +205,7 @@ const triggerSpecs = [
     event_name: "Super Thanks",
     animation: "Spin jump",
     line: "Thanks for the boost!",
-    cooldown_seconds: 0,
+    queue_ttl_seconds: 0,
     priority: 10,
   },
   {
@@ -214,7 +215,7 @@ const triggerSpecs = [
     event_name: "New subscriber",
     animation: null,
     line: "Welcome to the channel — glad to have you here!",
-    cooldown_seconds: 0,
+    queue_ttl_seconds: 0,
     priority: 4,
   },
   {
@@ -224,7 +225,7 @@ const triggerSpecs = [
     event_name: "Membership Tier 1",
     animation: "Happy dance",
     line: "Tier 1 squad, let us go!",
-    cooldown_seconds: 15,
+    queue_ttl_seconds: 15,
     priority: 8,
   },
 ];
@@ -247,7 +248,7 @@ for (const spec of triggerSpecs) {
         ? animationByName.get(spec.animation).id
         : null,
       line: spec.line,
-      cooldown_seconds: spec.cooldown_seconds,
+      queue_ttl_seconds: spec.queue_ttl_seconds,
       priority: spec.priority,
       is_enabled: true,
     },
