@@ -1,22 +1,22 @@
 from uuid import UUID
 
-from arq.connections import ArqRedis, RedisSettings, create_pool
+from arq.connections import ArqRedis, create_pool
 from redis.exceptions import RedisError
 
+from adapters.arq.config import build_redis_settings
+from adapters.arq.constants import ARQ_QUEUE_NAME
 from domain.exceptions import ServiceUnavailableError
 from ports.services import GenerationDispatchQueueInterface
-
-DEFAULT_QUEUE_NAME = "donaraid:arq"
 
 
 class ArqGenerationDispatchQueue(GenerationDispatchQueueInterface):
     def __init__(
         self,
-        redis_url: str,
+        redis_url: str | None = None,
         *,
-        queue_name: str = DEFAULT_QUEUE_NAME,
+        queue_name: str = ARQ_QUEUE_NAME,
     ) -> None:
-        self._redis_settings = RedisSettings.from_dsn(redis_url)
+        self._redis_settings = build_redis_settings(redis_url)
         self._queue_name = queue_name
         self._pool: ArqRedis | None = None
 

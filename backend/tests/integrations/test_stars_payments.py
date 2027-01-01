@@ -4,6 +4,7 @@ from uuid import UUID
 import httpx
 
 from adapters.api.main import API_PREFIX
+from adapters.arq.payment_recovery import process_retry_queue_once
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
     PaymentRepository,
@@ -11,7 +12,6 @@ from adapters.database.repositories import (
     WalletRepository,
 )
 from adapters.settings import settings
-from adapters.worker.payment_recovery import process_retry_queue_once
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import DatabaseError
 from tests.integrations.conftest import FakePaymentProvider

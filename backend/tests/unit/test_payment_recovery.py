@@ -5,9 +5,9 @@ from uuid import uuid7
 
 import pytest
 
+from adapters.arq import payment_recovery
+from adapters.arq.main import WorkerSettings
 from adapters.payments import PAYMENT_RETRY_QUEUE_KEY, RedisPaymentRetryQueue
-from adapters.worker import payment_recovery
-from adapters.worker.main import WorkerSettings
 from domain.entities import PaymentCompleted, StarsPaymentResult
 from domain.exceptions import DatabaseError
 from tests.support import FakePaymentRetryQueue

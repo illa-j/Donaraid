@@ -313,3 +313,11 @@ def test_schema_field_validators_delegate_to_domain() -> None:
     assert "_EMAIL_" not in source
     assert "_CONTROL_CHARS" not in source
     assert "TextValidator" in source
+
+
+def test_arq_integration_lives_in_a_single_adapter_package() -> None:
+    adapters = BACKEND_SRC / "adapters"
+    assert not (adapters / "queue").exists()
+    assert not (adapters / "worker").exists()
+    for filename in ("main.py", "queue.py", "tasks.py", "payment_recovery.py"):
+        assert (adapters / "arq" / filename).is_file()

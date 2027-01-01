@@ -7,8 +7,8 @@ import pytest
 from PIL import Image
 from redis.exceptions import ConnectionError as RedisConnectionError
 
+from adapters.arq import ArqGenerationDispatchQueue
 from adapters.images import PillowGenerationImageProcessor
-from adapters.queue import ArqGenerationDispatchQueue
 from adapters.redis import RedisGenerationInputBuffer
 from adapters.security import ResultUploadTokenSigner
 from domain.entities import GenerationImageInput
@@ -204,7 +204,7 @@ async def test_arq_queue_enqueues_deterministic_job_and_closes(monkeypatch) -> N
     async def fake_create_pool(*args, **kwargs):
         return pool
 
-    import adapters.queue.arq_generation as module
+    import adapters.arq.queue as module
 
     monkeypatch.setattr(module, "create_pool", fake_create_pool)
     queue = ArqGenerationDispatchQueue("redis://localhost:6379/0")
@@ -226,7 +226,7 @@ async def test_arq_queue_enqueues_deterministic_job_and_closes(monkeypatch) -> N
 
 
 async def test_arq_queue_wraps_redis_errors(monkeypatch) -> None:
-    import adapters.queue.arq_generation as module
+    import adapters.arq.queue as module
 
     async def broken_pool(*args, **kwargs):
         raise RedisConnectionError("down")

@@ -2,8 +2,8 @@ from functools import lru_cache
 
 from redis.asyncio import Redis
 
+from adapters.arq import ArqGenerationDispatchQueue
 from adapters.images import PillowGenerationImageProcessor
-from adapters.queue import ArqGenerationDispatchQueue
 from adapters.redis import RedisGenerationInputBuffer
 from adapters.security import build_result_upload_signer
 from adapters.settings import settings
@@ -44,7 +44,7 @@ def get_generation_result_signer() -> GenerationResultSignerInterface:
 
 @lru_cache
 def get_generation_dispatch_queue() -> GenerationDispatchQueueInterface:
-    return ArqGenerationDispatchQueue(settings.REDIS_SETTINGS.REDIS_URL)
+    return ArqGenerationDispatchQueue()
 
 
 async def close_generation_dependencies() -> None:

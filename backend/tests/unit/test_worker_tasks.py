@@ -5,13 +5,13 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid7
 
 from adapters.api.dependencies import live as live_dependencies
+from adapters.arq import __main__ as worker_main
+from adapters.arq import tasks
+from adapters.arq.main import WorkerSettings
 from adapters.realtime import (
     RedisOverlayActionNotifier,
     overlay_notification_channel,
 )
-from adapters.worker import __main__ as worker_main
-from adapters.worker import tasks
-from adapters.worker.main import WorkerSettings
 
 
 def _session_scope(session: object):

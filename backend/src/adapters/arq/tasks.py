@@ -3,6 +3,11 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from adapters.arq.payment_recovery import (
+    PaymentServiceScope,
+    process_retry_queue_once,
+    reconcile_payments_once,
+)
 from adapters.container import (
     build_generation_pipeline_service,
     build_maintenance_service,
@@ -16,11 +21,6 @@ from adapters.runpod import RunPodGenerationProvider
 from adapters.security import build_result_upload_signer
 from adapters.settings import settings
 from adapters.storage import S3ObjectStorage
-from adapters.worker.payment_recovery import (
-    PaymentServiceScope,
-    process_retry_queue_once,
-    reconcile_payments_once,
-)
 from domain.enums import GenerationStatus
 from domain.services.generation_pipeline import GenerationPipelineService
 from ports.services import PaymentProviderInterface

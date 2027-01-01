@@ -3,7 +3,7 @@ from typing import Any, cast
 
 from arq.worker import run_worker
 
-from adapters.worker.main import WorkerSettings
+from adapters.arq.main import WorkerSettings
 
 
 def main() -> None:

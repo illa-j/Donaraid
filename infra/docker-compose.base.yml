@@ -132,7 +132,7 @@ services:
       context: ..
       dockerfile: infra/docker/backend.Dockerfile
     restart: unless-stopped
-    command: ["arq", "adapters.worker.main.WorkerSettings"]
+    command: ["arq", "adapters.arq.main.WorkerSettings"]
     env_file:
       - ../backend/.env
     environment:

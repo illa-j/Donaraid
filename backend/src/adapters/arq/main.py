@@ -1,10 +1,10 @@
 from typing import Any, ClassVar
 
 from arq import cron
-from arq.connections import RedisSettings
 
-from adapters.settings import settings
-from adapters.worker.tasks import (
+from adapters.arq.config import build_redis_settings
+from adapters.arq.constants import ARQ_QUEUE_NAME
+from adapters.arq.tasks import (
     cleanup_expired_refresh_tokens_task,
     dispatch_generation_task,
     dispatch_generations_task,
@@ -17,6 +17,7 @@ from adapters.worker.tasks import (
     reconcile_generations_task,
     reconcile_stars_payments_task,
 )
+from adapters.settings import settings
 
 
 class WorkerSettings:
@@ -91,8 +92,8 @@ class WorkerSettings:
             max_tries=1,
         ),
     ]
-    redis_settings = RedisSettings.from_dsn(settings.REDIS_SETTINGS.REDIS_URL)
-    queue_name = "donaraid:arq"
+    redis_settings = build_redis_settings()
+    queue_name = ARQ_QUEUE_NAME
     on_startup = on_startup
     on_shutdown = on_shutdown
     max_jobs = 10
