@@ -1,38 +1,87 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DELETE, GET, PATCH, POST } from './route';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { http as mswHttp, passthrough } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { server as mswServer } from '@/shared/test/mocks/server';
+import { DELETE, GET, HEAD, PATCH, POST } from './route';
 
 const context = (path: string[]) => ({
   params: Promise.resolve({ path }),
 });
 
+interface CapturedRequest {
+  readonly method: string | undefined;
+  readonly url: string | undefined;
+  readonly headers: http.IncomingHttpHeaders;
+  readonly body: string;
+}
+
+interface ResponseConfig {
+  readonly status: number;
+  readonly headers: http.OutgoingHttpHeaders;
+  readonly body: string;
+}
+
 describe('API proxy route', () => {
   const originalUrl = process.env.API_INTERNAL_URL;
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let server: http.Server;
+  let baseUrl: string;
+  let captured: CapturedRequest | null;
+  let responseConfig: ResponseConfig;
 
-  beforeEach(() => {
-    process.env.API_INTERNAL_URL = 'http://api.internal:8000';
-    fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
+  beforeEach(async () => {
+    mswServer.use(mswHttp.all('*', () => passthrough()));
+    captured = null;
+    responseConfig = {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ok: true }),
+    };
+    server = http.createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        captured = {
+          method: request.method,
+          url: request.url,
+          headers: request.headers,
+          body: Buffer.concat(chunks).toString('utf8'),
+        };
+        response.writeHead(responseConfig.status, responseConfig.headers);
+        response.end(responseConfig.body);
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const address = server.address() as AddressInfo;
+    baseUrl = `http://127.0.0.1:${address.port}`;
+    process.env.API_INTERNAL_URL = baseUrl;
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  afterEach(async () => {
+    mswServer.resetHandlers();
     if (originalUrl === undefined) delete process.env.API_INTERNAL_URL;
     else process.env.API_INTERNAL_URL = originalUrl;
+    if (server.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
   });
 
-  it('forwards path, query, cookies and CSRF headers', async () => {
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ id: 'u1' }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
+  it('forwards path, query, cookies, CSRF and the public Host header', async () => {
+    responseConfig = {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'u1' }),
+    };
     const request = new Request(
       'http://app.test/api/v1/users/me?include=wallet',
       {
         method: 'GET',
         headers: {
+          host: 'app.test:3001',
           cookie: 'donaraid_access=token; donaraid_csrf=csrf-1',
           'x-csrf-token': 'csrf-1',
         },
@@ -42,33 +91,28 @@ describe('API proxy route', () => {
     const response = await GET(request, context(['users', 'me']));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ id: 'u1' });
-
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('http://api.internal:8000/api/v1/users/me?include=wallet');
-    expect(init.method).toBe('GET');
-    expect(init.redirect).toBe('manual');
-    const headers = init.headers as Headers;
-    expect(headers.get('cookie')).toContain('donaraid_access=token');
-    expect(headers.get('x-csrf-token')).toBe('csrf-1');
-    expect(headers.get('host')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(captured?.method).toBe('GET');
+    expect(captured?.url).toBe('/api/v1/users/me?include=wallet');
+    expect(captured?.headers.host).toBe('app.test:3001');
+    expect(captured?.headers.cookie).toContain('donaraid_access=token');
+    expect(captured?.headers['x-csrf-token']).toBe('csrf-1');
+    expect(captured?.headers['accept-encoding']).toBeUndefined();
   });
 
   it('preserves multiple Set-Cookie headers from OAuth redirects', async () => {
-    const upstreamHeaders = new Headers({
-      location: 'https://accounts.google.com/o/oauth2/v2/auth',
-      'cache-control': 'no-store',
-    });
-    upstreamHeaders.append(
-      'set-cookie',
-      'donaraid_access=abc; Path=/api/v1; HttpOnly; SameSite=lax',
-    );
-    upstreamHeaders.append(
-      'set-cookie',
-      'donaraid_csrf=xyz; Path=/; SameSite=lax',
-    );
-    fetchMock.mockResolvedValueOnce(
-      new Response(null, { status: 302, headers: upstreamHeaders }),
-    );
+    responseConfig = {
+      status: 302,
+      headers: {
+        location: 'https://accounts.google.com/o/oauth2/v2/auth',
+        'cache-control': 'no-store',
+        'set-cookie': [
+          'donaraid_access=abc; Path=/api/v1; HttpOnly; SameSite=lax',
+          'donaraid_csrf=xyz; Path=/; SameSite=lax',
+        ],
+      },
+      body: '',
+    };
 
     const response = await GET(
       new Request('http://app.test/api/v1/users/auth/google/start'),
@@ -86,51 +130,80 @@ describe('API proxy route', () => {
   });
 
   it('forwards mutation body and handles 204 responses', async () => {
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    responseConfig = {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ updated: true }),
+    };
+    const payload = JSON.stringify({ is_active: false });
     const response = await PATCH(
       new Request('http://app.test/api/v1/users/me/overlays/ovl-1', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ is_active: false }),
+        body: payload,
       }),
       context(['users', 'me', 'overlays', 'ovl-1']),
     );
-    expect(response.status).toBe(204);
-    expect(await response.text()).toBe('');
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.method).toBe('PATCH');
-    expect(Buffer.from(init.body as ArrayBuffer).toString()).toBe(
-      JSON.stringify({ is_active: false }),
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ updated: true });
+    expect(captured?.method).toBe('PATCH');
+    expect(captured?.body).toBe(payload);
+    expect(captured?.headers['content-type']).toBe('application/json');
+    expect(captured?.headers['content-length']).toBe(
+      String(Buffer.byteLength(payload)),
     );
 
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    await POST(
+    responseConfig = { status: 204, headers: {}, body: '' };
+    const empty = await POST(
       new Request(
         'http://app.test/api/v1/users/me/overlays/ovl-1/rotate-token',
-        {
-          method: 'POST',
-        },
+        { method: 'POST' },
       ),
       context(['users', 'me', 'overlays', 'ovl-1', 'rotate-token']),
     );
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    await DELETE(
+    expect(empty.status).toBe(204);
+    expect(await empty.text()).toBe('');
+
+    responseConfig = { status: 204, headers: {}, body: '' };
+    const deleted = await DELETE(
       new Request('http://app.test/api/v1/users/me/characters/char-1', {
         method: 'DELETE',
       }),
       context(['users', 'me', 'characters', 'char-1']),
     );
+    expect(deleted.status).toBe(204);
   });
 
-  it('rejects traversal segments and returns 502 when upstream fails', async () => {
+  it('falls back to the request URL host and suppresses HEAD bodies', async () => {
+    responseConfig = {
+      status: 200,
+      headers: { 'content-type': 'text/plain' },
+      body: 'must not be returned',
+    };
+    const response = await HEAD(
+      new Request('http://fallback.test/api/v1/users/me', {
+        method: 'HEAD',
+      }),
+      context(['users', 'me']),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('');
+    expect(captured?.method).toBe('HEAD');
+    expect(captured?.headers.host).toBe('fallback.test');
+  });
+
+  it('rejects traversal segments and errors with 400/502/500', async () => {
     const bad = await GET(
       new Request('http://app.test/api/v1/..%2Fadmin'),
       context(['..', 'admin']),
     );
     expect(bad.status).toBe(400);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(captured).toBeNull();
 
-    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+    const empty = await GET(new Request('http://app.test/api/v1'), context([]));
+    expect(empty.status).toBe(400);
+
+    process.env.API_INTERNAL_URL = 'http://127.0.0.1:1';
     const unavailable = await GET(
       new Request('http://app.test/api/v1/users/me'),
       context(['users', 'me']),

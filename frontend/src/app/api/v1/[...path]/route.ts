@@ -1,3 +1,5 @@
+import { forwardToUpstream } from './upstream';
+
 const DEFAULT_API_INTERNAL_URL = 'http://127.0.0.1:8000';
 
 const REQUEST_HEADERS_TO_SKIP = new Set([
@@ -58,12 +60,13 @@ async function proxyRequest(
   }
 
   const incomingUrl = new URL(request.url);
-  let upstreamUrl: string;
+  let upstreamUrl: URL;
   try {
-    upstreamUrl = `${getApiInternalUrl()}/api/v1/${path
-      .map((segment) => encodeURIComponent(segment))
-      .join('/')}${incomingUrl.search}`;
-    new URL(upstreamUrl);
+    upstreamUrl = new URL(
+      `${getApiInternalUrl()}/api/v1/${path
+        .map((segment) => encodeURIComponent(segment))
+        .join('/')}${incomingUrl.search}`,
+    );
   } catch {
     return errorResponse(500, 'API proxy is not configured correctly.');
   }
@@ -75,22 +78,25 @@ async function proxyRequest(
       upstreamHeaders.append(key, value);
     }
   });
+  upstreamHeaders.set('host', request.headers.get('host') ?? incomingUrl.host);
 
-  let body: ArrayBuffer | undefined;
-  if (method !== 'GET' && method !== 'HEAD') {
-    body = await request.arrayBuffer();
+  const body =
+    method !== 'GET' && method !== 'HEAD'
+      ? Buffer.from(await request.arrayBuffer())
+      : undefined;
+  if (body) {
+    upstreamHeaders.set('content-length', String(body.length));
   }
 
-  let upstream: Response;
+  let upstream;
   try {
-    upstream = await fetch(upstreamUrl, {
+    upstream = await forwardToUpstream(
+      upstreamUrl,
       method,
-      headers: upstreamHeaders,
+      upstreamHeaders,
       body,
-      redirect: 'manual',
-      cache: 'no-store',
-      signal: request.signal,
-    });
+      request.signal,
+    );
   } catch {
     return errorResponse(502, 'API service is unavailable.');
   }
@@ -128,7 +134,7 @@ async function proxyRequest(
     upstream.status === 205 ||
     upstream.status === 304 ||
     method === 'HEAD';
-  const payload = emptyBody ? null : await upstream.arrayBuffer();
+  const payload = emptyBody ? null : new Uint8Array(upstream.body);
   return new Response(payload, {
     status: upstream.status,
     statusText: upstream.statusText,

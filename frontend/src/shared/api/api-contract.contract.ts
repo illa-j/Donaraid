@@ -165,6 +165,16 @@ const REQUIRED_SCHEMA_FIELDS: Record<string, readonly string[]> = {
     'max_prompt_length',
     'max_clip_name_length',
   ],
+  GenerationProviderOptionSchema: ['id', 'label', 'cost_credits'],
+  UserOverlayCreateSchema: ['character_id', 'channel_id'],
+  UserLiveTriggerCreateSchema: [
+    'character_id',
+    'platform',
+    'event_type',
+    'event_key',
+    'event_name',
+    'queue_ttl_seconds',
+  ],
   UploadPresignResponseSchema: [
     'upload_url',
     'method',
@@ -274,7 +284,16 @@ describe('FastAPI contract', () => {
   it('exposes every endpoint and DTO field used by the frontend', async () => {
     const document = (await apiGet('/openapi.json', false)) as {
       paths?: Record<string, Record<string, unknown>>;
-      components?: { schemas?: Record<string, { properties?: object }> };
+      components?: {
+        schemas?: Record<
+          string,
+          {
+            properties?: Record<string, unknown>;
+            enum?: unknown;
+            required?: unknown;
+          }
+        >;
+      };
     };
     const problems: string[] = [];
     for (const [pathKey, methods] of REQUIRED_OPERATIONS) {
@@ -294,6 +313,18 @@ describe('FastAPI contract', () => {
       }
     }
     expect(problems).toEqual([]);
+
+    const schemas = document.components?.schemas;
+    expect(schemas?.GenerationProvider?.enum).toEqual(['hunyuan', 'hymotion']);
+    expect(schemas?.LiveEventType?.enum).toEqual([
+      'gift',
+      'follow',
+      'paid_follow',
+    ]);
+    expect(schemas?.UserOverlayCreateSchema?.required).toContain('channel_id');
+    expect(schemas?.UserLiveTriggerCreateSchema?.properties).not.toHaveProperty(
+      'cooldown_seconds',
+    );
   });
 
   it('validates live seeded responses with the frontend Zod schemas', async () => {
