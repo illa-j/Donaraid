@@ -3,11 +3,11 @@ from typing import Any
 import httpx
 
 from adapters.settings import settings
+from domain.constants.payments import STARS_CURRENCY
 from domain.entities import StarsTransaction
 from domain.exceptions import PaymentProviderError
 from ports.services import PaymentProviderInterface
 
-STARS_CURRENCY = "XTR"
 TELEGRAM_API_BASE = "https://api.telegram.org"
 
 

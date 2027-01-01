@@ -2,20 +2,15 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select, update
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from adapters.database.models import GenerationModel
 from adapters.database.repositories import CrudRepository
+from domain.constants.generation import ACTIVE_GENERATION_STATUSES
 from domain.entities import Generation
 from domain.enums import GenerationStatus, GenerationType
-from domain.exceptions import DatabaseError
+from domain.exceptions import DatabaseError, DuplicateIdempotencyKeyError
 from ports.repositories import GenerationRepositoryInterface
-
-_ACTIVE_STATUSES = (
-    GenerationStatus.PENDING,
-    GenerationStatus.QUEUED,
-    GenerationStatus.PROCESSING,
-)
 
 
 class GenerationRepository(
@@ -23,6 +18,19 @@ class GenerationRepository(
 ):
     model_class = GenerationModel
     entity_class = Generation
+
+    async def create(self, instance: Generation) -> Generation:
+        try:
+            model = self.model_class.from_entity(instance)
+            self.db.add(model)
+            await self.db.flush()
+            return model.to_entity()
+        except IntegrityError as e:
+            if instance.idempotency_key is not None:
+                raise DuplicateIdempotencyKeyError() from e
+            raise DatabaseError("Failed to create generation", cause=e) from e
+        except SQLAlchemyError as e:
+            raise DatabaseError("Failed to create generation", cause=e) from e
 
     async def find_by_id(
         self, generation_id: UUID, *, for_update: bool = False
@@ -124,7 +132,7 @@ class GenerationRepository(
         try:
             result = await self.db.scalars(
                 select(GenerationModel)
-                .where(GenerationModel.status.in_(_ACTIVE_STATUSES))
+                .where(GenerationModel.status.in_(ACTIVE_GENERATION_STATUSES))
                 .order_by(GenerationModel.created_at.asc(), GenerationModel.id.asc())
                 .limit(limit)
             )
@@ -139,7 +147,7 @@ class GenerationRepository(
             result = await self.db.scalars(
                 select(GenerationModel)
                 .where(
-                    GenerationModel.status.in_(_ACTIVE_STATUSES),
+                    GenerationModel.status.in_(ACTIVE_GENERATION_STATUSES),
                     GenerationModel.created_at < created_before,
                 )
                 .order_by(GenerationModel.created_at.asc())
@@ -220,7 +228,7 @@ class GenerationRepository(
                 update(GenerationModel)
                 .where(
                     GenerationModel.id == generation_id,
-                    GenerationModel.status.in_(_ACTIVE_STATUSES),
+                    GenerationModel.status.in_(ACTIVE_GENERATION_STATUSES),
                 )
                 .values(**fields)
                 .execution_options(synchronize_session=False)
@@ -236,7 +244,7 @@ class GenerationRepository(
                 update(GenerationModel)
                 .where(
                     GenerationModel.id == generation_id,
-                    GenerationModel.status.in_(_ACTIVE_STATUSES),
+                    GenerationModel.status.in_(ACTIVE_GENERATION_STATUSES),
                 )
                 .values(**fields)
                 .execution_options(synchronize_session=False)

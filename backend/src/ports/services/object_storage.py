@@ -1,11 +1,6 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 
-
-@dataclass(frozen=True)
-class StoredObject:
-    key: str
-    public_url: str
+from domain.entities import StoredObject
 
 
 class ObjectStorageInterface(ABC):

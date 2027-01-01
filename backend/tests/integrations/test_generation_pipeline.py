@@ -1,4 +1,5 @@
 import base64
+import dataclasses
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid7
 
@@ -23,13 +24,15 @@ from domain.entities import (
     GenerationDraft,
     GenerationImageInput,
     GenerationResultUpload,
+    ProviderJobStatus,
+    StoredObject,
     User,
     Wallet,
 )
 from domain.enums import GenerationStatus, GenerationType
 from domain.exceptions import (
     ConflictError,
-    DatabaseError,
+    DuplicateIdempotencyKeyError,
     GenerationProviderError,
     InsufficientBalanceError,
     NotFoundError,
@@ -38,15 +41,14 @@ from domain.exceptions import (
     UnauthorizedError,
     ValidationError,
 )
+from domain.policies.generation import GenerationRuntimePolicy
 from domain.services.generation_pipeline import GenerationPipelineService
-from domain.services.generation_worker import _validate_artifact_bytes
+from domain.validators.generation_artifacts import validate_artifact_bytes
 from ports.services import (
     GenerationInputBufferInterface,
     GenerationProviderInterface,
     GenerationResultSignerInterface,
     ObjectStorageInterface,
-    ProviderJobStatus,
-    StoredObject,
 )
 
 GLB = b"glTF" + b"\x00" * 16
@@ -214,9 +216,11 @@ def make_service(
         input_buffer=buffer,
         storage=object_storage,
         result_signer=signer or MemorySigner(),
-        result_upload_base_url="https://api.test",
-        input_ttl_seconds=600,
-        max_inline_asset_bytes=max_inline_asset_bytes,
+        runtime_policy=GenerationRuntimePolicy(
+            result_upload_base_url="https://api.test",
+            input_ttl_seconds=600,
+            max_inline_asset_bytes=max_inline_asset_bytes,
+        ),
     )
     return service, generation_provider, buffer, object_storage
 
@@ -561,7 +565,7 @@ async def test_character_dispatch_failures_and_retry_without_refund(
     async def no_claim(_generation_id: UUID) -> bool:
         return False
 
-    service.worker.repository.claim_for_submit = no_claim  # type: ignore[method-assign]
+    service.repository.claim_for_submit = no_claim  # type: ignore[method-assign]
     race = await service.dispatch_generation(pending.id)
     assert race is not None
     assert race.status is GenerationStatus.PENDING
@@ -581,7 +585,9 @@ async def test_animation_dispatch_missing_or_large_assets(
     assert too_large.status is GenerationStatus.FAILED
     assert provider.submitted == []
 
-    service.worker.max_inline_asset_bytes = 1024
+    service.dispatcher.runtime_policy = dataclasses.replace(
+        service.dispatcher.runtime_policy, max_inline_asset_bytes=1024
+    )
     storage.fail_get = True
     broken = await service.create_for_user(user.id, animation_draft(rigged.id))
     failed = await service.dispatch_generation(broken.id)
@@ -703,7 +709,7 @@ async def test_character_result_upload_completes_and_is_idempotent(
             generation.id, "wrong", upload(files={"model_glb": GLB})
         )
     missing_id = uuid7()
-    missing_signer = service.worker.result_signer
+    missing_signer = service.completion.result_signer
     assert missing_signer is not None
     with pytest.raises(NotFoundError):
         await service.complete_result_upload(
@@ -735,18 +741,26 @@ async def test_result_upload_validation_and_storage_failures(
         with pytest.raises(ValidationError):
             await service.complete_result_upload(generation.id, token, bad)
 
-    service.worker.max_result_file_bytes = 4
+    service.completion.runtime_policy = dataclasses.replace(
+        service.completion.runtime_policy, max_result_file_bytes=4
+    )
     with pytest.raises(ValidationError, match="too large"):
         await service.complete_result_upload(
             generation.id, token, upload(files={"model_glb": GLB})
         )
-    service.worker.max_result_file_bytes = 1000
-    service.worker.max_result_total_bytes = 4
+    service.completion.runtime_policy = dataclasses.replace(
+        service.completion.runtime_policy, max_result_file_bytes=1000
+    )
+    service.completion.runtime_policy = dataclasses.replace(
+        service.completion.runtime_policy, max_result_total_bytes=4
+    )
     with pytest.raises(ValidationError, match="too large"):
         await service.complete_result_upload(
             generation.id, token, upload(files={"model_glb": GLB})
         )
-    service.worker.max_result_total_bytes = 1000
+    service.completion.runtime_policy = dataclasses.replace(
+        service.completion.runtime_policy, max_result_total_bytes=1000
+    )
 
     storage.fail_put = True
     with pytest.raises(StorageError):
@@ -902,10 +916,7 @@ async def test_network_failure_cleanup_and_bad_upload_branch(
         return False
 
     monkeypatch.setattr(service.repository, "finish", finish_false)
-    service.worker.character_repository.create = (
-        service.worker.character_repository.create
-    )
-    result = await service.worker._persist_uploaded_result(
+    result = await service.completion._persist_uploaded_result(
         generation.id,
         GenerationType.CHARACTER,
         {
@@ -1029,7 +1040,7 @@ async def test_legacy_completion_failures_animation_and_failure_statuses(
         user.id, animation_draft(rigged.id, clip_name="dance", is_loop=True)
     )
     await service.dispatch_generation(animation.id)
-    provider = service.worker.generation_provider
+    provider = service.status_sync.generation_provider
     assert isinstance(provider, FakeGenerationProvider)
     provider.status_results.append(
         ProviderJobStatus(
@@ -1218,19 +1229,19 @@ async def test_database_rejects_legacy_hy3d36_provider_and_duplicate_idempotency
         credits_spent=40,
         idempotency_key="unique-key",
     )
-    with pytest.raises(DatabaseError):
+    with pytest.raises(DuplicateIdempotencyKeyError):
         await GenerationRepository(db).create(duplicate)
     await db.rollback()
 
 
 def test_artifact_validators_cover_all_signatures() -> None:
-    _validate_artifact_bytes("model_glb", GLB)
-    _validate_artifact_bytes("preview_png", PNG)
-    _validate_artifact_bytes("preview_png", b"\xff\xd8\xffjpeg")
-    _validate_artifact_bytes("preview_png", b"RIFF\x00\x00\x00\x00WEBP")
-    _validate_artifact_bytes("rigged_fbx", FBX)
-    _validate_artifact_bytes("rigged_fbx", b"; FBX ASCII")
-    _validate_artifact_bytes("metadata_json", b"{}")
+    validate_artifact_bytes("model_glb", GLB)
+    validate_artifact_bytes("preview_png", PNG)
+    validate_artifact_bytes("preview_png", b"\xff\xd8\xffjpeg")
+    validate_artifact_bytes("preview_png", b"RIFF\x00\x00\x00\x00WEBP")
+    validate_artifact_bytes("rigged_fbx", FBX)
+    validate_artifact_bytes("rigged_fbx", b"; FBX ASCII")
+    validate_artifact_bytes("metadata_json", b"{}")
     for name, data in (
         ("preview_png", b"not-image"),
         ("model_glb", b"not-glb"),
@@ -1240,4 +1251,4 @@ def test_artifact_validators_cover_all_signatures() -> None:
         ("model_glb", b""),
     ):
         with pytest.raises(ValidationError):
-            _validate_artifact_bytes(name, data)
+            validate_artifact_bytes(name, data)

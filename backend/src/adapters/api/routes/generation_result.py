@@ -8,61 +8,19 @@ from adapters.api.dependencies import (
     domain_error_to_http,
     get_generation_pipeline_service,
 )
+from adapters.api.files import read_upload_bounded
+from adapters.api.security.result_upload import extract_result_token
 from adapters.schemas.api import (
     GenerationResultMetaSchema,
     GenerationResultUploadResponseSchema,
 )
 from adapters.settings import settings
 from domain.entities import GenerationResultUpload
-from domain.exceptions import DomainError, ValidationError
+from domain.exceptions import DomainError
+from domain.policies.generation_artifacts import ARTIFACT_FIELDS
 from domain.services.generation_pipeline import GenerationPipelineService
 
 router = APIRouter(prefix="/internal/generations", tags=["internal"])
-
-_ARTIFACT_FIELDS = (
-    "static_glb",
-    "preview_png",
-    "rigged_glb",
-    "rigged_fbx",
-    "model_glb",
-    "clip_glb",
-    "metadata_json",
-)
-
-
-async def _read_bounded(
-    upload: UploadFile,
-    *,
-    already_read: int,
-    max_file_bytes: int,
-    max_total_bytes: int,
-) -> tuple[bytes, int]:
-    chunks: list[bytes] = []
-    size = 0
-    try:
-        while True:
-            chunk = await upload.read(1024 * 1024)
-            if not chunk:
-                break
-            size += len(chunk)
-            if size > max_file_bytes:
-                raise ValidationError("files", "Result artifact is too large")
-            if already_read + size > max_total_bytes:
-                raise ValidationError("files", "Generation result is too large")
-            chunks.append(chunk)
-    finally:
-        await upload.close()
-    return b"".join(chunks), size
-
-
-def _extract_token(authorization: str | None, x_result_token: str | None) -> str:
-    if x_result_token and x_result_token.strip():
-        return x_result_token.strip()
-    if authorization:
-        scheme, _, value = authorization.partition(" ")
-        if scheme.lower() == "bearer" and value.strip():
-            return value.strip()
-    raise HTTPException(status_code=401, detail="Result upload token is required")
 
 
 @router.post(
@@ -86,7 +44,7 @@ async def upload_generation_result(
     clip_glb: Annotated[UploadFile | None, File()] = None,
     metadata_json: Annotated[UploadFile | None, File()] = None,
 ) -> GenerationResultUploadResponseSchema:
-    token = _extract_token(authorization, x_result_token)
+    token = extract_result_token(authorization, x_result_token)
     try:
         parsed_id = UUID(generation_id)
     except ValueError as exc:
@@ -113,11 +71,11 @@ async def upload_generation_result(
     files: dict[str, bytes] = {}
     total = 0
     try:
-        for name in _ARTIFACT_FIELDS:
+        for name in ARTIFACT_FIELDS:
             upload = uploads[name]
             if upload is None:
                 continue
-            data, size = await _read_bounded(
+            data, size = await read_upload_bounded(
                 upload,
                 already_read=total,
                 max_file_bytes=generation_settings.GENERATION_RESULT_MAX_FILE_BYTES,

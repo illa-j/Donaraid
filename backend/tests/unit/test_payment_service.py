@@ -8,6 +8,7 @@ import pytest
 
 from domain.entities import (
     Payment,
+    StarsPaymentPayload,
     StarsPaymentResult,
     StarsTransaction,
     Transaction,
@@ -23,11 +24,7 @@ from domain.exceptions import (
     PendingInvoiceExistsError,
     ValidationError,
 )
-from domain.services import (
-    PaymentService,
-    payload_for_payment,
-    payment_id_from_payload,
-)
+from domain.services import PaymentService
 from ports.repositories import (
     PaymentRepositoryInterface,
     UnitOfWorkInterface,
@@ -377,12 +374,14 @@ def test_payment_service_constructor_and_helpers() -> None:
     assert service.stars_for(1) == 2
     assert service.stars_for(3) == 5
     payment_id = uuid7()
-    payload = payload_for_payment(payment_id)
+    payload = StarsPaymentPayload(payment_id).encode()
     assert payload == f'{{"payment_id":"{payment_id}"}}'
-    assert payment_id_from_payload(payload) == payment_id
-    assert payment_id_from_payload("not-json") is None
-    assert payment_id_from_payload('{"other": 1}') is None
-    assert payment_id_from_payload('{"payment_id": "bad"}') is None
+    parsed = StarsPaymentPayload.parse(payload)
+    assert parsed is not None
+    assert parsed.payment_id == payment_id
+    assert StarsPaymentPayload.parse("not-json") is None
+    assert StarsPaymentPayload.parse('{"other": 1}') is None
+    assert StarsPaymentPayload.parse('{"payment_id": "bad"}') is None
 
 
 async def test_create_invoice_branches() -> None:
@@ -449,7 +448,7 @@ async def test_create_invoice_branches() -> None:
             {
                 "title": "Credits",
                 "description": "desc",
-                "payload": payload_for_payment(invoice.payment_id),
+                "payload": StarsPaymentPayload(invoice.payment_id).encode(),
                 "stars": credits,
             }
         ]
@@ -464,7 +463,9 @@ async def test_create_invoice_branches() -> None:
     assert len(provider.calls) == 1
     assert provider.calls[0]["title"] == "Credits"
     assert provider.calls[0]["description"] == "desc"
-    assert provider.calls[0]["payload"] == payload_for_payment(invoice.payment_id)
+    assert (
+        provider.calls[0]["payload"] == StarsPaymentPayload(invoice.payment_id).encode()
+    )
     assert provider.calls[0]["stars"] == 10
     payment = payments.payments[invoice.payment_id]
     assert payment.payment_link == "https://t.me/invoice/1"
@@ -487,7 +488,9 @@ async def test_validate_pre_checkout_all_branches() -> None:
     )
     assert await service.validate_pre_checkout("bad", 10, "XTR") == "Unknown invoice"
     assert (
-        await service.validate_pre_checkout(payload_for_payment(uuid7()), 10, "XTR")
+        await service.validate_pre_checkout(
+            StarsPaymentPayload(uuid7()).encode(), 10, "XTR"
+        )
         == "Unknown invoice"
     )
 
@@ -595,7 +598,7 @@ async def test_handle_successful_payment_branches() -> None:
     assert (
         await service.handle_successful_payment(
             StarsPaymentResult(
-                payload=payload_for_payment(uuid7()),
+                payload=StarsPaymentPayload(uuid7()).encode(),
                 telegram_payment_charge_id="charge-missing-payment",
                 total_amount=10,
                 currency="XTR",
@@ -826,7 +829,7 @@ async def test_reconcile_stars_payments_credits_missed_payment() -> None:
         StarsTransaction(
             id="missing-payment",
             amount=10,
-            invoice_payload=payload_for_payment(uuid7()),
+            invoice_payload=StarsPaymentPayload(uuid7()).encode(),
         ),
         StarsTransaction(
             id="charge-reconcile",

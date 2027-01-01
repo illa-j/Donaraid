@@ -50,6 +50,15 @@ class StorageError(DomainError):
         super().__init__(message)
 
 
+class DuplicateIdempotencyKeyError(ConflictError):
+    code = "duplicate_idempotency_key"
+
+    def __init__(
+        self, message: str = "Generation idempotency key already exists"
+    ) -> None:
+        super().__init__(message)
+
+
 class ServiceUnavailableError(DomainError):
     code = "service_unavailable"
 

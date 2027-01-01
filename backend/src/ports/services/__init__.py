@@ -15,23 +15,14 @@ from ports.services.collection import CollectionServiceInterface
 from ports.services.generation import GenerationServiceInterface
 from ports.services.generation_dispatch import GenerationDispatchQueueInterface
 from ports.services.generation_input import GenerationInputBufferInterface
-from ports.services.generation_provider import (
-    GenerationProviderInterface,
-    ProviderJobStatus,
-)
+from ports.services.generation_provider import GenerationProviderInterface
 from ports.services.generation_result import GenerationResultSignerInterface
-from ports.services.image_processing import (
-    GenerationImageProcessorInterface,
-    NormalizedImage,
-)
+from ports.services.image_processing import GenerationImageProcessorInterface
 from ports.services.live_channel import LiveChannelServiceInterface
 from ports.services.live_event import LiveEventServiceInterface
 from ports.services.live_trigger import LiveTriggerServiceInterface
 from ports.services.maintenance import MaintenanceServiceInterface
-from ports.services.object_storage import (
-    ObjectStorageInterface,
-    StoredObject,
-)
+from ports.services.object_storage import ObjectStorageInterface
 from ports.services.overlay import OverlayServiceInterface
 from ports.services.overlay_action import OverlayActionServiceInterface
 from ports.services.overlay_notifier import OverlayActionNotifierInterface
@@ -60,7 +51,6 @@ __all__ = [
     "LiveEventServiceInterface",
     "LiveTriggerServiceInterface",
     "MaintenanceServiceInterface",
-    "NormalizedImage",
     "ObjectStorageInterface",
     "OverlayActionNotifierInterface",
     "OverlayActionServiceInterface",
@@ -69,9 +59,7 @@ __all__ = [
     "PaymentProviderInterface",
     "PaymentResultQueueInterface",
     "PaymentServiceInterface",
-    "ProviderJobStatus",
     "ReadOnlyCrudServiceInterface",
-    "StoredObject",
     "TelegramAuthVerifierInterface",
     "TransactionServiceInterface",
     "UserOwnedServiceInterface",

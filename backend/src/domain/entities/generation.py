@@ -63,3 +63,21 @@ class GenerationResultUpload:
 
     meta: dict[str, object] = field(default_factory=dict)
     files: dict[str, bytes] = field(default_factory=dict)
+
+
+@dataclass
+class ProviderJobStatus:
+    job_id: str
+    status: str
+    output: dict[str, object] | None = None
+    error: str | None = None
+    progress: int | None = None
+
+
+@dataclass(frozen=True)
+class NormalizedImage:
+    data: bytes
+    content_type: str
+    width: int
+    height: int
+    sha256: str

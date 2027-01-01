@@ -5,8 +5,7 @@ import warnings
 
 from PIL import Image, ImageOps
 
-from domain.exceptions import ValidationError
-from domain.generation_image_policy import (
+from domain.constants.generation_images import (
     ALLOWED_GENERATION_IMAGE_FORMATS,
     GENERATION_IMAGE_CONTENT_TYPE,
     GENERATION_IMAGE_JPEG_QUALITY,
@@ -15,10 +14,9 @@ from domain.generation_image_policy import (
     MAX_GENERATION_IMAGE_PIXELS,
     MIN_GENERATION_IMAGE_DIMENSION,
 )
-from ports.services import (
-    GenerationImageProcessorInterface,
-    NormalizedImage,
-)
+from domain.entities import NormalizedImage
+from domain.exceptions import ValidationError
+from ports.services import GenerationImageProcessorInterface
 
 
 class PillowGenerationImageProcessor(GenerationImageProcessorInterface):

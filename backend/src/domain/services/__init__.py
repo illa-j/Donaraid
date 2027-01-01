@@ -12,11 +12,7 @@ from domain.services.live_trigger import LiveTriggerService
 from domain.services.maintenance import MaintenanceService
 from domain.services.overlay import OverlayService
 from domain.services.overlay_action import OverlayActionService
-from domain.services.payment import (
-    PaymentService,
-    payload_for_payment,
-    payment_id_from_payload,
-)
+from domain.services.payment import PaymentService
 from domain.services.transaction import TransactionService
 from domain.services.user import UserService
 from domain.services.wallet import WalletService
@@ -40,6 +36,4 @@ __all__ = [
     "UserOwnedService",
     "UserService",
     "WalletService",
-    "payload_for_payment",
-    "payment_id_from_payload",
 ]

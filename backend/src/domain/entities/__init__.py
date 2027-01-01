@@ -7,6 +7,8 @@ from domain.entities.generation import (
     GenerationDraft,
     GenerationImageInput,
     GenerationResultUpload,
+    NormalizedImage,
+    ProviderJobStatus,
 )
 from domain.entities.live_channel import LiveChannel
 from domain.entities.live_event import (
@@ -22,9 +24,11 @@ from domain.entities.payment import (
     Payment,
     PaymentCompleted,
     StarsInvoice,
+    StarsPaymentPayload,
     StarsPaymentResult,
     StarsTransaction,
 )
+from domain.entities.storage import StoredObject
 from domain.entities.tokens import (
     AdminRefreshToken,
     TokenResponse,
@@ -50,13 +54,17 @@ __all__ = [
     "LiveEvent",
     "LiveEventIngestionResult",
     "LiveTrigger",
+    "NormalizedImage",
     "Overlay",
     "OverlayAction",
     "Payment",
     "PaymentCompleted",
+    "ProviderJobStatus",
     "StarsInvoice",
+    "StarsPaymentPayload",
     "StarsPaymentResult",
     "StarsTransaction",
+    "StoredObject",
     "TelegramUserData",
     "TokenResponse",
     "Transaction",

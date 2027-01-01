@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid7
 
+from domain.constants.users import PROFILE_UPDATE_FIELDS
 from domain.entities import (
     GoogleAccountData,
     TelegramUserData,
@@ -28,10 +29,6 @@ from ports.services import (
     UserServiceInterface,
 )
 from ports.tokens import JwtProviderInterface
-
-_PROFILE_FIELDS = frozenset(
-    {"first_name", "last_name", "username", "language_code", "photo_url"}
-)
 
 
 class UserService(CrudService[User], UserServiceInterface):
@@ -263,7 +260,7 @@ class UserService(CrudService[User], UserServiceInterface):
             raise
 
     async def update_profile(self, user_id: UUID, **fields: object) -> User:
-        unknown = set(fields) - _PROFILE_FIELDS
+        unknown = set(fields) - PROFILE_UPDATE_FIELDS
         if unknown:
             raise ValidationError(
                 next(iter(unknown)), "This profile field cannot be updated"

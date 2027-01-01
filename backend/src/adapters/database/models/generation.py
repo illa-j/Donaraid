@@ -27,14 +27,12 @@ from adapters.database.types import (
     TIMESTAMPTZ,
     UUID_PRIMARY_KEY,
 )
+from domain.constants.generation import ALL_PROVIDER_VALUES
 from domain.entities import Generation
 from domain.enums import GenerationStatus, GenerationType
 from domain.exceptions import TextValidationError
 from domain.validators import NumberValidator, TextValidator
-from domain.validators.generation import (
-    ALL_PROVIDER_VALUES,
-    validate_clip_name,
-)
+from domain.validators.generation import validate_clip_name
 
 if TYPE_CHECKING:
     from adapters.database.models.animation import AnimationModel

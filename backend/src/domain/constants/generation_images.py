@@ -8,3 +8,8 @@ GENERATION_IMAGE_JPEG_QUALITY: Final = 88
 GENERATION_IMAGE_CONTENT_TYPE: Final = "image/jpeg"
 
 ALLOWED_GENERATION_IMAGE_FORMATS: Final = frozenset({"JPEG", "PNG", "WEBP"})
+ALLOWED_GENERATION_IMAGE_CONTENT_TYPES: Final = (
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+)

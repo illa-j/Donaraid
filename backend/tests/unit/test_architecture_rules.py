@@ -122,3 +122,135 @@ def test_pydantic_models_live_in_schemas_package() -> None:
             if base == "BaseModel":
                 violations.append(f"{path.relative_to(BACKEND_SRC)}:{name}")
     assert violations == []
+
+
+def _module_top_level_names(path: Path) -> list[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names: list[str] = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    names.append(target.id)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.append(node.target.id)
+    return names
+
+
+def _classes_with_dataclass(path: Path) -> list[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    classes: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        if any(
+            (isinstance(decorator, ast.Name) and decorator.id == "dataclass")
+            or (isinstance(decorator, ast.Attribute) and decorator.attr == "dataclass")
+            for decorator in node.decorator_list
+        ):
+            classes.append(node.name)
+    return classes
+
+
+def test_domain_root_has_no_loose_modules() -> None:
+    root_modules = sorted(path.name for path in (BACKEND_SRC / "domain").glob("*.py"))
+    assert root_modules == ["__init__.py"]
+
+
+def test_domain_services_contain_only_service_classes() -> None:
+    violations: list[str] = []
+    for path in _python_files(BACKEND_SRC / "domain" / "services"):
+        if path.name == "__init__.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                violations.append(
+                    f"{path.relative_to(BACKEND_SRC)}:function:{node.name}"
+                )
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and (
+                        target.id.isupper()
+                        or (
+                            target.id.startswith("_") and target.id.strip("_").isupper()
+                        )
+                    ):
+                        violations.append(
+                            f"{path.relative_to(BACKEND_SRC)}:constant:{target.id}"
+                        )
+            elif (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and (
+                    node.target.id.isupper()
+                    or (
+                        node.target.id.startswith("_")
+                        and node.target.id.strip("_").isupper()
+                    )
+                )
+            ):
+                violations.append(
+                    f"{path.relative_to(BACKEND_SRC)}:constant:{node.target.id}"
+                )
+        for class_name in _classes_with_dataclass(path):
+            violations.append(f"{path.relative_to(BACKEND_SRC)}:dataclass:{class_name}")
+    assert violations == []
+
+
+def test_ports_services_contain_only_interfaces() -> None:
+    violations: list[str] = []
+    for path in _python_files(BACKEND_SRC / "ports" / "services"):
+        if path.name == "__init__.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                violations.append(
+                    f"{path.relative_to(BACKEND_SRC)}:function:{node.name}"
+                )
+        for class_name in _classes_with_dataclass(path):
+            violations.append(f"{path.relative_to(BACKEND_SRC)}:dataclass:{class_name}")
+    assert violations == []
+
+
+def test_domain_validators_do_not_depend_on_ports_or_adapters() -> None:
+    violations: list[str] = []
+    for path in _python_files(BACKEND_SRC / "domain" / "validators"):
+        for module in _imported_modules(path):
+            if (
+                module == "adapters"
+                or module.startswith("adapters.")
+                or module == "ports"
+                or module.startswith("ports.")
+            ):
+                violations.append(f"{path.relative_to(BACKEND_SRC)}:{module}")
+    assert violations == []
+
+
+def test_backend_artifact_contract_matches_worker_handler() -> None:
+    from domain.policies.generation_artifacts import GENERATION_ARTIFACTS
+
+    handler_path = (
+        BACKEND_SRC.parents[1] / "infra" / "comfyui" / "worker" / "handler.py"
+    )
+    tree = ast.parse(handler_path.read_text(encoding="utf-8"))
+    worker_values: dict[str, object] = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id in {
+                "ARTIFACT_FILENAMES",
+                "ARTIFACT_CONTENT_TYPES",
+            }:
+                worker_values[target.id] = ast.literal_eval(node.value)
+    filenames = worker_values["ARTIFACT_FILENAMES"]
+    content_types = worker_values["ARTIFACT_CONTENT_TYPES"]
+    assert isinstance(filenames, dict)
+    assert isinstance(content_types, dict)
+    assert set(filenames) == set(GENERATION_ARTIFACTS)
+    assert set(content_types) == set(GENERATION_ARTIFACTS)
+    for name, spec in GENERATION_ARTIFACTS.items():
+        assert filenames[name] == spec.filename
+        assert content_types[name] == spec.content_type

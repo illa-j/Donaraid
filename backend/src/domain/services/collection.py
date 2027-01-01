@@ -10,8 +10,6 @@ from ports.repositories import (
 )
 from ports.services import CollectionServiceInterface
 
-_MISSING = object()
-
 
 class CollectionService(UserOwnedService[Collection], CollectionServiceInterface):
     repository: CollectionRepositoryInterface
@@ -91,12 +89,13 @@ class CollectionService(UserOwnedService[Collection], CollectionServiceInterface
             )
 
     async def _persist_update(self, entity: Collection, **fields: object) -> Collection:
-        character_ids = fields.pop("character_ids", _MISSING)
+        has_character_ids = "character_ids" in fields
+        character_ids = fields.pop("character_ids", None)
         try:
             updated = (
                 await self.repository.update(entity, **fields) if fields else entity
             )
-            if character_ids is not _MISSING and character_ids is not None:
+            if has_character_ids and character_ids is not None:
                 await self.repository.replace_characters(
                     entity.id,
                     list(character_ids),  # type: ignore[arg-type]

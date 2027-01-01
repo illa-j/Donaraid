@@ -8,8 +8,9 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from adapters.settings import StorageSettings, settings
+from domain.entities import StoredObject
 from domain.exceptions import StorageError
-from ports.services.object_storage import ObjectStorageInterface, StoredObject
+from ports.services.object_storage import ObjectStorageInterface
 
 
 class S3ClientProtocol(Protocol):

@@ -10,8 +10,9 @@ from adapters.schemas.providers.runpod import (
     RunPodSubmitResponse,
 )
 from adapters.settings import GenerationSettings, settings
+from domain.entities import ProviderJobStatus
 from domain.exceptions import GenerationProviderError
-from ports.services import GenerationProviderInterface, ProviderJobStatus
+from ports.services import GenerationProviderInterface
 
 logger = logging.getLogger(__name__)
 _STATUS_MAP: dict[str, str] = {

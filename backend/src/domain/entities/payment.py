@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -22,6 +23,22 @@ class Payment:
     refunded_at: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class StarsPaymentPayload:
+    payment_id: UUID
+
+    def encode(self) -> str:
+        return json.dumps({"payment_id": str(self.payment_id)}, separators=(",", ":"))
+
+    @classmethod
+    def parse(cls, payload: str) -> StarsPaymentPayload | None:
+        try:
+            raw = json.loads(payload)["payment_id"]
+            return cls(payment_id=UUID(str(raw)))
+        except json.JSONDecodeError, KeyError, TypeError, ValueError:
+            return None
 
 
 @dataclass

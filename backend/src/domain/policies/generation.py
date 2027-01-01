@@ -1,5 +1,22 @@
 from dataclasses import dataclass
 
+from domain.constants.generation import (
+    DEFAULT_ANIMATION_COST_CREDITS,
+    DEFAULT_CHARACTER_HUNYUAN_COST_CREDITS,
+    DEFAULT_DURATION_SECONDS,
+    DEFAULT_GENERATION_INPUT_TTL_SECONDS,
+    DEFAULT_GENERATION_MAX_INLINE_ASSET_BYTES,
+    DEFAULT_GENERATION_RESULT_MAX_FILE_BYTES,
+    DEFAULT_GENERATION_RESULT_MAX_TOTAL_BYTES,
+    DEFAULT_GENERATION_RESULT_UPLOAD_BASE_URL,
+    DEFAULT_IDLE_PROMPT,
+    DEFAULT_MAX_CLIP_NAME_LENGTH,
+    DEFAULT_MAX_DURATION_SECONDS,
+    DEFAULT_MAX_PROMPT_LENGTH,
+    DEFAULT_MIN_DURATION_SECONDS,
+    HUNYUAN_PROVIDER_DESCRIPTION,
+    HUNYUAN_PROVIDER_LABEL,
+)
 from domain.enums import GenerationProvider
 
 
@@ -51,20 +68,29 @@ class GenerationPolicy:
         }
 
 
+@dataclass(frozen=True)
+class GenerationRuntimePolicy:
+    input_ttl_seconds: int = DEFAULT_GENERATION_INPUT_TTL_SECONDS
+    result_upload_base_url: str = DEFAULT_GENERATION_RESULT_UPLOAD_BASE_URL
+    max_inline_asset_bytes: int = DEFAULT_GENERATION_MAX_INLINE_ASSET_BYTES
+    max_result_file_bytes: int = DEFAULT_GENERATION_RESULT_MAX_FILE_BYTES
+    max_result_total_bytes: int = DEFAULT_GENERATION_RESULT_MAX_TOTAL_BYTES
+
+
 DEFAULT_GENERATION_POLICY = GenerationPolicy(
     providers=(
         GenerationProviderPolicy(
             id=GenerationProvider.HUNYUAN,
-            label="Hunyuan 2.1",
-            description="Local studio model — balanced quality and cost.",
-            cost_credits=40,
+            label=HUNYUAN_PROVIDER_LABEL,
+            description=HUNYUAN_PROVIDER_DESCRIPTION,
+            cost_credits=DEFAULT_CHARACTER_HUNYUAN_COST_CREDITS,
         ),
     ),
-    animation_cost_credits=25,
-    duration_min_seconds=2,
-    duration_max_seconds=10,
-    duration_default_seconds=3,
-    max_prompt_length=1024,
-    max_clip_name_length=40,
-    idle_prompt="A person stands idle, breathing gently, small relaxed movements.",
+    animation_cost_credits=DEFAULT_ANIMATION_COST_CREDITS,
+    duration_min_seconds=DEFAULT_MIN_DURATION_SECONDS,
+    duration_max_seconds=DEFAULT_MAX_DURATION_SECONDS,
+    duration_default_seconds=DEFAULT_DURATION_SECONDS,
+    max_prompt_length=DEFAULT_MAX_PROMPT_LENGTH,
+    max_clip_name_length=DEFAULT_MAX_CLIP_NAME_LENGTH,
+    idle_prompt=DEFAULT_IDLE_PROMPT,
 )

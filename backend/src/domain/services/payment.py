@@ -1,13 +1,14 @@
-import json
 import logging
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid7
 
+from domain.constants.payments import STARS_CURRENCY
 from domain.entities import (
     Payment,
     PaymentCompleted,
     StarsInvoice,
+    StarsPaymentPayload,
     StarsPaymentResult,
     StarsTransaction,
     User,
@@ -35,20 +36,6 @@ from ports.services import (
 )
 
 logger = logging.getLogger(__name__)
-
-STARS_CURRENCY = "XTR"
-
-
-def payload_for_payment(payment_id: UUID) -> str:
-    return json.dumps({"payment_id": str(payment_id)}, separators=(",", ":"))
-
-
-def payment_id_from_payload(payload: str) -> UUID | None:
-    try:
-        raw = json.loads(payload)["payment_id"]
-        return UUID(str(raw))
-    except json.JSONDecodeError, KeyError, TypeError, ValueError:
-        return None
 
 
 class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
@@ -106,7 +93,7 @@ class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
 
         payment_id = uuid7()
         stars = self.stars_for(credits)
-        payload = payload_for_payment(payment_id)
+        payload = StarsPaymentPayload(payment_id).encode()
         payment = Payment(
             id=payment_id,
             user_id=user.id,
@@ -185,9 +172,10 @@ class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
     ) -> str | None:
         if currency != STARS_CURRENCY:
             return "Unsupported currency"
-        payment_id = payment_id_from_payload(payload)
-        if payment_id is None:
+        parsed = StarsPaymentPayload.parse(payload)
+        if parsed is None:
             return "Unknown invoice"
+        payment_id = parsed.payment_id
         payment = await self.repository.get_by_id(payment_id)
         if payment is None:
             return "Unknown invoice"
@@ -223,10 +211,11 @@ class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
         if result.currency != STARS_CURRENCY:
             logger.error("Paid update with unexpected currency %s", result.currency)
             return None
-        payment_id = payment_id_from_payload(result.payload)
-        if payment_id is None:
+        parsed = StarsPaymentPayload.parse(result.payload)
+        if parsed is None:
             logger.error("Paid update with an unreadable payload")
             return None
+        payment_id = parsed.payment_id
         payment = await self.repository.get_by_id(payment_id)
         if payment is None:
             logger.error(
@@ -421,9 +410,10 @@ class PaymentService(ReadOnlyCrudService[Payment], PaymentServiceInterface):
     async def _reconcile_star_transaction(self, transaction: StarsTransaction) -> bool:
         if transaction.amount <= 0 or not transaction.invoice_payload:
             return False
-        payment_id = payment_id_from_payload(transaction.invoice_payload)
-        if payment_id is None:
+        parsed = StarsPaymentPayload.parse(transaction.invoice_payload)
+        if parsed is None:
             return False
+        payment_id = parsed.payment_id
         payment = await self.repository.get_by_id(payment_id)
         if payment is None or payment.status is PaymentStatus.COMPLETED:
             return False

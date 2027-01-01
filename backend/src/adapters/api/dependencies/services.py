@@ -159,11 +159,7 @@ def get_generation_pipeline_service(
         input_buffer=input_buffer,
         storage=storage,
         result_signer=result_signer,
-        result_upload_base_url=generation_settings.GENERATION_RESULT_UPLOAD_BASE_URL,
-        input_ttl_seconds=generation_settings.GENERATION_INPUT_TTL_SECONDS,
-        max_inline_asset_bytes=generation_settings.GENERATION_MAX_INLINE_ASSET_BYTES,
-        max_result_file_bytes=generation_settings.GENERATION_RESULT_MAX_FILE_BYTES,
-        max_result_total_bytes=generation_settings.GENERATION_RESULT_MAX_TOTAL_BYTES,
+        runtime_policy=generation_settings.runtime_policy(),
     )
 
 

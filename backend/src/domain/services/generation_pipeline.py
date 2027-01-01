@@ -5,23 +5,18 @@ from domain.entities import (
     Generation,
     GenerationDraft,
     GenerationResultUpload,
+    ProviderJobStatus,
 )
 from domain.enums import GenerationStatus
-from domain.services.generation_lifecycle import (
-    DEFAULT_INPUT_TTL_SECONDS,
-    GenerationLifecycleService,
-)
-from domain.services.generation_policy import (
+from domain.policies.generation import (
     DEFAULT_GENERATION_POLICY,
     GenerationPolicy,
+    GenerationRuntimePolicy,
 )
-from domain.services.generation_worker import (
-    DEFAULT_MAX_INLINE_ASSET_BYTES,
-    DEFAULT_MAX_RESULT_FILE_BYTES,
-    DEFAULT_MAX_RESULT_TOTAL_BYTES,
-    DEFAULT_RESULT_UPLOAD_BASE_URL,
-    GenerationWorkerService,
-)
+from domain.services.generation_completion import GenerationCompletionService
+from domain.services.generation_dispatch import GenerationDispatchService
+from domain.services.generation_lifecycle import GenerationLifecycleService
+from domain.services.generation_status import GenerationStatusSyncService
 from ports.repositories import (
     AnimationRepositoryInterface,
     CharacterRepositoryInterface,
@@ -34,7 +29,6 @@ from ports.services import (
     GenerationProviderInterface,
     GenerationResultSignerInterface,
     ObjectStorageInterface,
-    ProviderJobStatus,
 )
 
 
@@ -54,15 +48,13 @@ class GenerationPipelineService:
         input_buffer: GenerationInputBufferInterface | None = None,
         storage: ObjectStorageInterface | None = None,
         result_signer: GenerationResultSignerInterface | None = None,
-        result_upload_base_url: str = DEFAULT_RESULT_UPLOAD_BASE_URL,
-        input_ttl_seconds: int = DEFAULT_INPUT_TTL_SECONDS,
-        max_inline_asset_bytes: int = DEFAULT_MAX_INLINE_ASSET_BYTES,
-        max_result_file_bytes: int = DEFAULT_MAX_RESULT_FILE_BYTES,
-        max_result_total_bytes: int = DEFAULT_MAX_RESULT_TOTAL_BYTES,
+        runtime_policy: GenerationRuntimePolicy | None = None,
     ) -> None:
         resolved_policy = policy or DEFAULT_GENERATION_POLICY
+        resolved_runtime_policy = runtime_policy or GenerationRuntimePolicy()
         self.repository = repository
         self.policy = resolved_policy
+        self.runtime_policy = resolved_runtime_policy
         self.lifecycle = GenerationLifecycleService(
             repository,
             character_repository,
@@ -71,12 +63,11 @@ class GenerationPipelineService:
             uow,
             resolved_policy,
             input_buffer=input_buffer,
-            input_ttl_seconds=input_ttl_seconds,
+            runtime_policy=resolved_runtime_policy,
         )
-        self.worker = GenerationWorkerService(
+        self.dispatcher = GenerationDispatchService(
             repository,
             character_repository,
-            animation_repository,
             generation_provider,
             self.lifecycle,
             uow,
@@ -84,10 +75,25 @@ class GenerationPipelineService:
             input_buffer=input_buffer,
             storage=storage,
             result_signer=result_signer,
-            result_upload_base_url=result_upload_base_url,
-            max_inline_asset_bytes=max_inline_asset_bytes,
-            max_result_file_bytes=max_result_file_bytes,
-            max_result_total_bytes=max_result_total_bytes,
+            runtime_policy=resolved_runtime_policy,
+        )
+        self.completion = GenerationCompletionService(
+            repository,
+            character_repository,
+            animation_repository,
+            self.lifecycle,
+            uow,
+            storage=storage,
+            result_signer=result_signer,
+            runtime_policy=resolved_runtime_policy,
+        )
+        self.status_sync = GenerationStatusSyncService(
+            repository,
+            character_repository,
+            animation_repository,
+            generation_provider,
+            self.lifecycle,
+            uow,
         )
 
     def options(self) -> dict[str, object]:
@@ -128,10 +134,10 @@ class GenerationPipelineService:
         )
 
     async def dispatch_generation(self, generation_id: UUID) -> Generation | None:
-        return await self.worker.dispatch_generation(generation_id)
+        return await self.dispatcher.dispatch_generation(generation_id)
 
     def verify_result_token(self, generation_id: UUID, token: str) -> bool:
-        return self.worker.verify_result_token(generation_id, token)
+        return self.completion.verify_result_token(generation_id, token)
 
     async def complete_result_upload(
         self,
@@ -139,12 +145,14 @@ class GenerationPipelineService:
         token: str,
         upload: GenerationResultUpload,
     ) -> Generation:
-        return await self.worker.complete_result_upload(generation_id, token, upload)
+        return await self.completion.complete_result_upload(
+            generation_id, token, upload
+        )
 
     async def sync_provider_status(
         self, generation_id: UUID, remote: ProviderJobStatus
     ) -> Generation | None:
-        return await self.worker.sync_provider_status(generation_id, remote)
+        return await self.status_sync.sync_provider_status(generation_id, remote)
 
     async def sync_job(self, job_id: str) -> Generation | None:
-        return await self.worker.sync_job(job_id)
+        return await self.status_sync.sync_job(job_id)

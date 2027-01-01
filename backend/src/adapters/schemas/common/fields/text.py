@@ -9,11 +9,11 @@ from adapters.schemas.common.fields.validators import (
     validate_url_512,
     validate_url_1024,
 )
-from domain.validators import AuthValidator
-from domain.validators.generation import (
+from domain.constants.generation import (
     CLIP_NAME_PATTERN,
     DEFAULT_MAX_CLIP_NAME_LENGTH,
 )
+from domain.validators import AuthValidator
 
 NameField = Annotated[
     str,

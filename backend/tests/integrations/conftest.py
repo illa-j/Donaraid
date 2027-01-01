@@ -36,6 +36,7 @@ from domain.entities import (
     Admin,
     GoogleAccountData,
     StarsTransaction,
+    StoredObject,
     TelegramUserData,
 )
 from domain.exceptions import GoogleAuthError
@@ -45,7 +46,6 @@ from ports.services import (
     GoogleAuthVerifierInterface,
     ObjectStorageInterface,
     PaymentProviderInterface,
-    StoredObject,
     TelegramAuthVerifierInterface,
 )
 from tests.support import BotTestRuntime, FakeBotSession, FakePaymentRetryQueue

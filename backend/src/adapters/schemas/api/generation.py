@@ -13,13 +13,13 @@ from adapters.schemas.common.fields import (
     Text255Field,
     UrlField,
 )
-from domain.entities import GenerationDraft
-from domain.enums import GenerationProvider, GenerationStatus, GenerationType
-from domain.validators.generation import (
+from domain.constants.generation import (
     DEFAULT_MAX_DURATION_SECONDS,
     DEFAULT_MAX_PROMPT_LENGTH,
     DEFAULT_MIN_DURATION_SECONDS,
 )
+from domain.entities import GenerationDraft
+from domain.enums import GenerationProvider, GenerationStatus, GenerationType
 
 
 class AnimationGenerationCreateSchema(ApiSchema):

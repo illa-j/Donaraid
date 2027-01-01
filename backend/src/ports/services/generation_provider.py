@@ -1,14 +1,6 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 
-
-@dataclass
-class ProviderJobStatus:
-    job_id: str
-    status: str
-    output: dict[str, object] | None = None
-    error: str | None = None
-    progress: int | None = None
+from domain.entities import ProviderJobStatus
 
 
 class GenerationProviderInterface(ABC):

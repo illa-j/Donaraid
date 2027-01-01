@@ -1,14 +1,6 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 
-
-@dataclass(frozen=True)
-class NormalizedImage:
-    data: bytes
-    content_type: str
-    width: int
-    height: int
-    sha256: str
+from domain.entities import NormalizedImage
 
 
 class GenerationImageProcessorInterface(ABC):

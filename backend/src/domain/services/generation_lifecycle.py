@@ -1,25 +1,34 @@
-import logging
 import secrets
 from datetime import datetime
 from uuid import UUID, uuid7
 
+from domain.constants.generation import (
+    ACTIVE_GENERATION_STATUSES,
+    ANIMATION_PROVIDER_VALUE,
+)
 from domain.entities import Generation, GenerationDraft
-from domain.enums import GenerationStatus, GenerationType, TransactionType
+from domain.enums import (
+    GenerationStatus,
+    GenerationType,
+    TransactionType,
+)
 from domain.exceptions import (
     ConflictError,
-    DatabaseError,
+    DuplicateIdempotencyKeyError,
     InsufficientBalanceError,
     NotFoundError,
     ValidationError,
 )
-from domain.services.generation_policy import (
+from domain.policies.generation import (
     DEFAULT_GENERATION_POLICY,
     GenerationPolicy,
+    GenerationRuntimePolicy,
 )
 from domain.validators.generation import (
-    ANIMATION_PROVIDER_VALUE,
-    CHARACTER_PROVIDER_VALUES,
-    CLIP_NAME_REGEX,
+    validate_animation_options,
+    validate_character_options,
+    validate_idempotency_key,
+    validate_prompt,
 )
 from ports.repositories import (
     CharacterRepositoryInterface,
@@ -31,14 +40,6 @@ from ports.services import (
     GenerationInputBufferInterface,
     GenerationProviderInterface,
 )
-
-logger = logging.getLogger(__name__)
-_ACTIVE = (
-    GenerationStatus.PENDING,
-    GenerationStatus.QUEUED,
-    GenerationStatus.PROCESSING,
-)
-DEFAULT_INPUT_TTL_SECONDS = 1800
 
 
 class GenerationLifecycleService:
@@ -52,7 +53,7 @@ class GenerationLifecycleService:
         policy: GenerationPolicy | None = None,
         *,
         input_buffer: GenerationInputBufferInterface | None = None,
-        input_ttl_seconds: int = DEFAULT_INPUT_TTL_SECONDS,
+        runtime_policy: GenerationRuntimePolicy | None = None,
     ) -> None:
         self.repository = repository
         self.character_repository = character_repository
@@ -61,31 +62,23 @@ class GenerationLifecycleService:
         self.uow = uow
         self.policy = policy or DEFAULT_GENERATION_POLICY
         self.input_buffer = input_buffer
-        self.input_ttl_seconds = input_ttl_seconds
+        self.runtime_policy = runtime_policy or GenerationRuntimePolicy()
 
-    @staticmethod
-    def _validate_idempotency_key(value: str | None) -> str | None:
-        if value is None:
-            return None
-        cleaned = value.strip()
-        if not cleaned:
-            return None
-        if len(cleaned) > 128:
+    async def _load_character_for_animation(
+        self, user_id: UUID, draft: GenerationDraft
+    ) -> None:
+        if draft.character_id is None:
+            raise ValidationError("character_id", "Choose a character")
+        character = await self.character_repository.find_by_id_for_user(
+            draft.character_id, user_id
+        )
+        if character is None:
+            raise NotFoundError("Character not found")
+        if not character.is_rigged:
             raise ValidationError(
-                "idempotency_key", "Idempotency key must be 128 characters or fewer"
+                "character_id",
+                "Character must be rigged before generating animations",
             )
-        return cleaned
-
-    def _validate_prompt(self, prompt: str | None) -> str:
-        cleaned = (prompt or "").strip()
-        if not cleaned:
-            raise ValidationError("prompt", "Prompt is required")
-        if len(cleaned) > self.policy.max_prompt_length:
-            raise ValidationError(
-                "prompt",
-                f"Prompt must be {self.policy.max_prompt_length} characters or fewer",
-            )
-        return cleaned
 
     async def _build_generation(
         self,
@@ -94,36 +87,9 @@ class GenerationLifecycleService:
         *,
         idempotency_key: str | None = None,
     ) -> Generation:
-        prompt = self._validate_prompt(draft.prompt)
+        prompt = validate_prompt(draft.prompt, max_length=self.policy.max_prompt_length)
         if draft.type is GenerationType.CHARACTER:
-            if draft.provider not in CHARACTER_PROVIDER_VALUES:
-                raise ValidationError(
-                    "provider", "Choose a supported character provider"
-                )
-            if (
-                draft.character_id is not None
-                or draft.duration_seconds is not None
-                or draft.clip_name is not None
-                or draft.is_loop is not None
-            ):
-                raise ValidationError(
-                    "type", "Character generation does not accept animation options"
-                )
-            if draft.input_image is None:
-                raise ValidationError("input_image", "Reference image is required")
-            image = draft.input_image
-            if (
-                not image.image_base64
-                or image.image_mime not in ("image/jpeg", "image/png", "image/webp")
-                or not image.image_sha256
-                or image.size_bytes <= 0
-            ):
-                raise ValidationError("input_image", "Generation input is empty")
-            if draft.input_image_url is not None:
-                raise ValidationError(
-                    "input_image_url",
-                    "Character generation accepts an uploaded image directly",
-                )
+            validate_character_options(draft)
             provider = str(draft.provider)
             return Generation(
                 id=uuid7(),
@@ -138,38 +104,8 @@ class GenerationLifecycleService:
                 seed=secrets.randbits(63),
                 idempotency_key=idempotency_key,
             )
-        if draft.provider not in (None, ANIMATION_PROVIDER_VALUE):
-            raise ValidationError("provider", "Unsupported animation provider")
-        if draft.character_id is None:
-            raise ValidationError("character_id", "Choose a character")
-        character = await self.character_repository.find_by_id_for_user(
-            draft.character_id, user_id
-        )
-        if character is None:
-            raise NotFoundError("Character not found")
-        if not character.is_rigged:
-            raise ValidationError(
-                "character_id",
-                "Character must be rigged before generating animations",
-            )
-        duration = draft.duration_seconds
-        if duration is None or not (
-            self.policy.duration_min_seconds
-            <= duration
-            <= self.policy.duration_max_seconds
-        ):
-            raise ValidationError(
-                "duration_seconds",
-                f"Duration must be between {self.policy.duration_min_seconds} "
-                f"and {self.policy.duration_max_seconds} seconds",
-            )
-        clip_name = (draft.clip_name or "").strip()
-        if (
-            not clip_name
-            or len(clip_name) > self.policy.max_clip_name_length
-            or not CLIP_NAME_REGEX.fullmatch(clip_name)
-        ):
-            raise ValidationError("clip_name", "Clip name must be a lowercase slug")
+        duration, clip_name = validate_animation_options(draft, self.policy)
+        await self._load_character_for_animation(user_id, draft)
         return Generation(
             id=uuid7(),
             user_id=user_id,
@@ -211,15 +147,6 @@ class GenerationLifecycleService:
             await self.uow.rollback()
             raise
 
-    @staticmethod
-    def _is_unique_violation(exc: DatabaseError) -> bool:
-        cause = getattr(exc, "cause", None)
-        original = getattr(cause, "orig", None)
-        sqlstate = getattr(original, "sqlstate", None) or getattr(
-            cause, "sqlstate", None
-        )
-        return sqlstate == "23505"
-
     async def create_for_user(
         self, user_id: UUID, draft: GenerationDraft
     ) -> Generation:
@@ -235,7 +162,7 @@ class GenerationLifecycleService:
         *,
         idempotency_key: str | None = None,
     ) -> Generation:
-        key = self._validate_idempotency_key(idempotency_key)
+        key = validate_idempotency_key(idempotency_key)
         if key is not None:
             existing = await self.repository.find_by_idempotency_key(user_id, key)
             if existing is not None:
@@ -252,17 +179,15 @@ class GenerationLifecycleService:
         await self.input_buffer.store(
             generation.id,
             draft.input_image,
-            ttl_seconds=self.input_ttl_seconds,
+            ttl_seconds=self.runtime_policy.input_ttl_seconds,
         )
         try:
             return await self._create_and_debit(user_id, generation)
-        except DatabaseError as exc:
-            if key is not None and self._is_unique_violation(exc):
-                await self.input_buffer.delete(generation.id)
-                existing = await self.repository.find_by_idempotency_key(user_id, key)
-                if existing is not None:
-                    return existing
+        except DuplicateIdempotencyKeyError:
             await self.input_buffer.delete(generation.id)
+            existing = await self.repository.find_by_idempotency_key(user_id, key)  # type: ignore[arg-type]
+            if existing is not None:
+                return existing
             raise
         except Exception:
             await self.input_buffer.delete(generation.id)
@@ -272,7 +197,7 @@ class GenerationLifecycleService:
         original = await self.repository.find_by_id_for_user(generation_id, user_id)
         if original is None:
             raise NotFoundError("Generation not found")
-        if original.status in _ACTIVE:
+        if original.status in ACTIVE_GENERATION_STATUSES:
             raise ConflictError("Generation is still running")
         if original.type is GenerationType.CHARACTER:
             raise ValidationError(
@@ -299,7 +224,7 @@ class GenerationLifecycleService:
         generation = await self.repository.find_by_id(generation_id, for_update=True)
         if generation is None:
             return None
-        if generation.status not in _ACTIVE:
+        if generation.status not in ACTIVE_GENERATION_STATUSES:
             await self.uow.rollback()
             return generation
         try:
