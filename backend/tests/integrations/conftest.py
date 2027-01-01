@@ -26,13 +26,13 @@ from adapters.api.dependencies.storage import get_object_storage
 from adapters.api.main import API_PREFIX, create_app
 from adapters.api.security import CSRF_COOKIE
 from adapters.bot import build_bot, build_dispatcher
+from adapters.bot.container import BotContainer, BotServices
 from adapters.database import DatabaseManager, get_async_db
 from adapters.database.repositories import (
     AdminRepository,
     CharacterRepository,
     WalletRepository,
 )
-from domain.container import BotContainer, BotServices
 from domain.entities import (
     Admin,
     GoogleAccountData,

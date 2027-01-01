@@ -12,11 +12,30 @@ from adapters.database.repositories import (
     UserRepository,
     WalletRepository,
 )
-from domain.container import build_payment_service
+from adapters.settings import settings
 from domain.entities import StarsInvoice, User
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import PendingInvoiceExistsError
+from domain.services import PaymentService
+from ports.services import PaymentProviderInterface
 from tests.integrations.conftest import FakePaymentProvider
+
+
+def _build_payment_service(
+    db: DatabaseManager,
+    provider: PaymentProviderInterface,
+) -> PaymentService:
+    stars = settings.STARS_SETTINGS
+    return PaymentService(
+        PaymentRepository(db),
+        UserRepository(db),
+        WalletRepository(db),
+        provider,
+        db,
+        stars_per_credit=stars.STARS_PER_CREDIT,
+        min_credits=stars.MIN_CREDITS,
+        max_credits=stars.MAX_CREDITS,
+    )
 
 
 async def test_user_generation_fields_are_service_owned(
@@ -297,7 +316,6 @@ async def test_reconciliation_credits_missed_stars_payment(
     payment_provider,
     login_user,
 ) -> None:
-    from domain.container import build_payment_service
     from domain.entities import StarsTransaction
 
     cookies, user_id = await login_user(8804, "Alice")
@@ -319,7 +337,7 @@ async def test_reconciliation_credits_missed_stars_payment(
             payer_telegram_id=8804,
         )
     ]
-    service = build_payment_service(db, payment_provider)
+    service = _build_payment_service(db, payment_provider)
     assert await service.reconcile_stars_payments() == 1
 
     completed = await PaymentRepository(db).get_by_id(payment_id)
@@ -370,11 +388,11 @@ async def test_parallel_pending_invoices_are_blocked_by_database(
         second_session = session_factory()
         try:
             provider = SlowInvoiceProvider()
-            first_service = build_payment_service(
+            first_service = _build_payment_service(
                 DatabaseManager(first_session),
                 provider,
             )
-            second_service = build_payment_service(
+            second_service = _build_payment_service(
                 DatabaseManager(second_session),
                 provider,
             )

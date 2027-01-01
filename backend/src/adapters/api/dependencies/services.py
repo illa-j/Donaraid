@@ -17,22 +17,40 @@ from adapters.api.dependencies.generation import (
 from adapters.api.dependencies.live import get_overlay_notifier
 from adapters.api.dependencies.providers import get_generation_provider
 from adapters.api.dependencies.storage import get_object_storage
-from domain.container import (
-    build_admin_service,
-    build_animation_service,
-    build_character_service,
-    build_collection_service,
-    build_generation_pipeline_service,
-    build_generation_service,
-    build_live_channel_service,
-    build_live_event_service,
-    build_live_trigger_service,
-    build_overlay_action_service,
-    build_overlay_service,
-    build_payment_service,
-    build_transaction_service,
-    build_user_service,
-    build_wallet_service,
+from adapters.database.repositories import (
+    AdminRefreshTokenRepository,
+    AdminRepository,
+    AnimationRepository,
+    CharacterRepository,
+    CollectionRepository,
+    GenerationRepository,
+    LiveChannelRepository,
+    LiveEventRepository,
+    LiveTriggerRepository,
+    OverlayActionRepository,
+    OverlayRepository,
+    PaymentRepository,
+    TransactionRepository,
+    UserRefreshTokenRepository,
+    UserRepository,
+    WalletRepository,
+)
+from adapters.settings import settings
+from domain.services import (
+    AdminService,
+    AnimationService,
+    CharacterService,
+    CollectionService,
+    GenerationService,
+    LiveChannelService,
+    LiveEventService,
+    LiveTriggerService,
+    OverlayActionService,
+    OverlayService,
+    PaymentService,
+    TransactionService,
+    UserService,
+    WalletService,
 )
 from domain.services.generation_pipeline import GenerationPipelineService
 from ports.security import PasswordHasherInterface
@@ -63,12 +81,35 @@ from ports.services import (
 from ports.tokens import JwtProviderInterface
 
 
+def _refresh_token_days() -> int:
+    minutes = settings.JWT_TOKEN_SETTINGS.REFRESH_KEY_TIMEDELTA_MINUTES
+    return max(minutes // (24 * 60), 1)
+
+
+def _token_ttl_seconds() -> tuple[int, int]:
+    jwt = settings.JWT_TOKEN_SETTINGS
+    return (
+        jwt.ACCESS_KEY_TIMEDELTA_MINUTES * 60,
+        jwt.REFRESH_KEY_TIMEDELTA_MINUTES * 60,
+    )
+
+
 def get_admin_service(
     db: DbDep,
     jwt_provider: Annotated[JwtProviderInterface, Depends(get_jwt_provider)],
     password_hasher: Annotated[PasswordHasherInterface, Depends(get_password_hasher)],
 ) -> AdminServiceInterface:
-    return build_admin_service(db, jwt_provider, password_hasher)
+    access_ttl, refresh_ttl = _token_ttl_seconds()
+    return AdminService(
+        AdminRepository(db),
+        AdminRefreshTokenRepository(db),
+        jwt_provider,
+        password_hasher,
+        db,
+        refresh_token_days=_refresh_token_days(),
+        access_expires_in=access_ttl,
+        refresh_expires_in=refresh_ttl,
+    )
 
 
 def get_user_service(
@@ -81,23 +122,40 @@ def get_user_service(
         GoogleAuthVerifierInterface, Depends(get_google_verifier)
     ],
 ) -> UserServiceInterface:
-    return build_user_service(db, jwt_provider, telegram_verifier, google_verifier)
+    access_ttl, refresh_ttl = _token_ttl_seconds()
+    return UserService(
+        UserRepository(db),
+        WalletRepository(db),
+        UserRefreshTokenRepository(db),
+        jwt_provider,
+        telegram_verifier,
+        google_verifier,
+        db,
+        refresh_token_days=_refresh_token_days(),
+        access_expires_in=access_ttl,
+        refresh_expires_in=refresh_ttl,
+    )
 
 
 def get_character_service(db: DbDep) -> CharacterServiceInterface:
-    return build_character_service(db)
+    return CharacterService(CharacterRepository(db), db)
 
 
 def get_animation_service(db: DbDep) -> AnimationServiceInterface:
-    return build_animation_service(db)
+    return AnimationService(AnimationRepository(db), CharacterRepository(db), db)
 
 
 def get_collection_service(db: DbDep) -> CollectionServiceInterface:
-    return build_collection_service(db)
+    return CollectionService(CollectionRepository(db), CharacterRepository(db), db)
 
 
 def get_generation_service(db: DbDep) -> GenerationServiceInterface:
-    return build_generation_service(db)
+    return GenerationService(
+        GenerationRepository(db),
+        CharacterRepository(db),
+        AnimationRepository(db),
+        db,
+    )
 
 
 def get_generation_pipeline_service(
@@ -113,48 +171,84 @@ def get_generation_pipeline_service(
         GenerationResultSignerInterface, Depends(get_generation_result_signer)
     ],
 ) -> GenerationPipelineService:
-    return build_generation_pipeline_service(
-        db,
+    generation_settings = settings.GENERATION_SETTINGS
+    return GenerationPipelineService(
+        GenerationRepository(db),
+        CharacterRepository(db),
+        AnimationRepository(db),
+        WalletRepository(db),
         generation_provider,
+        db,
+        policy=generation_settings.policy(),
         input_buffer=input_buffer,
         storage=storage,
         result_signer=result_signer,
+        runtime_policy=generation_settings.runtime_policy(),
     )
 
 
 def get_wallet_service(db: DbDep) -> WalletServiceInterface:
-    return build_wallet_service(db)
+    return WalletService(WalletRepository(db), db)
 
 
 def get_payment_service(
     db: DbDep,
     provider: Annotated[PaymentProviderInterface, Depends(get_payment_provider)],
 ) -> PaymentServiceInterface:
-    return build_payment_service(db, provider)
+    stars = settings.STARS_SETTINGS
+    return PaymentService(
+        PaymentRepository(db),
+        UserRepository(db),
+        WalletRepository(db),
+        provider,
+        db,
+        stars_per_credit=stars.STARS_PER_CREDIT,
+        min_credits=stars.MIN_CREDITS,
+        max_credits=stars.MAX_CREDITS,
+    )
 
 
 def get_transaction_service(db: DbDep) -> TransactionServiceInterface:
-    return build_transaction_service(db)
+    return TransactionService(TransactionRepository(db), db)
 
 
 def get_live_channel_service(db: DbDep) -> LiveChannelServiceInterface:
-    return build_live_channel_service(db)
+    return LiveChannelService(LiveChannelRepository(db), db)
 
 
 def get_overlay_service(db: DbDep) -> OverlayServiceInterface:
-    return build_overlay_service(db)
+    return OverlayService(
+        OverlayRepository(db),
+        CharacterRepository(db),
+        AnimationRepository(db),
+        LiveChannelRepository(db),
+        db,
+    )
 
 
 def get_overlay_action_service(db: DbDep) -> OverlayActionServiceInterface:
-    return build_overlay_action_service(db)
+    return OverlayActionService(OverlayActionRepository(db), db)
 
 
 def get_live_trigger_service(db: DbDep) -> LiveTriggerServiceInterface:
-    return build_live_trigger_service(db)
+    return LiveTriggerService(
+        LiveTriggerRepository(db),
+        CharacterRepository(db),
+        AnimationRepository(db),
+        db,
+    )
 
 
 def get_live_event_service(
     db: DbDep,
     notifier: Annotated[OverlayActionNotifierInterface, Depends(get_overlay_notifier)],
 ) -> LiveEventServiceInterface:
-    return build_live_event_service(db, notifier)
+    return LiveEventService(
+        LiveEventRepository(db),
+        OverlayRepository(db),
+        LiveChannelRepository(db),
+        LiveTriggerRepository(db),
+        OverlayActionRepository(db),
+        db,
+        notifier,
+    )

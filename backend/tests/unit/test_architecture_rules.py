@@ -44,13 +44,10 @@ def test_routes_do_not_define_pydantic_schemas() -> None:
     assert violations == []
 
 
-def test_domain_and_ports_do_not_import_adapters_except_container() -> None:
+def test_domain_and_ports_do_not_import_adapters() -> None:
     violations: list[str] = []
-    container_root = BACKEND_SRC / "domain" / "container"
     for root in ("domain", "ports"):
         for path in _python_files(BACKEND_SRC / root):
-            if container_root in path.parents:
-                continue
             for module in _imported_modules(path):
                 if module == "adapters" or module.startswith("adapters."):
                     violations.append(f"{path.relative_to(BACKEND_SRC)}:{module}")
@@ -374,10 +371,10 @@ def test_src_contains_only_adapters_domain_and_ports() -> None:
     assert actual == {"adapters", "domain", "ports"}
 
 
-def test_composition_root_lives_in_domain_container() -> None:
-    assert (BACKEND_SRC / "domain" / "container" / "factory.py").is_file()
-    assert (BACKEND_SRC / "domain" / "container" / "bot.py").is_file()
-    assert (BACKEND_SRC / "domain" / "container" / "models.py").is_file()
+def test_composition_lives_in_adapter_entry_points() -> None:
+    assert not (BACKEND_SRC / "domain" / "container").exists()
     assert not (BACKEND_SRC / "container").exists()
     assert not (BACKEND_SRC / "config").exists()
-    assert not (BACKEND_SRC / "adapters" / "bot" / "container").exists()
+    assert (BACKEND_SRC / "adapters" / "api" / "dependencies" / "services.py").is_file()
+    assert (BACKEND_SRC / "adapters" / "arq" / "tasks.py").is_file()
+    assert (BACKEND_SRC / "adapters" / "bot" / "container.py").is_file()

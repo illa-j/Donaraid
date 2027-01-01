@@ -4,7 +4,7 @@ from typing import Any
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject
 
-from domain.container import ServicesScope
+from adapters.bot.container import ServicesScope
 from ports.services import PaymentResultQueueInterface
 
 Handler = Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]]

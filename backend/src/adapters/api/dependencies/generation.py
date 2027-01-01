@@ -8,10 +8,7 @@ from adapters.arq import ArqGenerationDispatchQueue
 from adapters.images import PillowGenerationImageProcessor
 from adapters.redis import RedisGenerationInputBuffer
 from adapters.settings import settings
-from domain.container import (
-    build_generation_scheduling_service,
-    build_result_upload_signer,
-)
+from domain.security import ResultUploadTokenSigner
 from domain.services.generation_scheduling import GenerationSchedulingService
 from ports.services import (
     GenerationDispatchQueueInterface,
@@ -45,7 +42,15 @@ def get_generation_image_processor() -> GenerationImageProcessorInterface:
 
 @lru_cache
 def get_generation_result_signer() -> GenerationResultSignerInterface:
-    return build_result_upload_signer()
+    generation = settings.GENERATION_SETTINGS
+    secret = (
+        generation.GENERATION_RESULT_TOKEN_SECRET
+        or settings.JWT_TOKEN_SETTINGS.SECRET_KEY_ACCESS
+    )
+    return ResultUploadTokenSigner(
+        secret=secret,
+        ttl_seconds=generation.GENERATION_RESULT_TOKEN_TTL_SECONDS,
+    )
 
 
 @lru_cache
@@ -74,7 +79,7 @@ def get_generation_scheduling_service(
         GenerationDispatchQueueInterface, Depends(get_generation_dispatch_queue)
     ],
 ) -> GenerationSchedulingService:
-    return build_generation_scheduling_service(queue)
+    return GenerationSchedulingService(queue)
 
 
 def get_generation_result_limits() -> tuple[int, int]:

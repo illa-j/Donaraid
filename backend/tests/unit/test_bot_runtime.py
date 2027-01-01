@@ -8,10 +8,10 @@ import pytest
 from aiogram.types import Message, TelegramObject
 
 from adapters.bot import build_bot
+from adapters.bot.container import BotContainer
 from adapters.bot.middlewares import ThrottlingMiddleware, UserContextMiddleware
 from adapters.bot.texts import uk
 from adapters.settings import TelegramBotSettings, settings
-from domain.container import BotContainer
 from domain.entities import Payment, User
 from domain.enums import PaymentStatus
 from domain.exceptions import (
@@ -54,7 +54,7 @@ def test_telegram_bot_settings_parse_packages() -> None:
 
 
 async def test_bot_container_services_scope_and_close(monkeypatch) -> None:
-    import domain.container.bot as factory_module
+    import adapters.bot.container as factory_module
 
     provider = AsyncMock()
     container = BotContainer(provider=provider)

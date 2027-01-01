@@ -5,27 +5,104 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from adapters.database import DatabaseManager, session_scope
-from adapters.database.repositories import GenerationRepository
+from adapters.database.repositories import (
+    AdminRefreshTokenRepository,
+    AnimationRepository,
+    CharacterRepository,
+    GenerationRepository,
+    LiveEventRepository,
+    OverlayActionRepository,
+    PaymentRepository,
+    UserRefreshTokenRepository,
+    UserRepository,
+    WalletRepository,
+)
 from adapters.payments import TelegramStarsPayments
 from adapters.redis import RedisGenerationInputBuffer, RedisPaymentRetryQueue
 from adapters.runpod import RunPodGenerationProvider
 from adapters.settings import settings
 from adapters.storage import S3ObjectStorage
-from domain.container import (
-    build_generation_pipeline_service,
-    build_maintenance_service,
-    build_payment_service,
-    build_result_upload_signer,
-)
 from domain.enums import GenerationStatus
+from domain.security import ResultUploadTokenSigner
+from domain.services import MaintenanceService, PaymentService
 from domain.services.generation_pipeline import GenerationPipelineService
 from domain.services.payment_recovery import (
     PaymentReconciliationService,
     PaymentRetryService,
 )
-from ports.services import PaymentProviderInterface, PaymentServiceInterface
+from ports.services import (
+    GenerationInputBufferInterface,
+    GenerationProviderInterface,
+    GenerationResultSignerInterface,
+    ObjectStorageInterface,
+    PaymentProviderInterface,
+    PaymentServiceInterface,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def build_generation_pipeline_service(
+    db: DatabaseManager,
+    generation_provider: GenerationProviderInterface,
+    *,
+    input_buffer: GenerationInputBufferInterface | None = None,
+    storage: ObjectStorageInterface | None = None,
+    result_signer: GenerationResultSignerInterface | None = None,
+) -> GenerationPipelineService:
+    generation_settings = settings.GENERATION_SETTINGS
+    return GenerationPipelineService(
+        GenerationRepository(db),
+        CharacterRepository(db),
+        AnimationRepository(db),
+        WalletRepository(db),
+        generation_provider,
+        db,
+        policy=generation_settings.policy(),
+        input_buffer=input_buffer,
+        storage=storage,
+        result_signer=result_signer,
+        runtime_policy=generation_settings.runtime_policy(),
+    )
+
+
+def build_maintenance_service(db: DatabaseManager) -> MaintenanceService:
+    return MaintenanceService(
+        UserRefreshTokenRepository(db),
+        AdminRefreshTokenRepository(db),
+        OverlayActionRepository(db),
+        LiveEventRepository(db),
+        db,
+    )
+
+
+def build_payment_service(
+    db: DatabaseManager,
+    provider: PaymentProviderInterface,
+) -> PaymentServiceInterface:
+    stars = settings.STARS_SETTINGS
+    return PaymentService(
+        PaymentRepository(db),
+        UserRepository(db),
+        WalletRepository(db),
+        provider,
+        db,
+        stars_per_credit=stars.STARS_PER_CREDIT,
+        min_credits=stars.MIN_CREDITS,
+        max_credits=stars.MAX_CREDITS,
+    )
+
+
+def build_result_upload_signer() -> ResultUploadTokenSigner:
+    generation = settings.GENERATION_SETTINGS
+    secret = (
+        generation.GENERATION_RESULT_TOKEN_SECRET
+        or settings.JWT_TOKEN_SETTINGS.SECRET_KEY_ACCESS
+    )
+    return ResultUploadTokenSigner(
+        secret=secret,
+        ttl_seconds=generation.GENERATION_RESULT_TOKEN_TTL_SECONDS,
+    )
 
 
 def _pipeline_service(db: DatabaseManager, ctx: dict) -> GenerationPipelineService:
