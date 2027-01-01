@@ -162,47 +162,11 @@ export const generationOptionsDtoSchema = z.object({
 });
 export type GenerationOptionsDto = z.infer<typeof generationOptionsDtoSchema>;
 
-export const uploadContentTypeSchema = z.enum([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-]);
-export const uploadPresignRequestSchema = z.object({
-  content_type: uploadContentTypeSchema,
-  size_bytes: z
-    .number()
-    .int()
-    .positive()
-    .max(10 * 1024 * 1024),
-});
-export type UploadPresignRequestDto = z.infer<
-  typeof uploadPresignRequestSchema
->;
-
-export const uploadPresignResponseDtoSchema = z.object({
-  upload_url: z.string(),
-  method: z.string(),
-  headers: z.record(z.string(), z.string()),
-  key: z.string(),
-  public_url: z.string(),
-  expires_at: z.string(),
-});
-export type UploadPresignResponseDto = z.infer<
-  typeof uploadPresignResponseDtoSchema
->;
-
 const generationPromptSchema = z
   .string()
   .trim()
   .min(1, 'Write a short prompt first.')
   .max(1024, 'Prompt must be 1024 characters or fewer.');
-
-export const characterGenerationRequestSchema = z.object({
-  type: z.literal('character'),
-  provider: characterProviderSchema,
-  prompt: generationPromptSchema,
-  input_image_url: z.string().trim().min(1).max(2048),
-});
 
 export const animationGenerationRequestSchema = z.object({
   type: z.literal('animation'),
@@ -218,10 +182,7 @@ export const animationGenerationRequestSchema = z.object({
   is_loop: z.boolean(),
 });
 
-export const generationCreateRequestSchema = z.discriminatedUnion('type', [
-  characterGenerationRequestSchema,
-  animationGenerationRequestSchema,
-]);
+export const generationCreateRequestSchema = animationGenerationRequestSchema;
 export type GenerationCreateRequest = z.infer<
   typeof generationCreateRequestSchema
 >;

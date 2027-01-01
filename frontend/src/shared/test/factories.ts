@@ -12,7 +12,6 @@ import type {
   PaymentDto,
   PublicOverlayDto,
   TransactionDto,
-  UploadPresignResponseDto,
   UserDto,
   WalletDto,
 } from '@/app/(dashboard)/_lib/api/schemas';
@@ -297,20 +296,6 @@ export function makeGenerationOptions(
     animation_duration_seconds: { min: 2, max: 10, default: 3 },
     max_prompt_length: 1024,
     max_clip_name_length: 40,
-    ...overrides,
-  };
-}
-
-export function makeUploadPresign(
-  overrides: Partial<UploadPresignResponseDto> = {},
-): UploadPresignResponseDto {
-  return {
-    upload_url: 'https://uploads.example/upload',
-    method: 'PUT',
-    headers: { 'Content-Type': 'image/png' },
-    key: 'users/user-1/uploads/upload.png',
-    public_url: 'https://cdn.donaraid.example/users/user-1/uploads/upload.png',
-    expires_at: TEST_DATE,
     ...overrides,
   };
 }

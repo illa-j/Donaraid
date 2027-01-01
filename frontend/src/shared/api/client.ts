@@ -209,6 +209,11 @@ export interface ApiClient {
     body?: unknown,
     options?: Omit<ApiRequestOptions, 'method' | 'body'>,
   ) => Promise<T>;
+  readonly postForm: <T>(
+    path: string,
+    form: FormData,
+    options?: Omit<ApiRequestOptions, 'method' | 'body'>,
+  ) => Promise<T>;
   readonly patch: <T>(
     path: string,
     body?: unknown,
@@ -308,6 +313,11 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       body?: unknown,
       options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
     ) => request<T>(path, { ...options, method: 'POST', body }),
+    postForm: <T>(
+      path: string,
+      form: FormData,
+      options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
+    ) => request<T>(path, { ...options, method: 'POST', body: form }),
     patch: <T>(
       path: string,
       body?: unknown,
@@ -351,6 +361,14 @@ export function apiPost<T>(
   options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
 ): Promise<T> {
   return userApiClient.post<T>(path, body, options);
+}
+
+export function apiPostForm<T>(
+  path: string,
+  form: FormData,
+  options: Omit<ApiRequestOptions, 'method' | 'body'> = {},
+): Promise<T> {
+  return userApiClient.postForm<T>(path, form, options);
 }
 
 export function apiPatch<T>(

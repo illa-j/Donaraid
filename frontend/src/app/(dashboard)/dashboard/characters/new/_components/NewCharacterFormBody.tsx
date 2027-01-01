@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -13,11 +12,11 @@ import {
 } from '../../../../_lib/schemas';
 import { formatNumber } from '../../../../_lib/format';
 import { useCreateGenerationMutation } from '../../../../_lib/api/mutations';
-import { uploadImageFile } from '../../../../_lib/api/uploads';
+import { createIdempotencyKey } from '../../../../_lib/api/uploads';
 import { useWallet } from '../../../../_lib/selectors';
 import type { GenerationOptions } from '../../../../_lib/types';
-import { DashIcon } from '../../../../_components/DashIcon';
 import { ImageUpload } from '../../../../_components/ImageUpload';
+import { NewCharacterFormFooter } from './NewCharacterFormFooter';
 import { NewCharacterProviderField } from './NewCharacterProviderField';
 
 export function NewCharacterFormBody({
@@ -31,6 +30,7 @@ export function NewCharacterFormBody({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   const schema = createCharacterGenerationFormSchema(options.max_prompt_length);
   const {
     register,
@@ -56,7 +56,10 @@ export function NewCharacterFormBody({
   const canAfford = Boolean(selectedProvider) && wallet.balance >= cost;
   const error = firstFormError(errors, serverError);
   const providerField = register('provider', {
-    onChange: () => setServerError(null),
+    onChange: () => {
+      setServerError(null);
+      setIdempotencyKey(null);
+    },
   });
 
   const onSubmit = async (values: CharacterGenerationFormValues) => {
@@ -77,13 +80,15 @@ export function NewCharacterFormBody({
     }
     setServerError(null);
     setBusy(true);
+    const key = idempotencyKey ?? createIdempotencyKey();
+    if (!idempotencyKey) setIdempotencyKey(key);
     try {
-      const publicUrl = await uploadImageFile(imageFile);
       await createGeneration.mutateAsync({
         type: 'character',
         provider: values.provider,
         prompt: values.prompt,
-        input_image_url: publicUrl,
+        image: imageFile,
+        idempotency_key: key,
       });
       router.push('/dashboard/generations');
     } catch (cause) {
@@ -109,10 +114,16 @@ export function NewCharacterFormBody({
     >
       <ImageUpload
         value={image ?? null}
-        onChange={(value) => setValue('image', value, { shouldValidate: true })}
-        onFileChange={setImageFile}
+        onChange={(value) => {
+          setValue('image', value, { shouldValidate: true });
+          setIdempotencyKey(null);
+        }}
+        onFileChange={(file) => {
+          setImageFile(file);
+          setIdempotencyKey(null);
+        }}
         label="Reference photo"
-        hint="Required. PNG, JPG or WebP up to 10 MB. The original validated file is uploaded; the preview is resized locally."
+        hint="Required. PNG, JPG or WebP up to 10 MB. The photo is sent directly with the generation job; the preview is resized locally."
         required
       />
       <NewCharacterProviderField
@@ -140,7 +151,12 @@ export function NewCharacterFormBody({
           placeholder="A friendly moon robot with a rounded white shell, mint glowing eyes and a tiny antenna…"
           aria-describedby="character-prompt-hint"
           aria-invalid={Boolean(errors.prompt)}
-          {...register('prompt', { onChange: () => setServerError(null) })}
+          {...register('prompt', {
+            onChange: () => {
+              setServerError(null);
+              setIdempotencyKey(null);
+            },
+          })}
         />
         <p
           id="character-prompt-hint"
@@ -151,44 +167,13 @@ export function NewCharacterFormBody({
         </p>
       </div>
 
-      {error ? (
-        <p
-          role="alert"
-          className="border-2 border-[#c9184a] bg-[#fff1f2] px-3 py-2.5 text-[13px] font-semibold text-[#a3123d]"
-        >
-          {error}{' '}
-          {error.toLowerCase().includes('not enough credits') ? (
-            <Link href="/dashboard/wallet" className="underline">
-              Top up credits
-            </Link>
-          ) : null}
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-dashed border-ink/10 pt-5">
-        <div>
-          <p className="font-pixel text-[8px] tracking-[0.08em] text-ink/65 uppercase">
-            Generation cost
-          </p>
-          <p className="mt-1 text-[15px] font-extrabold text-ink">
-            {selectedProvider?.label ?? 'Provider'} · {formatNumber(cost)}{' '}
-            credits
-          </p>
-          <p className="mt-1 text-[12px] font-semibold text-ink/65">
-            Credits are charged when the job starts.
-          </p>
-        </div>
-        <button
-          type="submit"
-          className="dash-btn dash-btn--primary"
-          disabled={busy || createGeneration.isPending || !canAfford}
-        >
-          <DashIcon name="spark" size={16} />
-          {busy || createGeneration.isPending
-            ? 'Starting…'
-            : 'Generate character'}
-        </button>
-      </div>
+      <NewCharacterFormFooter
+        error={error}
+        selectedProviderLabel={selectedProvider?.label ?? 'Provider'}
+        cost={cost}
+        canAfford={canAfford}
+        busy={busy || createGeneration.isPending}
+      />
     </form>
   );
 }

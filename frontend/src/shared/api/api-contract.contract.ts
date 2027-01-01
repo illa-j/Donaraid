@@ -72,10 +72,10 @@ const REQUIRED_OPERATIONS: ReadonlyArray<readonly [string, readonly string[]]> =
       ['post', 'delete'],
     ],
     ['/api/v1/users/me/generations', ['get', 'post']],
+    ['/api/v1/users/me/generations/character', ['post']],
     ['/api/v1/users/me/generations/{generation_id}', ['get']],
     ['/api/v1/users/me/generations/{generation_id}/retry', ['post']],
     ['/api/v1/generations/options', ['get']],
-    ['/api/v1/uploads/presign', ['post']],
     ['/api/v1/users/me/live-channels', ['get', 'post']],
     ['/api/v1/users/me/live-channels/{record_id}', ['patch', 'delete']],
     ['/api/v1/users/me/overlays', ['get', 'post']],
@@ -174,14 +174,6 @@ const REQUIRED_SCHEMA_FIELDS: Record<string, readonly string[]> = {
     'event_key',
     'event_name',
     'queue_ttl_seconds',
-  ],
-  UploadPresignResponseSchema: [
-    'upload_url',
-    'method',
-    'headers',
-    'key',
-    'public_url',
-    'expires_at',
   ],
   TransactionSchema: ['id', 'wallet_id', 'type', 'amount', 'balance_after'],
   PaymentSchema: ['id', 'credits', 'stars_amount', 'status'],
@@ -322,6 +314,15 @@ describe('FastAPI contract', () => {
       'paid_follow',
     ]);
     expect(schemas?.UserOverlayCreateSchema?.required).toContain('channel_id');
+    expect(document.paths).not.toHaveProperty('/api/v1/uploads/presign');
+    expect(
+      document.paths?.['/api/v1/users/me/generations/character']?.post,
+    ).toBeDefined();
+    expect(
+      JSON.stringify(
+        document.paths?.['/api/v1/users/me/generations/character']?.post,
+      ),
+    ).toContain('multipart/form-data');
     expect(schemas?.UserLiveTriggerCreateSchema?.properties).not.toHaveProperty(
       'cooldown_seconds',
     );

@@ -288,7 +288,8 @@ export interface CharacterGenerationInput {
   type: 'character';
   provider: CharacterProviderId;
   prompt: string;
-  input_image_url: string;
+  image: File;
+  idempotency_key: string;
 }
 
 export interface AnimationGenerationInput {

@@ -2,11 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  makeGeneration,
-  makeUploadPresign,
-  makeWallet,
-} from '@/shared/test/factories';
+import { makeGeneration, makeWallet } from '@/shared/test/factories';
 import { renderWithProviders } from '@/shared/test/render';
 import { server } from '@/shared/test/mocks/server';
 import { NewCharacterForm } from './NewCharacterForm';
@@ -28,17 +24,8 @@ class LoadedImage {
 }
 
 describe('NewCharacterForm', () => {
-  let originalFetch: typeof globalThis.fetch;
-
   beforeEach(() => {
     pushMock.mockClear();
-    originalFetch = globalThis.fetch;
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      if (String(input).startsWith('https://uploads.example/')) {
-        return Promise.resolve({ ok: true, status: 200 } as Response);
-      }
-      return originalFetch(input, init);
-    });
     Object.defineProperty(URL, 'createObjectURL', {
       value: vi.fn(() => 'blob:mock-image'),
       configurable: true,
@@ -65,40 +52,59 @@ describe('NewCharacterForm', () => {
     vi.restoreAllMocks();
   });
 
-  it('uploads the original photo, creates a Hunyuan character generation and navigates to generations', async () => {
-    const presignBodies: Record<string, unknown>[] = [];
-    const posted: Record<string, unknown>[] = [];
+  it('sends the original photo directly as multipart and creates a Hunyuan character generation', async () => {
+    document.cookie = 'donaraid_csrf=csrf-form; path=/';
+    const posted: {
+      provider: FormDataEntryValue | null;
+      prompt: FormDataEntryValue | null;
+      imageName: string | null;
+      imageSize: number | null;
+      idempotencyKey: string | null;
+      isFormData: boolean;
+      csrf: string | null;
+    }[] = [];
+    const originalFetch = globalThis.fetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (String(input).includes('/users/me/generations/character')) {
+        const form = init?.body as FormData;
+        const image = form.get('image');
+        const headers = new Headers(init?.headers);
+        posted.push({
+          provider: form.get('provider'),
+          prompt: form.get('prompt'),
+          imageName:
+            image && typeof image === 'object' && 'name' in image
+              ? String(image.name)
+              : null,
+          imageSize:
+            image && typeof image === 'object' && 'size' in image
+              ? Number(image.size)
+              : null,
+          idempotencyKey: headers.get('Idempotency-Key'),
+          isFormData: init?.body instanceof FormData,
+          csrf: headers.get('X-CSRF-Token'),
+        });
+        return Promise.resolve(
+          HttpResponse.json(
+            makeGeneration({
+              id: 'gen-new',
+              type: 'character',
+              provider: 'hunyuan',
+              status: 'pending',
+              progress: 0,
+              input_image_url: null,
+              completed_at: null,
+            }),
+            { status: 201 },
+          ),
+        );
+      }
+      return originalFetch(input, init);
+    });
     server.use(
       http.get('*/api/v1/users/me/wallet', () =>
         HttpResponse.json(makeWallet({ balance: 700 })),
       ),
-      http.post('*/api/v1/uploads/presign', async ({ request }) => {
-        const body = (await request.json()) as Record<string, unknown>;
-        presignBodies.push(body);
-        return HttpResponse.json(
-          makeUploadPresign({
-            public_url:
-              'https://cdn.donaraid.example/users/user-1/uploads/ref.png',
-            headers: { 'Content-Type': 'image/png' },
-          }),
-          { status: 201 },
-        );
-      }),
-      http.post('*/api/v1/users/me/generations', async ({ request }) => {
-        const body = (await request.json()) as Record<string, unknown>;
-        posted.push(body);
-        return HttpResponse.json(
-          makeGeneration({
-            id: 'gen-new',
-            type: 'character',
-            provider: 'hunyuan',
-            status: 'pending',
-            progress: 0,
-            completed_at: null,
-          }),
-          { status: 201 },
-        );
-      }),
     );
     const user = userEvent.setup();
     renderWithProviders(<NewCharacterForm />);
@@ -134,16 +140,16 @@ describe('NewCharacterForm', () => {
     await waitFor(() =>
       expect(pushMock).toHaveBeenCalledWith('/dashboard/generations'),
     );
-    expect(presignBodies).toEqual([
-      { content_type: 'image/png', size_bytes: file.size },
-    ]);
-    expect(posted[0]).toEqual({
-      type: 'character',
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({
       provider: 'hunyuan',
       prompt: 'A moon robot',
-      input_image_url:
-        'https://cdn.donaraid.example/users/user-1/uploads/ref.png',
+      imageName: 'photo.png',
+      imageSize: file.size,
     });
+    expect(posted[0]?.idempotencyKey).toBeTruthy();
+    expect(posted[0]?.isFormData).toBe(true);
+    expect(posted[0]?.csrf).toBe('csrf-form');
   });
 
   it('blocks submission when the wallet cannot afford the selected provider', async () => {
@@ -163,18 +169,24 @@ describe('NewCharacterForm', () => {
   });
 
   it('shows API errors from generation creation', async () => {
+    const originalFetch = globalThis.fetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (String(input).includes('/users/me/generations/character')) {
+        return Promise.resolve(
+          HttpResponse.json(
+            {
+              detail:
+                'Not enough credits in your wallet. This job costs 40 credits.',
+            },
+            { status: 400 },
+          ),
+        );
+      }
+      return originalFetch(input, init);
+    });
     server.use(
       http.get('*/api/v1/users/me/wallet', () =>
         HttpResponse.json(makeWallet({ balance: 700 })),
-      ),
-      http.post('*/api/v1/users/me/generations', () =>
-        HttpResponse.json(
-          {
-            detail:
-              'Not enough credits in your wallet. This job costs 40 credits.',
-          },
-          { status: 400 },
-        ),
       ),
     );
     const user = userEvent.setup();

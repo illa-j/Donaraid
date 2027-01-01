@@ -6,6 +6,7 @@ import {
   apiGet,
   apiPatch,
   apiPost,
+  apiPostForm,
 } from './client';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -51,6 +52,28 @@ describe('api client (cookie + CSRF + refresh)', () => {
       'csrf-token-1',
     );
     expect(postInit.body).toBe(JSON.stringify({ name: 'Hero' }));
+  });
+
+  it('sends multipart FormData with CSRF and idempotency headers', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'gen-1' }, 201));
+    const form = new FormData();
+    form.append('prompt', 'Moon robot');
+    form.append(
+      'image',
+      new File(['image-bytes'], 'photo.png', { type: 'image/png' }),
+    );
+
+    await apiPostForm('/users/me/generations/character', form, {
+      headers: { 'Idempotency-Key': 'idem-1' },
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const headers = init.headers as Headers;
+    expect(url).toBe('/api/v1/users/me/generations/character');
+    expect(init.body).toBe(form);
+    expect(headers.get('Content-Type')).toBeNull();
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-token-1');
+    expect(headers.get('Idempotency-Key')).toBe('idem-1');
   });
 
   it('handles 204 responses and serializes query parameters', async () => {

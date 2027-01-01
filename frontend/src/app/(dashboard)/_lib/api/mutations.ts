@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiDelete, apiPatch, apiPost } from '@/shared/api/client';
+import { apiDelete, apiPatch, apiPost, apiPostForm } from '@/shared/api/client';
 import { createDefaultOverlaySettings } from '@/app/overlay/_lib/scene-config';
 import {
   initializeOverlaySettings,
@@ -13,8 +13,8 @@ import type {
   LiveTriggerInput,
 } from '../types';
 import {
+  animationGenerationRequestSchema,
   collectionDtoSchema,
-  generationCreateRequestSchema,
   generationDtoSchema,
   overlayDtoSchema,
   starsInvoiceDtoSchema,
@@ -24,6 +24,7 @@ import {
   type CollectionDto,
   type GenerationDto,
 } from './schemas';
+import { validateGenerationImage } from './uploads';
 import { queryKeys } from './queries';
 
 function normalizeOptionalText(value: unknown): unknown {
@@ -114,12 +115,24 @@ export function useCreateGenerationMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: GenerationInput): Promise<GenerationDto> => {
-      const body = generationCreateRequestSchema.parse({
+      if (input.type === 'character') {
+        validateGenerationImage(input.image);
+        const prompt = input.prompt.trim();
+        if (!prompt) throw new Error('Write a short prompt first.');
+        const form = new FormData();
+        form.append('image', input.image);
+        form.append('provider', input.provider);
+        form.append('prompt', prompt);
+        return generationDtoSchema.parse(
+          await apiPostForm('/users/me/generations/character', form, {
+            headers: { 'Idempotency-Key': input.idempotency_key },
+          }),
+        );
+      }
+      const body = animationGenerationRequestSchema.parse({
         ...input,
         prompt: input.prompt.trim(),
-        ...(input.type === 'character'
-          ? { input_image_url: input.input_image_url.trim() }
-          : { clip_name: input.clip_name.trim() }),
+        clip_name: input.clip_name.trim(),
       });
       return generationDtoSchema.parse(
         await apiPost('/users/me/generations', body),

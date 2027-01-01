@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   makeCharacter,
   makeCollection,
@@ -48,6 +48,10 @@ describe('dashboard mutations (MSW)', () => {
   beforeEach(() => {
     document.cookie = 'donaraid_csrf=csrf-test; path=/';
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('updates profile through PATCH with CSRF and updates the me cache', async () => {
@@ -421,15 +425,49 @@ describe('dashboard mutations (MSW)', () => {
 
   it('creates and retries generations with the new payloads and refreshes caches', async () => {
     const requests: { path: string; body: unknown }[] = [];
+    const originalFetch = globalThis.fetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (String(input).includes('/users/me/generations/character')) {
+        const form = init?.body as FormData;
+        const image = form.get('image');
+        requests.push({
+          path: 'create-character',
+          body: {
+            provider: form.get('provider'),
+            prompt: form.get('prompt'),
+            imageName:
+              image && typeof image === 'object' && 'name' in image
+                ? String(image.name)
+                : null,
+            idempotencyKey: new Headers(init?.headers).get('Idempotency-Key'),
+          },
+        });
+        return Promise.resolve(
+          HttpResponse.json(
+            makeGeneration({
+              id: 'gen-new',
+              type: 'character',
+              provider: 'hunyuan',
+              status: 'pending',
+              progress: 0,
+              input_image_url: null,
+              completed_at: null,
+            }),
+            { status: 201 },
+          ),
+        );
+      }
+      return originalFetch(input, init);
+    });
     server.use(
       http.post('*/api/v1/users/me/generations', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
-        requests.push({ path: 'create', body });
+        requests.push({ path: 'create-animation', body });
         return HttpResponse.json(
           makeGeneration({
-            id: 'gen-new',
-            type: body.type === 'character' ? 'character' : 'animation',
-            provider: body.type === 'character' ? 'hunyuan' : 'hymotion',
+            id: 'gen-anim',
+            type: 'animation',
+            provider: 'hymotion',
             status: 'pending',
             progress: 0,
             completed_at: null,
@@ -452,7 +490,8 @@ describe('dashboard mutations (MSW)', () => {
         type: 'character',
         provider: 'hunyuan',
         prompt: '  Moon robot  ',
-        input_image_url: 'https://cdn.example/user/upload.png',
+        image: new File(['image-bytes'], 'photo.png', { type: 'image/png' }),
+        idempotency_key: 'idem-1',
       });
     });
     await act(async () => {
@@ -467,16 +506,16 @@ describe('dashboard mutations (MSW)', () => {
     });
     expect(requests.slice(0, 2)).toEqual([
       {
-        path: 'create',
+        path: 'create-character',
         body: {
-          type: 'character',
           provider: 'hunyuan',
           prompt: 'Moon robot',
-          input_image_url: 'https://cdn.example/user/upload.png',
+          imageName: 'photo.png',
+          idempotencyKey: 'idem-1',
         },
       },
       {
-        path: 'create',
+        path: 'create-animation',
         body: {
           type: 'animation',
           prompt: 'Jump for joy',

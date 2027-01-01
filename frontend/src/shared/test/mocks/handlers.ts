@@ -12,7 +12,6 @@ import {
   makePayment,
   makePublicOverlay,
   makeTransaction,
-  makeUploadPresign,
   makeUser,
   makeWallet,
 } from '../factories';
@@ -45,28 +44,46 @@ export const baseHandlers = [
   http.get('*/api/v1/users/me/generations', () =>
     HttpResponse.json([makeGeneration()]),
   ),
+  http.post('*/api/v1/users/me/generations/character', async ({ request }) => {
+    const form = await request.formData();
+    return HttpResponse.json(
+      makeGeneration({
+        id: 'gen-new',
+        type: 'character',
+        status: 'pending',
+        prompt: String(form.get('prompt') ?? ''),
+        input_image_url: null,
+        character_id: null,
+        provider: form.get('provider') === 'hunyuan' ? 'hunyuan' : 'hymotion',
+        duration_seconds: null,
+        clip_name: null,
+        is_loop: null,
+        credits_spent: 40,
+        progress: 0,
+        completed_at: null,
+      }),
+      { status: 201 },
+    );
+  }),
   http.post('*/api/v1/users/me/generations', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
     return HttpResponse.json(
       makeGeneration({
-        id: 'gen-new',
-        type: body.type === 'character' ? 'character' : 'animation',
+        id: 'gen-animation',
+        type: 'animation',
         status: 'pending',
         prompt: String(body.prompt ?? ''),
-        input_image_url:
-          typeof body.input_image_url === 'string'
-            ? body.input_image_url
-            : null,
+        input_image_url: null,
         character_id:
           typeof body.character_id === 'string' ? body.character_id : null,
-        provider: body.provider === 'hunyuan' ? 'hunyuan' : 'hymotion',
+        provider: 'hymotion',
         duration_seconds:
           typeof body.duration_seconds === 'number'
             ? body.duration_seconds
             : null,
         clip_name: typeof body.clip_name === 'string' ? body.clip_name : null,
         is_loop: typeof body.is_loop === 'boolean' ? body.is_loop : null,
-        credits_spent: body.type === 'character' ? 40 : 25,
+        credits_spent: 25,
         progress: 0,
         completed_at: null,
       }),
@@ -78,19 +95,6 @@ export const baseHandlers = [
       makeGeneration({ id: 'gen-retry', status: 'pending', progress: 0 }),
       { status: 201 },
     ),
-  ),
-  http.post('*/api/v1/uploads/presign', async ({ request }) => {
-    const body = (await request.json()) as { content_type?: string };
-    return HttpResponse.json(
-      makeUploadPresign({
-        headers: { 'Content-Type': body.content_type ?? 'image/png' },
-      }),
-      { status: 201 },
-    );
-  }),
-  http.put(
-    'https://uploads.example/*',
-    () => new HttpResponse(null, { status: 200 }),
   ),
   http.get('*/api/v1/users/me/live-channels', () =>
     HttpResponse.json([makeLiveChannel()]),

@@ -136,7 +136,7 @@ function GenerationCardInner({
           <span className="text-[12px] font-medium text-ink/65">
             This job updates automatically while it runs.
           </span>
-        ) : (
+        ) : generation.type === 'animation' ? (
           <button
             type="button"
             className="dash-btn dash-btn--secondary dash-btn--sm"
@@ -145,6 +145,14 @@ function GenerationCardInner({
             <DashIcon name="retry" size={14} />
             Retry
           </button>
+        ) : (
+          <Link
+            href="/dashboard/characters/new"
+            className="dash-btn dash-btn--secondary dash-btn--sm"
+          >
+            <DashIcon name="plus" size={14} />
+            New character
+          </Link>
         )}
       </div>
     </li>
