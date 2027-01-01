@@ -60,7 +60,7 @@ class GenerationModel(TimestampMixin, Base):
             name="ck_generations_input_image_url_not_empty",
         ),
         CheckConstraint(
-            "provider IS NULL OR provider IN ('hunyuan', 'hy3d36', 'hymotion')",
+            "provider IS NULL OR provider IN ('hunyuan', 'hymotion')",
             name="ck_generations_provider_valid",
         ),
         CheckConstraint(

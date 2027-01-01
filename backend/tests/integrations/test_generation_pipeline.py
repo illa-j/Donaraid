@@ -2,10 +2,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid7
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 
 from adapters.database import DatabaseManager
-from adapters.database.models import CharacterModel
+from adapters.database.models import CharacterModel, GenerationModel
 from adapters.database.repositories import (
     AnimationRepository,
     CharacterRepository,
@@ -39,8 +40,6 @@ class FakeGenerationProvider(GenerationProviderInterface):
         self.submit_error: Exception | None = None
         self.status_error: Exception | None = None
         self.status_results: list[ProviderJobStatus] = []
-        self.cancel_result = True
-        self.cancelled: list[str] = []
 
     async def submit(self, task: str, payload: dict[str, object]) -> str:
         if self.submit_error is not None:
@@ -54,10 +53,6 @@ class FakeGenerationProvider(GenerationProviderInterface):
         if self.status_results:
             return self.status_results.pop(0)
         return ProviderJobStatus(job_id=job_id, status="in_queue")
-
-    async def cancel(self, job_id: str) -> bool:
-        self.cancelled.append(job_id)
-        return self.cancel_result
 
 
 def make_config(**overrides: object) -> GenerationSettings:
@@ -246,7 +241,7 @@ async def test_create_animation_generation_validation_and_success(
 async def test_retry_generation_copies_draft_and_charges_again(
     db: DatabaseManager,
 ) -> None:
-    service, provider = make_service(db)
+    service, _ = make_service(db)
     user = await create_user(db, credits=100)
     other = await create_user(db, credits=100)
 
@@ -270,7 +265,6 @@ async def test_retry_generation_copies_draft_and_charges_again(
         await service.retry_for_user(user.id, retried.id)
     with pytest.raises(NotFoundError):
         await service.retry_for_user(other.id, generation.id)
-    assert provider.cancelled == []
 
     await WalletRepository(db).credit(user.id, 100, description="Top up")
     await db.commit()
@@ -640,3 +634,19 @@ async def test_expire_stale_generations_times_out_old_active_jobs(
     assert await service.expire_stale_generations(cutoff) == 0
     # Timeout does not return credits.
     assert await wallet_balance(db, user.id) == 60
+
+
+async def test_database_rejects_legacy_hy3d36_provider(db: DatabaseManager) -> None:
+    service, _ = make_service(db)
+    user = await create_user(db, credits=100)
+    generation = await service.create_for_user(user.id, character_draft())
+    await db.commit()
+
+    statement = (
+        update(GenerationModel)
+        .where(GenerationModel.id == generation.id)
+        .values(provider="hy3d36")
+    )
+    with pytest.raises(IntegrityError):
+        await db.execute(statement)
+    await db.rollback()

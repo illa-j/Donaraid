@@ -46,7 +46,9 @@ class FakeObjectStorage(ObjectStorageInterface):
         return f"https://cdn.test/{key}"
 
 
-async def test_generation_options_endpoint(client: httpx.AsyncClient) -> None:
+async def test_generation_options_endpoint(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
     response = await client.get(f"{API_PREFIX}/generations/options")
     assert response.status_code == 200, response.text
     body = response.json()
@@ -66,6 +68,16 @@ async def test_generation_options_endpoint(client: httpx.AsyncClient) -> None:
     }
     assert body["max_prompt_length"] == 1024
     assert body["max_clip_name_length"] == 40
+
+    openapi = app.openapi()
+    assert openapi["components"]["schemas"]["GenerationProvider"]["enum"] == [
+        "hunyuan",
+        "hymotion",
+    ]
+    assert (
+        f"{API_PREFIX}/users/me/generations/{{generation_id}}/cancel"
+        not in openapi["paths"]
+    )
 
 
 async def test_upload_presign_and_validation(

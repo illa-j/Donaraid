@@ -122,14 +122,6 @@ class RunPodGenerationProvider(GenerationProviderInterface):
             progress=progress,
         )
 
-    async def cancel(self, job_id: str) -> bool:
-        url = self._endpoint_url(f"cancel/{job_id}")
-        try:
-            response = await self._http().post(url, headers=self._headers)
-        except httpx.HTTPError:
-            return False
-        return response.status_code < 400
-
     async def aclose(self) -> None:
         if self._owns_client and self._client is not None:
             client = self._client

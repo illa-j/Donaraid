@@ -23,7 +23,7 @@ def make_client(handler) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
-async def test_runpod_submit_status_and_cancel() -> None:
+async def test_runpod_submit_and_status() -> None:
     requests: list[httpx.Request] = []
     responses: list[httpx.Response] = []
 
@@ -112,13 +112,6 @@ async def test_runpod_submit_status_and_cancel() -> None:
     assert null_status.status == "unknown"
     assert null_status.output is None
 
-    responses.clear()
-    responses.extend(
-        [httpx.Response(200, json={"status": "CANCELLED"}), httpx.Response(500)]
-    )
-    assert await provider.cancel("job-1") is True
-    assert await provider.cancel("job-1") is False
-
     await provider.aclose()
     assert provider._client is client
     await client.aclose()
@@ -171,16 +164,12 @@ async def test_runpod_error_paths_and_owned_client_lifecycle() -> None:
         await provider_offline.submit("t", {})
     with pytest.raises(GenerationProviderError):
         await provider_offline.status("job")
-    assert await provider_offline.cancel("job") is False
 
     unconfigured = RunPodGenerationProvider(make_config(RUNPOD_ENDPOINT_ID=""))
     with pytest.raises(GenerationProviderError):
         await unconfigured.submit("t", {})
     with pytest.raises(GenerationProviderError):
         await unconfigured.status("job")
-    with pytest.raises(GenerationProviderError):
-        await unconfigured.cancel("job")
-
     # Missing job id / invalid JSON responses on submit.
     provider_no_id = RunPodGenerationProvider(
         make_config(),

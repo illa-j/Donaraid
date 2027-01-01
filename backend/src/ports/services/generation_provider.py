@@ -18,8 +18,5 @@ class GenerationProviderInterface(ABC):
     @abstractmethod
     async def status(self, job_id: str) -> ProviderJobStatus: ...
 
-    @abstractmethod
-    async def cancel(self, job_id: str) -> bool: ...
-
     async def aclose(self) -> None:
         return None
