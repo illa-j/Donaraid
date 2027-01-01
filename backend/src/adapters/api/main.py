@@ -39,7 +39,6 @@ from adapters.api.routes import (
     transaction_router,
     user_router,
     wallet_router,
-    webhook_router,
 )
 from adapters.api.security import CSRFMiddleware, build_security_config
 from adapters.payments import close_telegram_stars_payments
@@ -119,7 +118,6 @@ def create_app(*, security_config: SecurityConfig | None = None) -> FastAPI:
         overlay_router,
         live_trigger_router,
         live_event_router,
-        webhook_router,
     ]
     for router in routers:
         app.include_router(router, prefix=API_PREFIX)

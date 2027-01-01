@@ -77,7 +77,6 @@ from adapters.api.schemas.api.payment import (
     StarsInvoiceSchema,
 )
 from adapters.api.schemas.api.transaction import TransactionSchema
-from adapters.api.schemas.api.webhook import RunPodWebhookSchema
 from adapters.api.schemas.api.user import (
     UserCreateSchema,
     UserProfileUpdateSchema,
@@ -131,7 +130,6 @@ __all__ = [
     "PaymentSchema",
     "PublicCollectionSchema",
     "PublicOverlaySchema",
-    "RunPodWebhookSchema",
     "StarsInvoiceCreateSchema",
     "StarsInvoiceSchema",
     "TelegramAuthSchema",

@@ -24,7 +24,6 @@ from adapters.api.routes.generation import (
     user_router as generation_user_router,
 )
 from adapters.api.routes.generation_result import router as generation_internal_router
-from adapters.api.routes.generation_webhook import router as webhook_router
 from adapters.api.routes.live_channel import (
     router as live_channel_router,
     user_router as live_channel_user_router,
@@ -78,5 +77,4 @@ __all__ = [
     "transaction_router",
     "user_router",
     "wallet_router",
-    "webhook_router",
 ]

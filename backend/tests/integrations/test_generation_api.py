@@ -7,7 +7,6 @@ from fastapi import FastAPI
 from PIL import Image
 
 from adapters.api.dependencies import (
-    get_generation_pipeline_service,
     get_generation_result_signer,
 )
 from adapters.api.main import API_PREFIX
@@ -454,62 +453,3 @@ async def test_internal_result_upload_endpoint(
         files={"image": ("photo.png", image_bytes(), "image/png")},
     )
     assert other_generation.status_code == 201
-
-
-async def test_runpod_webhook_validation_and_dispatch(
-    app: FastAPI,
-    client: httpx.AsyncClient,
-    monkeypatch,
-) -> None:
-    from unittest.mock import AsyncMock
-
-    service = AsyncMock()
-    service.sync_job.return_value = object()
-    app.dependency_overrides[get_generation_pipeline_service] = lambda: service
-    monkeypatch.setattr(settings.GENERATION_SETTINGS, "RUNPOD_WEBHOOK_SECRET", "secret")
-    try:
-        unauthorized = await client.post(
-            f"{API_PREFIX}/webhooks/runpod",
-            json={"id": "job-1"},
-        )
-        assert unauthorized.status_code == 401
-        bad_payload = await client.post(
-            f"{API_PREFIX}/webhooks/runpod",
-            headers={"X-RunPod-Secret": "secret"},
-            content=b"not-json",
-        )
-        assert bad_payload.status_code == 422
-        missing = await client.post(
-            f"{API_PREFIX}/webhooks/runpod",
-            headers={"X-RunPod-Secret": "secret"},
-            json={"status": "COMPLETED"},
-        )
-        assert missing.status_code == 422
-
-        processed = await client.post(
-            f"{API_PREFIX}/webhooks/runpod",
-            headers={"X-RunPod-Secret": "secret"},
-            json={"id": "job-1"},
-        )
-        assert processed.status_code == 202
-        assert processed.json() == {"status": "processed"}
-        service.sync_job.assert_awaited_with("job-1")
-
-        service.sync_job.return_value = None
-        ignored = await client.post(
-            f"{API_PREFIX}/webhooks/runpod",
-            headers={"X-RunPod-Secret": "secret"},
-            json={"job_id": "unknown"},
-        )
-        assert ignored.status_code == 202
-        assert ignored.json() == {"status": "ignored"}
-
-        list_payload = await client.post(
-            f"{API_PREFIX}/webhooks/runpod",
-            headers={"X-RunPod-Secret": "secret"},
-            json=["not", "dict"],
-        )
-        assert list_payload.status_code == 422
-    finally:
-        app.dependency_overrides.pop(get_generation_pipeline_service, None)
-        monkeypatch.setattr(settings.GENERATION_SETTINGS, "RUNPOD_WEBHOOK_SECRET", "")

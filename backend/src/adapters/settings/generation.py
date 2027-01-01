@@ -29,7 +29,6 @@ class GenerationSettings(BaseAppSettings):
     RUNPOD_API_KEY: str = ""
     RUNPOD_ENDPOINT_ID: str = ""
     RUNPOD_API_BASE: str = "https://api.runpod.ai/v2"
-    RUNPOD_WEBHOOK_SECRET: str = ""
     RUNPOD_TIMEOUT_SECONDS: int = 900
     RUNPOD_SUBMIT_TIMEOUT_SECONDS: int = 30
     RUNPOD_POLL_INTERVAL_SECONDS: int = 2
