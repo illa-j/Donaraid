@@ -1,0 +1,16 @@
+{
+  "task": "character_generate",
+  "generation_id": "test-character-generate",
+  "prompt": "friendly moon robot, white shell, mint eyes",
+  "seed": 42,
+  "input_image_base64": "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
+  "image_mime": "image/jpeg",
+  "generate_rig": true,
+  "idle": {
+    "enabled": true,
+    "prompt": "A person stands idle, breathing gently.",
+    "loop": true
+  },
+  "result_upload_url": "https://api.example.com/api/v1/internal/generations/00000000-0000-0000-0000-000000000001/result",
+  "result_upload_token": "replace-with-signed-token"
+}

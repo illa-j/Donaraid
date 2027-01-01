@@ -37,7 +37,7 @@ RUN git clone --depth 1 --branch "${COMFYUI_REF}" \
     && python3 -m pip install --break-system-packages --no-cache-dir \
       -r /opt/ComfyUI/requirements.txt \
     && python3 -m pip install --break-system-packages --no-cache-dir \
-      boto3 httpx runpod
+      httpx runpod
 
 # Blender 4.5.18 LTS for rig FBX and animation merge/export.
 RUN curl -fsSL -o /tmp/blender.tar.xz \

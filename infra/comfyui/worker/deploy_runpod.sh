@@ -3,10 +3,6 @@ set -euo pipefail
 
 : "${RUNPOD_API_KEY:?Set RUNPOD_API_KEY}"
 : "${IMAGE:?Set IMAGE=ghcr.io/<user>/donaraid-comfyui-worker:<tag>}"
-: "${S3_PUBLIC_ENDPOINT_URL:?Set S3_PUBLIC_ENDPOINT_URL (reachable from RunPod)}"
-: "${S3_BUCKET:?Set S3_BUCKET}"
-: "${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}"
-: "${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}"
 
 GPU_ID="${GPU_ID:-NVIDIA RTX A6000}"
 TEMPLATE_NAME="${TEMPLATE_NAME:-donaraid-comfyui-worker}"
@@ -16,8 +12,6 @@ WORKERS_MIN="${WORKERS_MIN:-0}"
 WORKERS_MAX="${WORKERS_MAX:-2}"
 IDLE_TIMEOUT="${IDLE_TIMEOUT:-30}"
 EXECUTION_TIMEOUT="${EXECUTION_TIMEOUT:-3600}"
-S3_REGION="${S3_REGION:-us-east-1}"
-S3_PUBLIC_BASE_URL="${S3_PUBLIC_BASE_URL:-}"
 ANIMATION_BRIDGE_BLENDER="${ANIMATION_BRIDGE_BLENDER:-/opt/blender/blender}"
 
 command -v runpodctl >/dev/null 2>&1 || {
@@ -31,21 +25,11 @@ command -v python3 >/dev/null 2>&1 || {
 
 runpodctl user >/dev/null
 
-export S3_PUBLIC_ENDPOINT_URL S3_BUCKET S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY \
-  S3_REGION S3_PUBLIC_BASE_URL ANIMATION_BRIDGE_BLENDER
-
+export ANIMATION_BRIDGE_BLENDER
 ENV_JSON="$(python3 - <<'PY'
 import json
 import os
-keys = [
-    "S3_PUBLIC_ENDPOINT_URL",
-    "S3_BUCKET",
-    "S3_ACCESS_KEY_ID",
-    "S3_SECRET_ACCESS_KEY",
-    "S3_REGION",
-    "S3_PUBLIC_BASE_URL",
-    "ANIMATION_BRIDGE_BLENDER",
-]
+keys = ["ANIMATION_BRIDGE_BLENDER"]
 print(json.dumps({key: os.environ.get(key, "") for key in keys}))
 PY
 )"

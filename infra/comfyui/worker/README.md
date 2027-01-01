@@ -43,17 +43,14 @@ docker buildx build --platform linux/amd64 \
 
 ## Деплой на RunPod Serverless
 
-Скопіюй `infra/comfyui/worker/env.example` у змінні оточення і заповни S3:
+Worker не потребує S3/MinIO ключів чи endpoint-ів: вхідні фото/моделі приходять
+base64 у job input, а результат завантажується напряму в backend через
+короткоживучий підписаний токен. У змінних оточення RunPod достатньо
+`ANIMATION_BRIDGE_BLENDER` (і опційних лімітів з `infra/comfyui/worker/env.example`).
 
 ```bash
 export RUNPOD_API_KEY=...
 export IMAGE=ghcr.io/<user>/donaraid-comfyui-worker:0.1.0
-export S3_PUBLIC_ENDPOINT_URL=https://storage.example.com
-export S3_BUCKET=donaraid
-export S3_ACCESS_KEY_ID=...
-export S3_SECRET_ACCESS_KEY=...
-export S3_REGION=us-east-1
-export S3_PUBLIC_BASE_URL=https://storage.example.com/donaraid
 export GPU_ID="NVIDIA RTX A6000"   # точна назва з runpodctl gpu list; 48 GB безпечніше
 ```
 
@@ -74,8 +71,14 @@ RUNPOD_API_KEY=...
 RUNPOD_ENDPOINT_ID=<endpoint-id>
 RUNPOD_API_BASE=https://api.runpod.ai/v2
 RUNPOD_TIMEOUT_SECONDS=900
+RUNPOD_SUBMIT_TIMEOUT_SECONDS=30
 RUNPOD_WEBHOOK_SECRET=...
+GENERATION_RESULT_UPLOAD_BASE_URL=https://api.example.com
+GENERATION_RESULT_TOKEN_SECRET=change-me-at-least-32-chars
 ```
+
+`GENERATION_RESULT_UPLOAD_BASE_URL` має бути публічно доступний з RunPod по HTTPS
+і вести на backend API (nginx проксіює `/api/v1/internal/`).
 
 Для довгих `character_generate` job (Hunyuan + rig + idle) підніми на бекенді
 `GENERATION_STALE_SECONDS` вище за `EXECUTION_TIMEOUT` (наприклад, `3900`), щоб воркер не
@@ -90,28 +93,26 @@ runpodctl serverless health <endpoint-id>
 # логи воркерів
 runpodctl serverless logs <endpoint-id> --follow
 
-# тестовий job через payload-файл
+# тестовий job через payload-файл (замініть base64 і result_upload_token на реальні)
 runpodctl serverless run <endpoint-id> \
-  --input-file infra/comfyui/worker/payloads/rig_character.json \
+  --input-file infra/comfyui/worker/payloads/character_generate.json \
   --wait 20m
 ```
 
-`payloads/rig_character.json` містить приклад `static_glb_url`; замініть URL на реальний GLB у S3.
-Для повного smoke-тесту створи generation через backend API (Hunyuan або animation) і перевір, що
-job переходить у `COMPLETED`, а результат з'являється в S3.
+`payloads/character_generate.json` та `payloads/animation_generate.json` містять приклади
+base64-полів. Для повного smoke-тесту створи generation через backend API (Hunyuan або animation)
+і перевір, що job переходить у `COMPLETED`, а результат з'являється в MinIO backend'а.
 
 ## Локальна перевірка handler без RunPod
 
 ```bash
 docker run --gpus all --rm \
-  -e S3_PUBLIC_ENDPOINT_URL=... -e S3_BUCKET=donaraid \
-  -e S3_ACCESS_KEY_ID=... -e S3_SECRET_ACCESS_KEY=... \
   -v /tmp/donaraid:/tmp/donaraid \
   ghcr.io/<user>/donaraid-comfyui-worker:0.1.0 \
   python3 -u /opt/donaraid/handler.py \
-  --test_input_file /opt/donaraid/payloads/rig_character.json
+  --test_input_file /opt/donaraid/payloads/character_generate.json
 ```
 
-Задачі: `character_generate` (Hunyuan 2.1 → SkinTokens rig → idle HY-Motion), `rig_character`,
+Задачі: `character_generate` (Hunyuan 2.1 → SkinTokens rig → idle HY-Motion) та
 `animation_generate` (HY-Motion → retarget → merge). Після кожного job `/tmp/donaraid/<generation_id>`
 видаляється.

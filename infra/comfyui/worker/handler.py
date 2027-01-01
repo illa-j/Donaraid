@@ -3,15 +3,17 @@
 
 Tasks:
   character_generate  Hunyuan 3D 2.1 -> auto-rig seed retry -> idle clip
-  rig_character       standalone rig retry for a static GLB
   animation_generate  HY-Motion -> retarget -> merge named clip into character GLB
 
-Weights are already baked into /opt/ComfyUI/models; temporary files live under
-/tmp/donaraid/<job-id> and are always removed after the job.
+Weights are already baked into /opt/ComfyUI/models. Inputs arrive directly in
+the job payload as base64; results are uploaded to the backend with a
+short-lived signed token. The worker never talks to MinIO/S3.
 """
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import json
 import os
 import re
@@ -19,12 +21,11 @@ import shutil
 import subprocess
 import time
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
-import boto3
 import httpx
-from botocore.config import Config
 
 COMFYUI_DIR = Path(os.environ.get("COMFYUI_DIR", "/opt/ComfyUI"))
 COMFYUI_URL = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
@@ -32,16 +33,43 @@ WORKFLOW_DIR = Path(os.environ.get("WORKFLOW_DIR", str(COMFYUI_DIR / "donaraid_w
 TMP_ROOT = Path(os.environ.get("DONARAID_TMP", "/tmp/donaraid"))
 IDLE_PROMPT = "A person stands idle, breathing gently, small relaxed movements."
 RIG_SEEDS = (7, 123, 2024)
-TASKS = ("character_generate", "rig_character", "animation_generate")
+TASKS = ("character_generate", "animation_generate")
 CLIP_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-URL_RE = re.compile(r"^https?://", re.I)
+MAX_IMAGE_BYTES = int(os.environ.get("MAX_INPUT_IMAGE_BYTES", str(10 * 1024 * 1024)))
+MAX_ASSET_BYTES = int(os.environ.get("MAX_INPUT_ASSET_BYTES", str(25 * 1024 * 1024)))
+RESULT_UPLOAD_TIMEOUT = float(os.environ.get("RESULT_UPLOAD_TIMEOUT_SECONDS", "120"))
+RESULT_UPLOAD_ATTEMPTS = max(1, int(os.environ.get("RESULT_UPLOAD_ATTEMPTS", "3")))
+
+ARTIFACT_FILENAMES = {
+    "static_glb": "static.glb",
+    "preview_png": "preview.png",
+    "rigged_glb": "rigged.glb",
+    "rigged_fbx": "rigged.fbx",
+    "model_glb": "model.glb",
+    "clip_glb": "clip.glb",
+    "metadata_json": "metadata.json",
+}
+ARTIFACT_CONTENT_TYPES = {
+    "static_glb": "model/gltf-binary",
+    "preview_png": "image/png",
+    "rigged_glb": "model/gltf-binary",
+    "rigged_fbx": "application/octet-stream",
+    "model_glb": "model/gltf-binary",
+    "clip_glb": "model/gltf-binary",
+    "metadata_json": "application/json",
+}
+IMAGE_EXTENSIONS = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+}
+
 
 class WorkerError(RuntimeError):
     """Recoverable task failure with a safe message for the backend."""
 
 
 _comfy_process: subprocess.Popen[bytes] | None = None
-_s3_client: Any = None
 
 
 def start_comfyui() -> None:
@@ -75,42 +103,29 @@ def start_comfyui() -> None:
     raise WorkerError("ComfyUI did not become ready within 180 seconds")
 
 
-def s3():
-    global _s3_client
-    if _s3_client is None:
-        _s3_client = boto3.client(
-            "s3",
-            endpoint_url=os.environ.get("S3_PUBLIC_ENDPOINT_URL")
-            or os.environ.get("S3_ENDPOINT_URL"),
-            region_name=os.environ.get("S3_REGION", "us-east-1"),
-            aws_access_key_id=os.environ.get("S3_ACCESS_KEY_ID", ""),
-            aws_secret_access_key=os.environ.get("S3_SECRET_ACCESS_KEY", ""),
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
-        )
-    return _s3_client
-
-
-def upload_file(path: Path, key: str) -> str:
-    bucket = os.environ.get("S3_BUCKET", "donaraid")
-    s3().upload_file(str(path), bucket, key)
-    base = os.environ.get("S3_PUBLIC_BASE_URL", "").rstrip("/")
-    if not base:
-        endpoint = (
-            os.environ.get("S3_PUBLIC_ENDPOINT_URL")
-            or os.environ.get("S3_ENDPOINT_URL", "")
-        ).rstrip("/")
-        base = f"{endpoint}/{bucket}"
-    return f"{base}/{key}"
-
-
-def download_file(url: str, destination: Path) -> Path:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with httpx.stream("GET", url, timeout=120, follow_redirects=True) as response:
-        response.raise_for_status()
-        with destination.open("wb") as output:
-            for chunk in response.iter_bytes(1024 * 1024):
-                output.write(chunk)
-    return destination
+def _decode_base64_field(
+    job_input: dict[str, Any],
+    field: str,
+    *,
+    max_bytes: int,
+    required_magic: tuple[bytes, ...] = (),
+) -> bytes:
+    value = job_input.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} is required")
+    if len(value) > (max_bytes * 4 // 3) + 16:
+        raise ValueError(f"{field} is too large")
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"{field} must be valid base64") from exc
+    if not raw:
+        raise ValueError(f"{field} is empty")
+    if len(raw) > max_bytes:
+        raise ValueError(f"{field} is too large")
+    if required_magic and not raw.startswith(required_magic):
+        raise ValueError(f"{field} has an unsupported file signature")
+    return raw
 
 
 def validate_input(job_input: dict[str, Any]) -> dict[str, Any]:
@@ -123,33 +138,37 @@ def validate_input(job_input: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(prompt, str) or len(prompt) > 1024:
         raise ValueError("prompt must be a string of at most 1024 characters")
     seed = job_input.get("seed", 0)
-    if not isinstance(seed, int) or seed < 0:
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
         raise ValueError("seed must be a non-negative integer")
     generation_id = str(job_input.get("generation_id") or uuid.uuid4().hex)
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", generation_id):
         generation_id = uuid.uuid4().hex
     job_input["generation_id"] = generation_id
-    for field in (
-        "image_url",
-        "static_glb_url",
-        "preview_url",
-        "character_glb_url",
-        "character_fbx_url",
+    upload_url = job_input.get("result_upload_url")
+    if not isinstance(upload_url, str) or not re.match(
+        r"^https?://", upload_url, re.I
     ):
-        value = job_input.get(field)
-        if value is not None and (
-            not isinstance(value, str) or not URL_RE.match(value)
-        ):
-            raise ValueError(f"{field} must be an http(s) URL")
-    if task == "character_generate" and not job_input.get("image_url"):
-        raise ValueError("character_generate requires image_url")
-    if task == "rig_character" and not job_input.get("static_glb_url"):
-        raise ValueError(f"{task} requires static_glb_url")
+        raise ValueError("result_upload_url must be an http(s) URL")
+    token = job_input.get("result_upload_token")
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("result_upload_token is required")
+    if task == "character_generate":
+        mime = job_input.get("image_mime", "image/jpeg")
+        if mime not in IMAGE_EXTENSIONS:
+            raise ValueError("image_mime must be image/jpeg, image/png or image/webp")
+        value = job_input.get("input_image_base64")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("input_image_base64 is required")
+        if len(value) > (MAX_IMAGE_BYTES * 4 // 3) + 16:
+            raise ValueError("input_image_base64 is too large")
+        job_input["image_mime"] = mime
     if task == "animation_generate":
-        if not job_input.get("character_glb_url") or not job_input.get(
-            "character_fbx_url"
-        ):
-            raise ValueError("animation_generate requires character GLB and FBX URLs")
+        for field in ("character_glb_base64", "character_fbx_base64"):
+            value = job_input.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{field} is required")
+            if len(value) > (MAX_ASSET_BYTES * 4 // 3) + 16:
+                raise ValueError(f"{field} is too large")
         duration = job_input.get("duration")
         if not isinstance(duration, (int, float)) or not 2 <= duration <= 10:
             raise ValueError("duration must be between 2 and 10 seconds")
@@ -226,13 +245,13 @@ def find_output(prefix: str, suffix: str) -> Path:
 def rig_with_retries(
     static_glb: Path, generation_id: str, work_dir: Path
 ) -> tuple[dict[str, Any], Path | None, Path | None]:
+    del work_dir
     rig_info: dict[str, Any] = {"ok": False, "seed": None, "error": None}
     for seed in RIG_SEEDS:
         try:
             rigged_glb, rigged_fbx = run_rig(
                 static_glb,
                 seed,
-                work_dir,
                 f"generations/{generation_id}/rigged",
             )
             return {"ok": True, "seed": seed, "error": None}, rigged_glb, rigged_fbx
@@ -241,9 +260,7 @@ def rig_with_retries(
     return rig_info, None, None
 
 
-def run_rig(
-    static_glb: Path, seed: int, work_dir: Path, prefix: str
-) -> tuple[Path, Path]:
+def run_rig(static_glb: Path, seed: int, prefix: str) -> tuple[Path, Path]:
     workflow = load_workflow("donaraid_character_rig")
     patch_workflow(
         workflow,
@@ -269,7 +286,6 @@ def run_animation(
     character_glb: Path,
     character_fbx: Path,
     generation_id: str,
-    work_dir: Path,
 ) -> dict[str, Any]:
     workflow = load_workflow("donaraid_animation_generate")
     prefix = f"generations/{generation_id}/model"
@@ -299,36 +315,90 @@ def run_animation(
     )
     clip_path = clip_matches[0] if clip_matches else None
     metadata_path = merged_path.with_suffix(".json")
-    merged_url = upload_file(merged_path, f"generations/{generation_id}/model.glb")
-    clip_url = (
-        upload_file(clip_path, f"generations/{generation_id}/clip.glb")
-        if clip_path is not None
-        else merged_url
-    )
     metadata: dict[str, Any] = {}
     if metadata_path.is_file():
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        upload_file(
-            metadata_path, f"generations/{generation_id}/metadata.json"
-        )
     return {
-        "model_glb_url": merged_url,
-        "clip_glb_url": clip_url,
+        "model_path": merged_path,
+        "clip_path": clip_path,
+        "metadata_path": metadata_path if metadata_path.is_file() else None,
         "duration_ms": metadata.get("duration_ms"),
         "clips": metadata.get("clips"),
         "metadata": metadata,
     }
 
 
-def run_character_generate(job_input: dict[str, Any], work_dir: Path) -> dict[str, Any]:
-    generation_id = job_input["generation_id"]
-    image_path = download_file(
-        job_input["image_url"], work_dir / "uploads" / f"gen_{generation_id}.png"
+def finish_character_from_static(
+    *,
+    static_path: Path,
+    preview_path: Path,
+    generation_id: str,
+    work_dir: Path,
+    idle: dict[str, Any] | None = None,
+) -> tuple[dict[str, Path], dict[str, Any]]:
+    rig_info, rigged_glb, rigged_fbx = rig_with_retries(
+        static_path, generation_id, work_dir
     )
+    artifacts: dict[str, Path] = {
+        "static_glb": static_path,
+        "preview_png": preview_path,
+    }
+    meta: dict[str, Any] = {
+        "rig": rig_info,
+        "clips": [],
+        "duration_ms": None,
+        "metadata": {},
+    }
+    if rigged_glb is None or rigged_fbx is None:
+        return artifacts, meta
+    artifacts["rigged_glb"] = rigged_glb
+    artifacts["rigged_fbx"] = rigged_fbx
+    if idle is None or idle.get("enabled", True):
+        idle_prompt = (
+            idle.get("prompt", IDLE_PROMPT) if isinstance(idle, dict) else IDLE_PROMPT
+        )
+        idle_result = run_animation(
+            prompt=str(idle_prompt),
+            duration=3,
+            seed=7,
+            clip_name="idle",
+            loop=True,
+            character_glb=rigged_glb,
+            character_fbx=rigged_fbx,
+            generation_id=generation_id,
+        )
+        artifacts["model_glb"] = idle_result["model_path"]
+        if idle_result.get("metadata_path") is not None:
+            artifacts["metadata_json"] = idle_result["metadata_path"]
+        meta["clips"] = idle_result.get("clips") or ["idle"]
+        meta["duration_ms"] = idle_result.get("duration_ms")
+        meta["metadata"] = idle_result.get("metadata") or {}
+    return artifacts, meta
+
+
+def run_character_generate(
+    job_input: dict[str, Any], work_dir: Path
+) -> tuple[dict[str, Path], dict[str, Any]]:
+    generation_id = job_input["generation_id"]
+    mime = job_input["image_mime"]
+    expected_magic = {
+        "image/jpeg": b"\xff\xd8\xff",
+        "image/png": b"\x89PNG\r\n\x1a\n",
+        "image/webp": b"RIFF",
+    }[mime]
+    image_bytes = _decode_base64_field(
+        job_input,
+        "input_image_base64",
+        max_bytes=MAX_IMAGE_BYTES,
+        required_magic=(expected_magic,),
+    )
+    extension = IMAGE_EXTENSIONS[mime]
     input_dir = TMP_ROOT / "comfy-input" / "uploads"
     input_dir.mkdir(parents=True, exist_ok=True)
-    comfy_image = input_dir / f"gen_{generation_id}.png"
-    shutil.copy2(image_path, comfy_image)
+    comfy_image = input_dir / f"gen_{generation_id}.{extension}"
+    comfy_image.write_bytes(image_bytes)
+    image_path = work_dir / f"input.{extension}"
+    image_path.write_bytes(image_bytes)
     workflow = load_workflow("donaraid_character_generate")
     prefix = f"generations/{generation_id}/static"
     patch_workflow(
@@ -343,119 +413,42 @@ def run_character_generate(job_input: dict[str, Any], work_dir: Path) -> dict[st
     )
     outputs = run_workflow(workflow, ["27", "29"], timeout=600)
     static_path = output_path(outputs.get("27", ""))
-    preview_rel = outputs.get("29", "")
-    preview_path = output_path(preview_rel)
+    preview_path = output_path(outputs.get("29", ""))
     if not static_path.is_file() or not preview_path.is_file():
         raise WorkerError("Character workflow produced no GLB or preview")
-    static_url = upload_file(
-        static_path, f"generations/{generation_id}/static.glb"
-    )
-    preview_url = upload_file(
-        preview_path, f"generations/{generation_id}/preview.png"
-    )
     return finish_character_from_static(
         static_path=static_path,
-        static_url=static_url,
-        preview_url=preview_url,
+        preview_path=preview_path,
         generation_id=generation_id,
         work_dir=work_dir,
         idle=job_input.get("idle", {"enabled": True}),
     )
 
 
-def finish_character_from_static(
-    *,
-    static_path: Path,
-    static_url: str,
-    preview_url: str | None,
-    generation_id: str,
-    work_dir: Path,
-    idle: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    rig_info, rigged_glb, rigged_fbx = rig_with_retries(
-        static_path, generation_id, work_dir
-    )
-    result: dict[str, Any] = {
-        "static_glb_url": static_url,
-        "preview_url": preview_url,
-        "rigged_glb_url": None,
-        "rigged_fbx_url": None,
-        "model_glb_url": static_url,
-        "clips": [],
-        "rig": rig_info,
-    }
-    if rigged_glb is None or rigged_fbx is None:
-        return result
-    rigged_url = upload_file(
-        rigged_glb, f"generations/{generation_id}/rigged.glb"
-    )
-    fbx_url = upload_file(
-        rigged_fbx, f"generations/{generation_id}/rigged.fbx"
-    )
-    result.update(
-        {
-            "rigged_glb_url": rigged_url,
-            "rigged_fbx_url": fbx_url,
-            "model_glb_url": rigged_url,
-        }
-    )
-    if idle is None or idle.get("enabled", True):
-        idle_prompt = (
-            idle.get("prompt", IDLE_PROMPT) if isinstance(idle, dict) else IDLE_PROMPT
-        )
-        idle_result = run_animation(
-            prompt=str(idle_prompt),
-            duration=3,
-            seed=7,
-            clip_name="idle",
-            loop=True,
-            character_glb=rigged_glb,
-            character_fbx=rigged_fbx,
-            generation_id=generation_id,
-            work_dir=work_dir,
-        )
-        result["model_glb_url"] = idle_result["model_glb_url"]
-        result["clips"] = idle_result.get("clips") or ["idle"]
-        result["duration_ms"] = idle_result.get("duration_ms")
-    return result
-
-
-def run_rig_character(job_input: dict[str, Any], work_dir: Path) -> dict[str, Any]:
-    generation_id = job_input["generation_id"]
-    static_path = download_file(
-        job_input["static_glb_url"], work_dir / "static.glb"
-    )
-    rig_info, rigged_glb, rigged_fbx = rig_with_retries(
-        static_path, generation_id, work_dir
-    )
-    result: dict[str, Any] = {
-        "static_glb_url": job_input["static_glb_url"],
-        "rigged_glb_url": None,
-        "rigged_fbx_url": None,
-        "clips": [],
-        "rig": rig_info,
-    }
-    if rigged_glb is not None and rigged_fbx is not None:
-        result["rigged_glb_url"] = upload_file(
-            rigged_glb, f"generations/{generation_id}/rigged.glb"
-        )
-        result["rigged_fbx_url"] = upload_file(
-            rigged_fbx, f"generations/{generation_id}/rigged.fbx"
-        )
-    return result
-
-
 def run_animation_generate(
     job_input: dict[str, Any], work_dir: Path
-) -> dict[str, Any]:
+) -> tuple[dict[str, Path], dict[str, Any]]:
     generation_id = job_input["generation_id"]
-    character_glb = download_file(
-        job_input["character_glb_url"], work_dir / "character.glb"
+    glb_bytes = _decode_base64_field(
+        job_input,
+        "character_glb_base64",
+        max_bytes=MAX_ASSET_BYTES,
+        required_magic=(b"glTF",),
     )
-    character_fbx = download_file(
-        job_input["character_fbx_url"], work_dir / "character.fbx"
+    fbx_bytes = _decode_base64_field(
+        job_input,
+        "character_fbx_base64",
+        max_bytes=MAX_ASSET_BYTES,
     )
-    return run_animation(
+    if not (
+        fbx_bytes.startswith(b"Kaydara FBX Binary") or fbx_bytes.startswith(b"; FBX")
+    ):
+        raise ValueError("character_fbx_base64 has an unsupported file signature")
+    character_glb = work_dir / "character.glb"
+    character_fbx = work_dir / "character.fbx"
+    character_glb.write_bytes(glb_bytes)
+    character_fbx.write_bytes(fbx_bytes)
+    animation = run_animation(
         prompt=job_input["prompt"],
         duration=float(job_input["duration"]),
         seed=job_input["seed"],
@@ -464,7 +457,104 @@ def run_animation_generate(
         character_glb=character_glb,
         character_fbx=character_fbx,
         generation_id=generation_id,
-        work_dir=work_dir,
+    )
+    artifacts: dict[str, Path] = {"model_glb": animation["model_path"]}
+    if animation.get("clip_path") is not None:
+        artifacts["clip_glb"] = animation["clip_path"]
+    if animation.get("metadata_path") is not None:
+        artifacts["metadata_json"] = animation["metadata_path"]
+    meta = {
+        "rig": None,
+        "clips": animation.get("clips"),
+        "duration_ms": animation.get("duration_ms"),
+        "metadata": animation.get("metadata") or {},
+    }
+    return artifacts, meta
+
+
+def upload_result(
+    job_input: dict[str, Any],
+    artifacts: dict[str, Path],
+    meta: dict[str, Any],
+) -> dict[str, Any]:
+    if not artifacts:
+        raise WorkerError("No generation artifacts were produced")
+    url = str(job_input["result_upload_url"])
+    token = str(job_input["result_upload_token"])
+    payload_meta = json.dumps(meta, ensure_ascii=False)
+    last_error = "result upload failed"
+    for attempt in range(RESULT_UPLOAD_ATTEMPTS):
+        try:
+            with ExitStack() as stack:
+                files: list[tuple[str, tuple[str, Any, str]]] = []
+                for field, path in artifacts.items():
+                    handle = stack.enter_context(path.open("rb"))
+                    files.append(
+                        (
+                            field,
+                            (
+                                ARTIFACT_FILENAMES.get(field, path.name),
+                                handle,
+                                ARTIFACT_CONTENT_TYPES.get(
+                                    field, "application/octet-stream"
+                                ),
+                            ),
+                        )
+                    )
+                response = httpx.post(
+                    url,
+                    headers={"X-Result-Token": token},
+                    data={"result": payload_meta},
+                    files=files,
+                    timeout=RESULT_UPLOAD_TIMEOUT,
+                )
+        except httpx.TransportError as exc:
+            last_error = str(exc)[:200]
+            if attempt < RESULT_UPLOAD_ATTEMPTS - 1:
+                time.sleep(2**attempt)
+                continue
+            break
+        if response.status_code < 300:
+            return {
+                "result_uploaded": True,
+                "files": sorted(artifacts),
+                "rig": meta.get("rig"),
+                "clips": meta.get("clips"),
+                "duration_ms": meta.get("duration_ms"),
+            }
+        if response.status_code in {429, 500, 502, 503, 504}:
+            last_error = f"HTTP {response.status_code}"
+            if attempt < RESULT_UPLOAD_ATTEMPTS - 1:
+                time.sleep(2**attempt)
+                continue
+            break
+        raise WorkerError(
+            f"Backend rejected generation result with status {response.status_code}"
+        )
+    raise WorkerError(f"Could not upload generation result: {last_error}")
+
+
+def _cleanup_generation(
+    generation_id: str,
+    work_dir: Path,
+    artifacts: dict[str, Path] | None,
+    comfy_image: Path | None,
+) -> None:
+    if artifacts:
+        for path in artifacts.values():
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+    if comfy_image is not None:
+        try:
+            comfy_image.unlink(missing_ok=True)
+        except OSError:
+            pass
+    shutil.rmtree(work_dir, ignore_errors=True)
+    shutil.rmtree(
+        TMP_ROOT / "comfy-output" / "generations" / generation_id,
+        ignore_errors=True,
     )
 
 
@@ -473,15 +563,24 @@ def handler(job: dict[str, Any]) -> dict[str, Any]:
     generation_id = payload["generation_id"]
     work_dir = TMP_ROOT / generation_id
     work_dir.mkdir(parents=True, exist_ok=True)
+    artifacts: dict[str, Path] | None = None
+    comfy_image: Path | None = None
     try:
         task = payload["task"]
         if task == "character_generate":
-            return run_character_generate(payload, work_dir)
-        if task == "rig_character":
-            return run_rig_character(payload, work_dir)
-        return run_animation_generate(payload, work_dir)
+            extension = IMAGE_EXTENSIONS[payload["image_mime"]]
+            comfy_image = (
+                TMP_ROOT
+                / "comfy-input"
+                / "uploads"
+                / f"gen_{generation_id}.{extension}"
+            )
+            artifacts, meta = run_character_generate(payload, work_dir)
+        else:
+            artifacts, meta = run_animation_generate(payload, work_dir)
+        return upload_result(payload, artifacts, meta)
     finally:
-        shutil.rmtree(work_dir, ignore_errors=True)
+        _cleanup_generation(generation_id, work_dir, artifacts, comfy_image)
 
 
 def main() -> int:

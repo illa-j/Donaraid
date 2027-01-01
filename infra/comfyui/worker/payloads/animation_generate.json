@@ -6,6 +6,8 @@
   "duration": 3,
   "clip_name": "wave",
   "loop": false,
-  "character_glb_url": "https://storage.example/rigged.glb",
-  "character_fbx_url": "https://storage.example/rigged.fbx"
+  "character_glb_base64": "Z2xURgAAAAA=",
+  "character_fbx_base64": "S2F5ZGFyYSBGQlggQmluYXJ5ICAAA=",
+  "result_upload_url": "https://api.example.com/api/v1/internal/generations/00000000-0000-0000-0000-000000000001/result",
+  "result_upload_token": "replace-with-signed-token"
 }
