@@ -1,13 +1,13 @@
 from adapters.api.dependencies import get_animation_service, get_current_admin
-from adapters.api.mappers import build_animation, build_user_animation
 from adapters.api.routes import create_crud_router, create_user_crud_router
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     AnimationCreateSchema,
     AnimationSchema,
     AnimationUpdateSchema,
     UserAnimationCreateSchema,
     UserAnimationUpdateSchema,
 )
+from adapters.api.schemas.mappers import build_animation, build_user_animation
 
 router = create_crud_router(
     prefix="/animations",

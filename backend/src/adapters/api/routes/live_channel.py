@@ -1,13 +1,13 @@
 from adapters.api.dependencies import get_current_admin, get_live_channel_service
-from adapters.api.mappers import build_live_channel, build_user_live_channel
 from adapters.api.routes import create_crud_router, create_user_crud_router
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     LiveChannelCreateSchema,
     LiveChannelSchema,
     LiveChannelUpdateSchema,
     UserLiveChannelCreateSchema,
     UserLiveChannelUpdateSchema,
 )
+from adapters.api.schemas.mappers import build_live_channel, build_user_live_channel
 
 router = create_crud_router(
     prefix="/live-channels",

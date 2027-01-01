@@ -17,29 +17,28 @@ from adapters.api.dependencies import (
     domain_error_to_http,
     get_current_admin,
     get_current_user,
-    get_generation_dispatch_queue,
     get_generation_image_max_bytes,
     get_generation_image_processor,
     get_generation_pipeline_service,
+    get_generation_scheduling_service,
     get_generation_service,
 )
 from adapters.api.files import read_upload_bounded
-from adapters.api.generation_scheduling import enqueue_pending_generation
-from adapters.api.mappers import build_generation
 from adapters.api.routes import create_crud_router
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     AnimationGenerationCreateSchema,
     GenerationCreateSchema,
     GenerationOptionsSchema,
     GenerationSchema,
     GenerationUpdateSchema,
 )
+from adapters.api.schemas.mappers import build_generation
 from domain.entities import Generation, GenerationDraft, GenerationImageInput, User
 from domain.enums import GenerationProvider, GenerationType
 from domain.exceptions import DomainError, ValidationError
 from domain.services.generation_pipeline import GenerationPipelineService
+from domain.services.generation_scheduling import GenerationSchedulingService
 from ports.services import (
-    GenerationDispatchQueueInterface,
     GenerationImageProcessorInterface,
     GenerationServiceInterface,
 )
@@ -110,8 +109,8 @@ async def create_my_character_generation(
     image_processor: Annotated[
         GenerationImageProcessorInterface, Depends(get_generation_image_processor)
     ],
-    queue: Annotated[
-        GenerationDispatchQueueInterface, Depends(get_generation_dispatch_queue)
+    scheduler: Annotated[
+        GenerationSchedulingService, Depends(get_generation_scheduling_service)
     ],
     image: Annotated[UploadFile, File()],
     prompt: Annotated[str, Form(min_length=1, max_length=1024)],
@@ -150,7 +149,7 @@ async def create_my_character_generation(
         generation = await service.create_character_for_user(
             current_user.id, draft, idempotency_key=idempotency_key
         )
-        await enqueue_pending_generation(queue, generation)
+        await scheduler.enqueue_if_pending(generation)
         return generation
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
@@ -177,15 +176,15 @@ async def create_my_generation(
     service: Annotated[
         GenerationPipelineService, Depends(get_generation_pipeline_service)
     ],
-    queue: Annotated[
-        GenerationDispatchQueueInterface, Depends(get_generation_dispatch_queue)
+    scheduler: Annotated[
+        GenerationSchedulingService, Depends(get_generation_scheduling_service)
     ],
 ) -> Generation:
     try:
         if payload.type is not GenerationType.ANIMATION:
             raise ValidationError("type", "Use the character upload endpoint")
         generation = await service.create_for_user(current_user.id, payload.to_draft())
-        await enqueue_pending_generation(queue, generation)
+        await scheduler.enqueue_if_pending(generation)
         return generation
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
@@ -202,13 +201,13 @@ async def retry_my_generation(
     service: Annotated[
         GenerationPipelineService, Depends(get_generation_pipeline_service)
     ],
-    queue: Annotated[
-        GenerationDispatchQueueInterface, Depends(get_generation_dispatch_queue)
+    scheduler: Annotated[
+        GenerationSchedulingService, Depends(get_generation_scheduling_service)
     ],
 ) -> Generation:
     try:
         generation = await service.retry_for_user(current_user.id, generation_id)
-        await enqueue_pending_generation(queue, generation)
+        await scheduler.enqueue_if_pending(generation)
         return generation
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc

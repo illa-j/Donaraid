@@ -10,9 +10,9 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from adapters.arq import ArqGenerationDispatchQueue
 from adapters.images import PillowGenerationImageProcessor
 from adapters.redis import RedisGenerationInputBuffer
-from adapters.security import ResultUploadTokenSigner
 from domain.entities import GenerationImageInput
 from domain.exceptions import ServiceUnavailableError, ValidationError
+from domain.security import ResultUploadTokenSigner
 
 
 def make_image_bytes(

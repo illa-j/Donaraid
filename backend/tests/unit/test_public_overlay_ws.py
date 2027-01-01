@@ -148,7 +148,7 @@ async def test_overlay_socket_backend_opens_short_session_per_operation(
     from contextlib import asynccontextmanager
     from uuid import uuid4
 
-    from adapters.realtime import overlay_socket as live_dependencies
+    from adapters.database import overlay_socket as live_dependencies
 
     opened: list[int] = []
 

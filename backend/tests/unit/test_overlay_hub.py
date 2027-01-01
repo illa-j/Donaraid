@@ -2,7 +2,7 @@ import asyncio
 from uuid import uuid7
 
 from adapters.api.dependencies import live as live_dependencies
-from adapters.realtime import OverlayRealtimeHub, overlay_notification_channel
+from adapters.redis import OverlayRealtimeHub, overlay_notification_channel
 
 
 class FakePubSub:

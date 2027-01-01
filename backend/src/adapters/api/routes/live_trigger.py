@@ -1,13 +1,13 @@
 from adapters.api.dependencies import get_current_admin, get_live_trigger_service
-from adapters.api.mappers import build_live_trigger, build_user_live_trigger
 from adapters.api.routes import create_crud_router, create_user_crud_router
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     LiveTriggerCreateSchema,
     LiveTriggerSchema,
     LiveTriggerUpdateSchema,
     UserLiveTriggerCreateSchema,
     UserLiveTriggerUpdateSchema,
 )
+from adapters.api.schemas.mappers import build_live_trigger, build_user_live_trigger
 
 router = create_crud_router(
     prefix="/live-triggers",

@@ -5,11 +5,14 @@ from uuid import uuid7
 
 import pytest
 
-from adapters.arq import payment_recovery
 from adapters.arq.main import WorkerSettings
-from adapters.payments import PAYMENT_RETRY_QUEUE_KEY, RedisPaymentRetryQueue
+from adapters.redis import PAYMENT_RETRY_QUEUE_KEY, RedisPaymentRetryQueue
 from domain.entities import PaymentCompleted, StarsPaymentResult
 from domain.exceptions import DatabaseError
+from domain.services.payment_recovery import (
+    PaymentReconciliationService,
+    PaymentRetryService,
+)
 from tests.support import FakePaymentRetryQueue
 
 
@@ -130,8 +133,7 @@ async def test_payment_recovery_processes_queue_and_skips_failures() -> None:
     for charge_id in ("charge-fail", "charge-ok", "charge-replay"):
         await queue.enqueue(_result(charge_id))
 
-    processed = await payment_recovery.process_retry_queue_once(
-        queue,
+    processed = await PaymentRetryService(queue).process_retry_queue(
         _scope(payment_service),
         batch_size=10,
     )
@@ -147,7 +149,7 @@ async def test_payment_recovery_reconcile_payments() -> None:
     payment_service.reconcile_stars_payments.return_value = 2
 
     assert (
-        await payment_recovery.reconcile_payments_once(
+        await PaymentReconciliationService().reconcile_payments(
             _scope(payment_service), limit=25, stale_after_seconds=60
         )
         == 2
@@ -156,4 +158,6 @@ async def test_payment_recovery_reconcile_payments() -> None:
     payment_service.reconcile_stars_payments.assert_awaited_once_with(limit=25)
 
     payment_service.expire_stale_invoices.return_value = 3
-    await payment_recovery.reconcile_payments_once(_scope(payment_service), limit=5)
+    await PaymentReconciliationService().reconcile_payments(
+        _scope(payment_service), limit=5
+    )

@@ -4,7 +4,6 @@ from aiogram import Bot
 from aiogram.types import CallbackQuery, Message
 
 from adapters.bot.callbacks import BuyCreditsCallback, CancelPendingCallback
-from adapters.bot.container import ServicesScope
 from adapters.bot.handlers.helpers import send_callback_message
 from adapters.bot.keyboards import (
     main_menu_keyboard,
@@ -12,6 +11,7 @@ from adapters.bot.keyboards import (
     pending_payment_keyboard,
 )
 from adapters.bot.texts import uk
+from domain.container import ServicesScope
 from domain.entities import Payment, User
 from domain.exceptions import DomainError, PendingInvoiceExistsError
 

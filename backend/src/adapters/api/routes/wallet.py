@@ -10,7 +10,7 @@ from adapters.api.dependencies import (
     get_wallet_service,
 )
 from adapters.api.routes import create_read_only_crud_router
-from adapters.schemas.api import WalletAdjustmentSchema, WalletSchema
+from adapters.api.schemas.api import WalletAdjustmentSchema, WalletSchema
 from domain.entities import Admin, Wallet
 from domain.exceptions import DomainError
 from ports.services import WalletServiceInterface

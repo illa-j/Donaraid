@@ -8,7 +8,7 @@ from adapters.api.dependencies import live as live_dependencies
 from adapters.arq import __main__ as worker_main
 from adapters.arq import tasks
 from adapters.arq.main import WorkerSettings
-from adapters.realtime import (
+from adapters.redis import (
     RedisOverlayActionNotifier,
     overlay_notification_channel,
 )
@@ -59,18 +59,25 @@ async def test_worker_payment_tasks_use_scopes(monkeypatch) -> None:
     async with scope() as scoped:
         assert scoped is payment_service
 
-    process_mock = AsyncMock(return_value=2)
-    reconcile_mock = AsyncMock(return_value=1)
-    monkeypatch.setattr(tasks, "process_retry_queue_once", process_mock)
-    monkeypatch.setattr(tasks, "reconcile_payments_once", reconcile_mock)
     queue = object()
+    retry_service = MagicMock()
+    retry_service.process_retry_queue = AsyncMock(return_value=2)
+    reconcile_service = MagicMock()
+    reconcile_service.reconcile_payments = AsyncMock(return_value=1)
+    monkeypatch.setattr(
+        tasks,
+        "PaymentRetryService",
+        lambda queue_arg: retry_service if queue_arg is queue else None,
+    )
+    monkeypatch.setattr(
+        tasks, "PaymentReconciliationService", lambda: reconcile_service
+    )
     ctx = {"payment_queue": queue, "payment_provider": provider}
     assert await tasks.process_payment_retry_queue_task(ctx) == 2
-    process_mock.assert_awaited_once()
-    assert process_mock.call_args.args[0] is queue
+    retry_service.process_retry_queue.assert_awaited_once()
 
     assert await tasks.reconcile_stars_payments_task(ctx) == 1
-    reconcile_mock.assert_awaited_once()
+    reconcile_service.reconcile_payments.assert_awaited_once()
 
 
 async def test_worker_startup_and_shutdown(monkeypatch) -> None:

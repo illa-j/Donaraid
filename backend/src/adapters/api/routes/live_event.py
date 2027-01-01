@@ -10,7 +10,7 @@ from adapters.api.dependencies import (
     get_live_event_service,
 )
 from adapters.api.routes import create_read_only_crud_router
-from adapters.schemas.api import LiveEventSchema
+from adapters.api.schemas.api import LiveEventSchema
 from domain.entities import LiveEvent, User
 from domain.enums import LiveEventStatus, LiveEventType
 from domain.exceptions import DomainError

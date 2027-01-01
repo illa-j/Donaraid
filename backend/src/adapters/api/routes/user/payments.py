@@ -14,7 +14,7 @@ from adapters.api.dependencies import (
     get_payment_service,
 )
 from adapters.api.routes import domain_error_to_http
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     PaymentSchema,
     StarsInvoiceCreateSchema,
     StarsInvoiceSchema,

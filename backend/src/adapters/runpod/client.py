@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
-from adapters.schemas.providers.runpod import (
+from adapters.runpod.schemas import (
     RunPodStatusResponse,
     RunPodSubmitResponse,
 )

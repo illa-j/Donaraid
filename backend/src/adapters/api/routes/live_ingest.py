@@ -6,7 +6,7 @@ from adapters.api.dependencies import (
     domain_error_to_http,
     get_live_event_service,
 )
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     LiveEventIngestResponseSchema,
     LiveEventIngestSchema,
 )

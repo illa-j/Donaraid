@@ -16,7 +16,6 @@ from adapters.database.repositories import (
     UserRepository,
     WalletRepository,
 )
-from adapters.security import ResultUploadTokenSigner
 from adapters.settings import GenerationSettings
 from domain.entities import (
     Character,
@@ -42,6 +41,7 @@ from domain.exceptions import (
     ValidationError,
 )
 from domain.policies.generation import GenerationRuntimePolicy
+from domain.security import ResultUploadTokenSigner
 from domain.services.generation_pipeline import GenerationPipelineService
 from domain.validators.generation_artifacts import validate_artifact_bytes
 from ports.services import (

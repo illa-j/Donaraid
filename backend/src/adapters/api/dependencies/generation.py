@@ -1,12 +1,18 @@
 from functools import lru_cache
+from typing import Annotated
 
+from fastapi import Depends
 from redis.asyncio import Redis
 
 from adapters.arq import ArqGenerationDispatchQueue
 from adapters.images import PillowGenerationImageProcessor
 from adapters.redis import RedisGenerationInputBuffer
-from adapters.security import build_result_upload_signer
 from adapters.settings import settings
+from domain.container import (
+    build_generation_scheduling_service,
+    build_result_upload_signer,
+)
+from domain.services.generation_scheduling import GenerationSchedulingService
 from ports.services import (
     GenerationDispatchQueueInterface,
     GenerationImageProcessorInterface,
@@ -61,6 +67,14 @@ async def close_generation_dependencies() -> None:
 
 def get_generation_image_max_bytes() -> int:
     return settings.GENERATION_SETTINGS.GENERATION_IMAGE_MAX_BYTES
+
+
+def get_generation_scheduling_service(
+    queue: Annotated[
+        GenerationDispatchQueueInterface, Depends(get_generation_dispatch_queue)
+    ],
+) -> GenerationSchedulingService:
+    return build_generation_scheduling_service(queue)
 
 
 def get_generation_result_limits() -> tuple[int, int]:

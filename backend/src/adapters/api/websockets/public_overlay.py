@@ -7,12 +7,16 @@ from uuid import UUID
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
+from adapters.api.schemas.api import (
+    AnimationSchema,
+    CharacterSchema,
+    PublicOverlaySchema,
+)
 from adapters.api.websockets.constants import (
     PUBLIC_OVERLAY_PROTOCOL_VERSION,
     PUBLIC_OVERLAY_WS_MAX_MESSAGE_LENGTH,
 )
-from adapters.realtime import OverlayRealtimeHub
-from adapters.schemas.api import AnimationSchema, CharacterSchema, PublicOverlaySchema
+from adapters.redis import OverlayRealtimeHub
 from adapters.settings import settings
 from domain.entities import Animation, OverlayAction
 from domain.exceptions import DomainError

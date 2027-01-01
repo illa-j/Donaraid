@@ -11,9 +11,8 @@ from adapters.api.dependencies import (
     get_live_event_service,
     get_overlay_service,
 )
-from adapters.api.mappers import build_overlay, build_user_overlay
 from adapters.api.routes import create_crud_router, create_user_crud_router
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     LiveEventIngestResponseSchema,
     LiveEventIngestSchema,
     OverlayCreateSchema,
@@ -22,6 +21,7 @@ from adapters.schemas.api import (
     UserOverlayCreateSchema,
     UserOverlayUpdateSchema,
 )
+from adapters.api.schemas.mappers import build_overlay, build_user_overlay
 from domain.entities import Overlay, User
 from domain.exceptions import DomainError
 from ports.services import LiveEventServiceInterface, OverlayServiceInterface

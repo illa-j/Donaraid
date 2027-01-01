@@ -20,7 +20,8 @@ from aiogram.methods import (
 from aiogram.methods.base import TelegramType
 from aiogram.types import Chat, Message, Update
 
-from adapters.bot import BotServices, build_bot, build_dispatcher
+from adapters.bot import build_bot, build_dispatcher
+from domain.container import BotServices
 from domain.entities import StarsPaymentResult, User, Wallet
 from ports.services import (
     PaymentResultQueueInterface,

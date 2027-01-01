@@ -2,7 +2,7 @@ import ast
 from pathlib import Path
 
 BACKEND_SRC = Path(__file__).resolve().parents[2] / "src"
-SCHEMAS_ROOT = BACKEND_SRC / "adapters" / "schemas"
+SCHEMAS_ROOT = BACKEND_SRC / "adapters" / "api" / "schemas"
 
 
 def _python_files(root: Path) -> list[Path]:
@@ -44,10 +44,13 @@ def test_routes_do_not_define_pydantic_schemas() -> None:
     assert violations == []
 
 
-def test_domain_and_ports_do_not_import_adapters() -> None:
+def test_domain_and_ports_do_not_import_adapters_except_container() -> None:
     violations: list[str] = []
+    container_root = BACKEND_SRC / "domain" / "container"
     for root in ("domain", "ports"):
         for path in _python_files(BACKEND_SRC / root):
+            if container_root in path.parents:
+                continue
             for module in _imported_modules(path):
                 if module == "adapters" or module.startswith("adapters."):
                     violations.append(f"{path.relative_to(BACKEND_SRC)}:{module}")
@@ -68,9 +71,12 @@ def test_schemas_package_does_not_import_api_or_fastapi() -> None:
     violations: list[str] = []
     for path in _python_files(SCHEMAS_ROOT):
         for module in _imported_modules(path):
+            imports_other_api = module.startswith(
+                "adapters.api."
+            ) and not module.startswith("adapters.api.schemas")
             if (
                 module == "adapters.api"
-                or module.startswith("adapters.api.")
+                or imports_other_api
                 or module == "fastapi"
                 or module.startswith("fastapi.")
             ):
@@ -80,10 +86,10 @@ def test_schemas_package_does_not_import_api_or_fastapi() -> None:
 
 def test_common_schemas_do_not_import_other_schema_groups() -> None:
     forbidden = (
-        "adapters.schemas.api",
-        "adapters.schemas.providers",
-        "adapters.schemas.realtime",
-        "adapters.schemas.jobs",
+        "adapters.api.schemas.api",
+        "adapters.runpod.schemas",
+        "adapters.api.schemas.realtime",
+        "adapters.api.schemas.jobs",
     )
     violations: list[str] = []
     for path in _python_files(SCHEMAS_ROOT / "common"):
@@ -97,9 +103,9 @@ def test_common_schemas_do_not_import_other_schema_groups() -> None:
 
 def test_api_schemas_do_not_import_provider_or_worker_schemas() -> None:
     forbidden = (
-        "adapters.schemas.providers",
-        "adapters.schemas.realtime",
-        "adapters.schemas.jobs",
+        "adapters.runpod.schemas",
+        "adapters.api.schemas.realtime",
+        "adapters.api.schemas.jobs",
     )
     violations: list[str] = []
     for path in _python_files(SCHEMAS_ROOT / "api"):
@@ -114,8 +120,9 @@ def test_api_schemas_do_not_import_provider_or_worker_schemas() -> None:
 def test_pydantic_models_live_in_schemas_package() -> None:
     violations: list[str] = []
     adapters_root = BACKEND_SRC / "adapters"
+    runpod_schemas = adapters_root / "runpod" / "schemas.py"
     for path in _python_files(adapters_root):
-        if SCHEMAS_ROOT in path.parents:
+        if SCHEMAS_ROOT in path.parents or path == runpod_schemas:
             continue
         for definition in _defined_bases(path):
             name, base = definition.split(":")
@@ -308,7 +315,13 @@ def test_public_routes_delegate_websocket_session() -> None:
 
 def test_schema_field_validators_delegate_to_domain() -> None:
     source = (
-        BACKEND_SRC / "adapters" / "schemas" / "common" / "fields" / "validators.py"
+        BACKEND_SRC
+        / "adapters"
+        / "api"
+        / "schemas"
+        / "common"
+        / "fields"
+        / "validators.py"
     ).read_text(encoding="utf-8")
     assert "_EMAIL_" not in source
     assert "_CONTROL_CHARS" not in source
@@ -319,5 +332,52 @@ def test_arq_integration_lives_in_a_single_adapter_package() -> None:
     adapters = BACKEND_SRC / "adapters"
     assert not (adapters / "queue").exists()
     assert not (adapters / "worker").exists()
-    for filename in ("main.py", "queue.py", "tasks.py", "payment_recovery.py"):
+    for filename in ("main.py", "queue.py", "tasks.py", "config.py", "constants.py"):
         assert (adapters / "arq" / filename).is_file()
+    assert not (adapters / "arq" / "payment_recovery.py").exists()
+
+
+def test_adapters_are_only_technology_packages() -> None:
+    adapters = BACKEND_SRC / "adapters"
+    actual = {
+        path.name
+        for path in adapters.iterdir()
+        if path.is_dir() and path.name != "__pycache__"
+    }
+    assert actual == {
+        "api",
+        "arq",
+        "bot",
+        "database",
+        "images",
+        "oauth",
+        "passwords",
+        "payments",
+        "redis",
+        "runpod",
+        "settings",
+        "storage",
+        "tokens",
+    }
+    assert not (BACKEND_SRC / "adapters" / "container").exists()
+    assert not (BACKEND_SRC / "adapters" / "schemas").exists()
+    assert not (BACKEND_SRC / "adapters" / "realtime").exists()
+    assert not (BACKEND_SRC / "adapters" / "security").exists()
+
+
+def test_src_contains_only_adapters_domain_and_ports() -> None:
+    actual = {
+        path.name
+        for path in BACKEND_SRC.iterdir()
+        if path.is_dir() and path.name != "__pycache__"
+    }
+    assert actual == {"adapters", "domain", "ports"}
+
+
+def test_composition_root_lives_in_domain_container() -> None:
+    assert (BACKEND_SRC / "domain" / "container" / "factory.py").is_file()
+    assert (BACKEND_SRC / "domain" / "container" / "bot.py").is_file()
+    assert (BACKEND_SRC / "domain" / "container" / "models.py").is_file()
+    assert not (BACKEND_SRC / "container").exists()
+    assert not (BACKEND_SRC / "config").exists()
+    assert not (BACKEND_SRC / "adapters" / "bot" / "container").exists()

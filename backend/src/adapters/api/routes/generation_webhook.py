@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, status
 
 from adapters.api.dependencies import get_generation_pipeline_service
 from adapters.api.dependencies.webhook import verify_runpod_webhook_secret
-from adapters.schemas.api.webhook import RunPodWebhookSchema
+from adapters.api.schemas.api.webhook import RunPodWebhookSchema
 from domain.services.generation_pipeline import GenerationPipelineService
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])

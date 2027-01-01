@@ -9,15 +9,15 @@ from adapters.api.dependencies import (
     get_current_admin,
     get_current_user,
 )
-from adapters.api.mappers import build_collection, build_user_collection
 from adapters.api.routes import create_crud_router, create_user_crud_router
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     CollectionCreateSchema,
     CollectionSchema,
     CollectionUpdateSchema,
     UserCollectionCreateSchema,
     UserCollectionUpdateSchema,
 )
+from adapters.api.schemas.mappers import build_collection, build_user_collection
 from domain.entities import Collection, User
 from domain.exceptions import DomainError
 from ports.services import CollectionServiceInterface

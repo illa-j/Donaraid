@@ -9,6 +9,7 @@ from adapters.api.dependencies.generation import (
     get_generation_input_buffer,
     get_generation_result_limits,
     get_generation_result_signer,
+    get_generation_scheduling_service,
 )
 from adapters.api.dependencies.security import (
     get_cookie_manager,
@@ -63,6 +64,7 @@ __all__ = [
     "get_generation_pipeline_service",
     "get_generation_result_limits",
     "get_generation_result_signer",
+    "get_generation_scheduling_service",
     "get_generation_service",
     "get_google_oauth_client",
     "get_google_verifier",

@@ -4,7 +4,6 @@ from uuid import UUID
 import httpx
 
 from adapters.api.main import API_PREFIX
-from adapters.arq.payment_recovery import process_retry_queue_once
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
     PaymentRepository,
@@ -14,6 +13,7 @@ from adapters.database.repositories import (
 from adapters.settings import settings
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import DatabaseError
+from domain.services.payment_recovery import PaymentRetryService
 from tests.integrations.conftest import FakePaymentProvider
 from tests.support import (
     BotTestRuntime,
@@ -229,7 +229,7 @@ async def test_bot_payment_failure_is_queued_and_recovered(
     async def payment_scope():
         yield services.payment_service
 
-    assert await process_retry_queue_once(queue, payment_scope) == 1
+    assert await PaymentRetryService(queue).process_retry_queue(payment_scope) == 1
     assert queue.pending == {}
     assert queue.acknowledged == ["charge-recover"]
 
@@ -245,5 +245,5 @@ async def test_bot_payment_failure_is_queued_and_recovered(
     assert transactions[0].amount == 100
     assert transactions[0].balance_after == 100
 
-    assert await process_retry_queue_once(queue, payment_scope) == 0
+    assert await PaymentRetryService(queue).process_retry_queue(payment_scope) == 0
     assert (await WalletRepository(db).get_by_user_id(UUID(user_id))).balance == 100  # type: ignore[union-attr]

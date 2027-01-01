@@ -12,11 +12,11 @@ from adapters.api.dependencies.generation import (
     get_generation_result_limits,
 )
 from adapters.api.files import read_upload_bounded
-from adapters.api.security.result_upload import extract_result_token
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     GenerationResultMetaSchema,
     GenerationResultUploadResponseSchema,
 )
+from adapters.api.security.result_upload import extract_result_token
 from domain.entities import GenerationResultUpload
 from domain.exceptions import DomainError
 from domain.policies.generation_artifacts import ARTIFACT_FIELDS

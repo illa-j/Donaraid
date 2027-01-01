@@ -5,7 +5,7 @@ from aiogram import BaseMiddleware
 from aiogram.types import Message, TelegramObject
 from aiogram.types import User as TelegramUser
 
-from adapters.bot.container import BotServices, ServicesScope
+from domain.container import BotServices, ServicesScope
 from domain.entities import TelegramUserData
 
 Handler = Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]]

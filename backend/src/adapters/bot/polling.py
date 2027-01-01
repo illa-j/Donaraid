@@ -8,7 +8,6 @@ from uuid import uuid4
 from aiogram.fsm.storage.redis import RedisStorage
 from redis.asyncio import Redis
 
-from adapters.bot.container import BotContainer
 from adapters.bot.runtime import (
     ALLOWED_UPDATES,
     BOT_COMMANDS,
@@ -17,8 +16,9 @@ from adapters.bot.runtime import (
     build_bot,
     build_dispatcher,
 )
-from adapters.payments import RedisPaymentRetryQueue
+from adapters.redis import RedisPaymentRetryQueue
 from adapters.settings import settings
+from domain.container import BotContainer
 
 logger = logging.getLogger(__name__)
 

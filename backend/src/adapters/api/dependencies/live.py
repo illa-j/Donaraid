@@ -2,10 +2,10 @@ from functools import lru_cache
 
 from redis.asyncio import Redis
 
-from adapters.realtime import (
+from adapters.database import SessionOverlaySocketBackend
+from adapters.redis import (
     OverlayRealtimeHub,
     RedisOverlayActionNotifier,
-    SessionOverlaySocketBackend,
 )
 from adapters.settings import settings
 from ports.services import (

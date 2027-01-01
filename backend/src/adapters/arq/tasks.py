@@ -1,29 +1,29 @@
 import logging
-from contextlib import asynccontextmanager
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from adapters.arq.payment_recovery import (
-    PaymentServiceScope,
-    process_retry_queue_once,
-    reconcile_payments_once,
-)
-from adapters.container import (
+from adapters.database import DatabaseManager, session_scope
+from adapters.database.repositories import GenerationRepository
+from adapters.payments import TelegramStarsPayments
+from adapters.redis import RedisGenerationInputBuffer, RedisPaymentRetryQueue
+from adapters.runpod import RunPodGenerationProvider
+from adapters.settings import settings
+from adapters.storage import S3ObjectStorage
+from domain.container import (
     build_generation_pipeline_service,
     build_maintenance_service,
     build_payment_service,
+    build_result_upload_signer,
 )
-from adapters.database import DatabaseManager, session_scope
-from adapters.database.repositories import GenerationRepository
-from adapters.payments import RedisPaymentRetryQueue, TelegramStarsPayments
-from adapters.redis import RedisGenerationInputBuffer
-from adapters.runpod import RunPodGenerationProvider
-from adapters.security import build_result_upload_signer
-from adapters.settings import settings
-from adapters.storage import S3ObjectStorage
 from domain.enums import GenerationStatus
 from domain.services.generation_pipeline import GenerationPipelineService
-from ports.services import PaymentProviderInterface
+from domain.services.payment_recovery import (
+    PaymentReconciliationService,
+    PaymentRetryService,
+)
+from ports.services import PaymentProviderInterface, PaymentServiceInterface
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +183,7 @@ async def purge_old_live_events_task(ctx: dict) -> int:
 
 def _payment_scope(
     provider: PaymentProviderInterface,
-) -> PaymentServiceScope:
+) -> Callable[[], AbstractAsyncContextManager[PaymentServiceInterface]]:
     @asynccontextmanager
     async def scope():
         async with session_scope() as session:
@@ -195,8 +195,7 @@ def _payment_scope(
 async def process_payment_retry_queue_task(ctx: dict) -> int:
     queue: RedisPaymentRetryQueue = ctx["payment_queue"]
     provider: TelegramStarsPayments = ctx["payment_provider"]
-    processed = await process_retry_queue_once(
-        queue,
+    processed = await PaymentRetryService(queue).process_retry_queue(
         _payment_scope(provider),
         batch_size=settings.MAINTENANCE_SETTINGS.PAYMENT_RETRY_BATCH_SIZE,
     )
@@ -207,7 +206,7 @@ async def process_payment_retry_queue_task(ctx: dict) -> int:
 
 async def reconcile_stars_payments_task(ctx: dict) -> int:
     provider: TelegramStarsPayments = ctx["payment_provider"]
-    processed = await reconcile_payments_once(
+    processed = await PaymentReconciliationService().reconcile_payments(
         _payment_scope(provider),
         limit=settings.MAINTENANCE_SETTINGS.PAYMENT_RECONCILE_LIMIT,
         stale_after_seconds=settings.STARS_SETTINGS.PENDING_INVOICE_TTL_SECONDS,

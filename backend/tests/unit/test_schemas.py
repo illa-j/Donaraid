@@ -5,7 +5,7 @@ from uuid import UUID, uuid7
 import pytest
 from pydantic import ValidationError
 
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     AdminCreateSchema,
     AdminUpdateSchema,
     AnimationCreateSchema,

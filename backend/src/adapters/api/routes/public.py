@@ -14,16 +14,16 @@ from adapters.api.dependencies.live import (
     get_overlay_hub,
     get_overlay_socket_backend,
 )
-from adapters.api.security import optional_guard_websocket
-from adapters.api.websockets import serve_public_overlay_websocket
-from adapters.realtime import OverlayRealtimeHub
-from adapters.schemas.api import (
+from adapters.api.schemas.api import (
     AnimationSchema,
     CharacterSchema,
     CollectionSchema,
     PublicCollectionSchema,
     PublicOverlaySchema,
 )
+from adapters.api.security import optional_guard_websocket
+from adapters.api.websockets import serve_public_overlay_websocket
+from adapters.redis import OverlayRealtimeHub
 from domain.entities import Animation, Character, Collection
 from domain.exceptions import DomainError
 from ports.services import (

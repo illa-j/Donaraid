@@ -5,10 +5,10 @@ from aiogram import Bot
 from aiogram.types import Message, PreCheckoutQuery
 from sqlalchemy.exc import SQLAlchemyError
 
-from adapters.bot.container import ServicesScope
 from adapters.bot.keyboards import main_menu_keyboard
 from adapters.bot.texts import uk
 from adapters.settings import settings
+from domain.container import ServicesScope
 from domain.entities import PaymentCompleted, StarsPaymentResult
 from domain.exceptions import DatabaseError
 from ports.services import PaymentResultQueueInterface

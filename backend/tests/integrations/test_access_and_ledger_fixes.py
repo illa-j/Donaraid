@@ -5,7 +5,6 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from adapters.api.main import API_PREFIX
-from adapters.container import build_payment_service
 from adapters.database import DatabaseManager
 from adapters.database.repositories import (
     PaymentRepository,
@@ -13,6 +12,7 @@ from adapters.database.repositories import (
     UserRepository,
     WalletRepository,
 )
+from domain.container import build_payment_service
 from domain.entities import StarsInvoice, User
 from domain.enums import PaymentStatus, TransactionType
 from domain.exceptions import PendingInvoiceExistsError
@@ -297,7 +297,7 @@ async def test_reconciliation_credits_missed_stars_payment(
     payment_provider,
     login_user,
 ) -> None:
-    from adapters.container import build_payment_service
+    from domain.container import build_payment_service
     from domain.entities import StarsTransaction
 
     cookies, user_id = await login_user(8804, "Alice")

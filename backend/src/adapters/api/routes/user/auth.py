@@ -20,16 +20,16 @@ from adapters.api.dependencies import (
     get_user_service,
 )
 from adapters.api.routes import domain_error_to_http
+from adapters.api.schemas.api import (
+    GoogleAuthSchema,
+    TelegramAuthSchema,
+)
 from adapters.api.security import (
     OAUTH_STATE_COOKIE,
     USER_REFRESH_COOKIE,
     AuthCookieManager,
 )
 from adapters.oauth import GoogleOAuthClient, TelegramOAuthClient
-from adapters.schemas.api import (
-    GoogleAuthSchema,
-    TelegramAuthSchema,
-)
 from adapters.settings import settings
 from domain.exceptions import DomainError
 from ports.services import (

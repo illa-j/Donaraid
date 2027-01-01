@@ -1,6 +1,6 @@
 from adapters.api.dependencies import get_current_admin, get_transaction_service
 from adapters.api.routes import create_read_only_crud_router
-from adapters.schemas.api import TransactionSchema
+from adapters.api.schemas.api import TransactionSchema
 
 router = create_read_only_crud_router(
     prefix="/transactions",

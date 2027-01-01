@@ -17,7 +17,7 @@ from adapters.api.dependencies.generation import (
 from adapters.api.dependencies.live import get_overlay_notifier
 from adapters.api.dependencies.providers import get_generation_provider
 from adapters.api.dependencies.storage import get_object_storage
-from adapters.container import (
+from domain.container import (
     build_admin_service,
     build_animation_service,
     build_character_service,
