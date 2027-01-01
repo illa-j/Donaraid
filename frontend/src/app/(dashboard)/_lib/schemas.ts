@@ -146,7 +146,7 @@ const CLIP_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
 export function createCharacterGenerationFormSchema(maxPromptLength = 1024) {
   return z.object({
-    provider: z.enum(['hunyuan', 'hy3d36'], {
+    provider: z.enum(['hunyuan'], {
       error: 'Choose a character provider.',
     }),
     prompt: z

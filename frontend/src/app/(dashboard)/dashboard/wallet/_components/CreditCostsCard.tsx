@@ -62,8 +62,7 @@ export function CreditCostsCard() {
           </ul>
           <p className="mt-4 text-[12px] leading-relaxed text-ink/65">
             Prices come from the current backend configuration. Credits are
-            charged when a generation starts and automatically refunded when it
-            fails, times out or is cancelled.
+            charged when a generation starts.
           </p>
         </>
       )}

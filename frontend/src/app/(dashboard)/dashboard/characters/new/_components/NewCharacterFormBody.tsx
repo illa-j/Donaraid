@@ -175,8 +175,7 @@ export function NewCharacterFormBody({
             credits
           </p>
           <p className="mt-1 text-[12px] font-semibold text-ink/65">
-            Credits are charged when the job starts and automatically refunded
-            if it fails, times out or is cancelled.
+            Credits are charged when the job starts.
           </p>
         </div>
         <button

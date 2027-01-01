@@ -15,7 +15,6 @@ import {
 import { renderHookWithProviders } from '@/shared/test/render';
 import { server } from '@/shared/test/mocks/server';
 import {
-  useCancelGenerationMutation,
   useCreateGenerationMutation,
   useCreateOverlayMutation,
   useCreateStarsInvoiceMutation,
@@ -420,7 +419,7 @@ describe('dashboard mutations (MSW)', () => {
     expect(requests).toHaveLength(3);
   });
 
-  it('creates, cancels and retries generations with the new payloads and refreshes caches', async () => {
+  it('creates and retries generations with the new payloads and refreshes caches', async () => {
     const requests: { path: string; body: unknown }[] = [];
     server.use(
       http.post('*/api/v1/users/me/generations', async ({ request }) => {
@@ -430,18 +429,13 @@ describe('dashboard mutations (MSW)', () => {
           makeGeneration({
             id: 'gen-new',
             type: body.type === 'character' ? 'character' : 'animation',
-            provider:
-              body.provider === 'hy3d36' ? 'hy3d36' : ('hymotion' as const),
+            provider: body.type === 'character' ? 'hunyuan' : 'hymotion',
             status: 'pending',
             progress: 0,
             completed_at: null,
           }),
           { status: 201 },
         );
-      }),
-      http.post('*/api/v1/users/me/generations/:id/cancel', ({ params }) => {
-        requests.push({ path: 'cancel', body: params.id });
-        return HttpResponse.json(makeGeneration({ status: 'cancelled' }));
       }),
       http.post('*/api/v1/users/me/generations/:id/retry', ({ params }) => {
         requests.push({ path: 'retry', body: params.id });
@@ -456,7 +450,7 @@ describe('dashboard mutations (MSW)', () => {
     await act(async () => {
       await create.result.current.mutateAsync({
         type: 'character',
-        provider: 'hy3d36',
+        provider: 'hunyuan',
         prompt: '  Moon robot  ',
         input_image_url: 'https://cdn.example/user/upload.png',
       });
@@ -476,7 +470,7 @@ describe('dashboard mutations (MSW)', () => {
         path: 'create',
         body: {
           type: 'character',
-          provider: 'hy3d36',
+          provider: 'hunyuan',
           prompt: 'Moon robot',
           input_image_url: 'https://cdn.example/user/upload.png',
         },
@@ -501,18 +495,12 @@ describe('dashboard mutations (MSW)', () => {
       queryKey: queryKeys.transactions,
     });
 
-    const cancel = renderHookWithProviders(() => useCancelGenerationMutation());
-    await act(async () => {
-      await cancel.result.current.mutateAsync('gen-1');
-    });
-    expect(requests[2]).toEqual({ path: 'cancel', body: 'gen-1' });
-
     const retry = renderHookWithProviders(() => useRetryGenerationMutation());
     let retried: unknown;
     await act(async () => {
       retried = await retry.result.current.mutateAsync('gen-1');
     });
-    expect(requests[3]).toEqual({ path: 'retry', body: 'gen-1' });
+    expect(requests[2]).toEqual({ path: 'retry', body: 'gen-1' });
     expect(retried).toMatchObject({ id: 'gen-retry', status: 'pending' });
   });
 });

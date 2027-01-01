@@ -129,17 +129,6 @@ export function useCreateGenerationMutation() {
   });
 }
 
-export function useCancelGenerationMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string): Promise<GenerationDto> =>
-      generationDtoSchema.parse(
-        await apiPost(`/users/me/generations/${encodeURIComponent(id)}/cancel`),
-      ),
-    onSuccess: () => invalidateGenerationQueries(queryClient),
-  });
-}
-
 export function useRetryGenerationMutation() {
   const queryClient = useQueryClient();
   return useMutation({

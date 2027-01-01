@@ -141,8 +141,13 @@ describe('query options and selector hooks (MSW)', () => {
   it('loads generation options and polls only active generations', async () => {
     const options = renderHookWithProviders(() => useGenerationOptions());
     await waitFor(() =>
-      expect(options.result.current?.character_providers).toHaveLength(2),
+      expect(
+        options.result.current?.character_providers.map(
+          (provider) => provider.id,
+        ),
+      ).toEqual(['hunyuan']),
     );
+    expect(options.result.current?.character_providers).toHaveLength(1);
     expect(options.result.current?.animation_cost_credits).toBe(25);
 
     const interval = generationsQueryOptions.refetchInterval as

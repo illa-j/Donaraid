@@ -65,7 +65,7 @@ describe('NewCharacterForm', () => {
     vi.restoreAllMocks();
   });
 
-  it('uploads the original photo, creates a character generation with the chosen provider and navigates to generations', async () => {
+  it('uploads the original photo, creates a Hunyuan character generation and navigates to generations', async () => {
     const presignBodies: Record<string, unknown>[] = [];
     const posted: Record<string, unknown>[] = [];
     server.use(
@@ -91,7 +91,7 @@ describe('NewCharacterForm', () => {
           makeGeneration({
             id: 'gen-new',
             type: 'character',
-            provider: 'hy3d36',
+            provider: 'hunyuan',
             status: 'pending',
             progress: 0,
             completed_at: null,
@@ -104,18 +104,18 @@ describe('NewCharacterForm', () => {
     renderWithProviders(<NewCharacterForm />);
 
     const providerSelect = await screen.findByLabelText(/Provider/);
+    expect(providerSelect).toHaveValue('hunyuan');
     expect(
       screen.getByRole('option', { name: /Hunyuan 2\.1 · 40 credits/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('option', { name: /Hy3D 3\.6 · 600 credits/ }),
-    ).toBeInTheDocument();
-    await user.selectOptions(providerSelect, 'hy3d36');
+      screen.queryByRole('option', { name: /Hy3D/ }),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Tencent API — higher detail for complex references/),
+      screen.getByText(/Local studio model — balanced quality and cost\./),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/600 credits · wallet 700 credits/),
+      await screen.findByText(/40 credits · wallet 700 credits/),
     ).toBeInTheDocument();
 
     await user.click(
@@ -139,7 +139,7 @@ describe('NewCharacterForm', () => {
     ]);
     expect(posted[0]).toEqual({
       type: 'character',
-      provider: 'hy3d36',
+      provider: 'hunyuan',
       prompt: 'A moon robot',
       input_image_url:
         'https://cdn.donaraid.example/users/user-1/uploads/ref.png',

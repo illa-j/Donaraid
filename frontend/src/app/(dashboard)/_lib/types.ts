@@ -2,8 +2,8 @@ import type { OverlaySettings } from '../../overlay/_lib/scene-config';
 
 export type GenerationType = 'character' | 'animation';
 
-export type GenerationProvider = 'hunyuan' | 'hy3d36' | 'hymotion';
-export type CharacterProviderId = 'hunyuan' | 'hy3d36';
+export type GenerationProvider = 'hunyuan' | 'hymotion';
+export type CharacterProviderId = 'hunyuan';
 
 export interface GenerationProviderOption {
   id: CharacterProviderId;

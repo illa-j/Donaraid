@@ -73,7 +73,6 @@ const REQUIRED_OPERATIONS: ReadonlyArray<readonly [string, readonly string[]]> =
     ],
     ['/api/v1/users/me/generations', ['get', 'post']],
     ['/api/v1/users/me/generations/{generation_id}', ['get']],
-    ['/api/v1/users/me/generations/{generation_id}/cancel', ['post']],
     ['/api/v1/users/me/generations/{generation_id}/retry', ['post']],
     ['/api/v1/generations/options', ['get']],
     ['/api/v1/uploads/presign', ['post']],
@@ -325,6 +324,14 @@ describe('FastAPI contract', () => {
       await apiGet('/api/v1/generations/options'),
     );
     expect(options.character_providers.length).toBeGreaterThan(0);
+    expect(
+      options.character_providers.some((provider) => provider.id === 'hunyuan'),
+    ).toBe(true);
+    expect(
+      options.character_providers.some(
+        (provider) => String(provider.id) === 'hy3d36',
+      ),
+    ).toBe(false);
     expect(options.animation_duration_seconds.min).toBeGreaterThan(0);
 
     const overlays = overlayDtoSchema

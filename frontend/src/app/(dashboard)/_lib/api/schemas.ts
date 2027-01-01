@@ -4,8 +4,8 @@ const nullableTimestamp = z.string().nullable().optional();
 const decimalish = z.union([z.number(), z.string()]).nullable().optional();
 
 const generationTypeSchema = z.enum(['character', 'animation']);
-const generationProviderSchema = z.enum(['hunyuan', 'hy3d36', 'hymotion']);
-const characterProviderSchema = z.enum(['hunyuan', 'hy3d36']);
+const generationProviderSchema = z.enum(['hunyuan', 'hymotion']);
+const characterProviderSchema = z.enum(['hunyuan']);
 const generationStatusSchema = z.enum([
   'pending',
   'queued',

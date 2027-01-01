@@ -3,10 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { toApiErrorMessage } from '@/shared/api/client';
-import {
-  useCancelGenerationMutation,
-  useRetryGenerationMutation,
-} from '../../_lib/api/mutations';
+import { useRetryGenerationMutation } from '../../_lib/api/mutations';
 import { generationProviderLabel } from '../../_lib/generations';
 import {
   useCharacters,
@@ -34,7 +31,6 @@ export default function GenerationsPage() {
   const allGenerations = useGenerations();
   const characters = useCharacters();
   const options = useGenerationOptions();
-  const cancelGeneration = useCancelGenerationMutation();
   const retryGeneration = useRetryGenerationMutation();
   const [filter, setFilter] = useState<'all' | GenerationStatus>('all');
   const [message, setMessage] = useState<{
@@ -50,19 +46,6 @@ export default function GenerationsPage() {
   );
   const characterName = (id: string | null) =>
     characters.find((character) => character.id === id)?.name ?? null;
-
-  const handleCancel = useCallback(
-    (id: string) => {
-      setMessage(null);
-      void cancelGeneration
-        .mutateAsync(id)
-        .then(() => setMessage({ tone: 'ok', text: 'Generation cancelled.' }))
-        .catch((cause: unknown) =>
-          setMessage({ tone: 'error', text: toApiErrorMessage(cause) }),
-        );
-    },
-    [cancelGeneration],
-  );
 
   const handleRetry = useCallback(
     (id: string) => {
@@ -188,7 +171,6 @@ export default function GenerationsPage() {
                 generation.provider,
                 options,
               )}
-              onCancel={handleCancel}
               onRetry={handleRetry}
             />
           ))}

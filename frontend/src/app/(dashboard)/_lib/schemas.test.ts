@@ -121,6 +121,13 @@ describe('Zod form schemas', () => {
     ).toBe(true);
     expect(
       characterGenerationFormSchema.safeParse({
+        provider: 'hy3d36',
+        prompt: 'A moon robot',
+        image: 'data:image/webp;base64,abc',
+      }).success,
+    ).toBe(false);
+    expect(
+      characterGenerationFormSchema.safeParse({
         provider: 'other',
         prompt: 'A moon robot',
         image: 'data:image/webp;base64,abc',

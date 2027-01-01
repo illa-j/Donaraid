@@ -59,10 +59,7 @@ export const baseHandlers = [
             : null,
         character_id:
           typeof body.character_id === 'string' ? body.character_id : null,
-        provider:
-          body.provider === 'hunyuan' || body.provider === 'hy3d36'
-            ? body.provider
-            : 'hymotion',
+        provider: body.provider === 'hunyuan' ? 'hunyuan' : 'hymotion',
         duration_seconds:
           typeof body.duration_seconds === 'number'
             ? body.duration_seconds
@@ -76,9 +73,6 @@ export const baseHandlers = [
       { status: 201 },
     );
   }),
-  http.post('*/api/v1/users/me/generations/:id/cancel', () =>
-    HttpResponse.json(makeGeneration({ status: 'cancelled' })),
-  ),
   http.post('*/api/v1/users/me/generations/:id/retry', () =>
     HttpResponse.json(
       makeGeneration({ id: 'gen-retry', status: 'pending', progress: 0 }),

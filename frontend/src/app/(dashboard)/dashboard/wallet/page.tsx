@@ -73,8 +73,7 @@ export default function WalletPage() {
       <div className="mb-5 border-2 border-dashed border-ink/35 bg-white px-4 py-3 text-[12px] leading-relaxed font-semibold text-ink/65">
         Top-ups open a Telegram Stars invoice and are credited after Telegram
         confirms the payment. Generation prices come from the current backend
-        configuration; failed, timed-out and cancelled jobs are refunded
-        automatically.
+        configuration; credits are charged when a generation starts.
       </div>
       {notice ? (
         <p

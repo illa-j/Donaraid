@@ -79,16 +79,6 @@ function setup(generations: ReturnType<typeof makeGeneration>[]) {
       HttpResponse.json([makeCharacter()]),
     ),
     http.get('*/api/v1/users/me/generations', () => HttpResponse.json(state)),
-    http.post('*/api/v1/users/me/generations/:id/cancel', ({ params }) => {
-      const id = String(params.id);
-      requests.push({ path: 'cancel', id });
-      state = state.map((item) =>
-        item.id === id ? { ...item, status: 'cancelled' as const } : item,
-      );
-      return HttpResponse.json(
-        makeGeneration({ ...makeProcessing(), id, status: 'cancelled' }),
-      );
-    }),
     http.post('*/api/v1/users/me/generations/:id/retry', ({ params }) => {
       const id = String(params.id);
       requests.push({ path: 'retry', id });
@@ -144,7 +134,12 @@ describe('GenerationsPage', () => {
       'aria-valuenow',
       '42',
     );
-    expect(processingCard).toHaveTextContent('refund is not guaranteed');
+    expect(processingCard).toHaveTextContent(
+      'This job updates automatically while it runs.',
+    );
+    expect(
+      within(processingCard!).queryByRole('button', { name: /cancel/i }),
+    ).toBeNull();
 
     const timedOutCard = screen
       .getAllByRole('listitem')
@@ -167,7 +162,7 @@ describe('GenerationsPage', () => {
     expect(screen.getByText('Dance loop')).toBeInTheDocument();
   });
 
-  it('cancels an active generation and retries a terminal one', async () => {
+  it('offers no cancel action for active jobs and retries a terminal one', async () => {
     const requests = setup([makeProcessing(), makeTimedOut()]);
     const user = userEvent.setup();
     renderWithProviders(<GenerationsPage />);
@@ -175,18 +170,12 @@ describe('GenerationsPage', () => {
     const processingCard = (await screen.findAllByRole('listitem')).find(
       (item) => item.textContent?.includes('Moon hero'),
     );
-    await user.click(
-      within(processingCard!).getByRole('button', { name: 'Cancel job' }),
+    expect(
+      within(processingCard!).queryByRole('button', { name: /cancel/i }),
+    ).toBeNull();
+    expect(processingCard).toHaveTextContent(
+      'This job updates automatically while it runs.',
     );
-    await user.click(
-      within(processingCard!)
-        .getAllByRole('button', { name: 'Cancel job' })
-        .at(-1)!,
-    );
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Generation cancelled.',
-    );
-    expect(requests[0]).toEqual({ path: 'cancel', id: 'gen-proc' });
 
     const timedOutCard = screen
       .getAllByRole('listitem')
@@ -197,33 +186,9 @@ describe('GenerationsPage', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'New generation started',
     );
-    expect(requests[1]).toEqual({ path: 'retry', id: 'gen-timeout' });
+    expect(requests[0]).toEqual({ path: 'retry', id: 'gen-timeout' });
     await waitFor(() =>
       expect(screen.getAllByText('Pending').length).toBeGreaterThan(0),
-    );
-  });
-
-  it('surfaces cancel conflicts from the API', async () => {
-    server.use(
-      http.get('*/api/v1/users/me/generations', () =>
-        HttpResponse.json([makeProcessing()]),
-      ),
-      http.post('*/api/v1/users/me/generations/:id/cancel', () =>
-        HttpResponse.json(
-          { detail: 'Generation is still processing' },
-          { status: 409 },
-        ),
-      ),
-    );
-    const user = userEvent.setup();
-    renderWithProviders(<GenerationsPage />);
-    const card = await screen.findByRole('listitem');
-    await user.click(within(card).getByRole('button', { name: 'Cancel job' }));
-    await user.click(
-      within(card).getAllByRole('button', { name: 'Cancel job' }).at(-1)!,
-    );
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Generation is still processing',
     );
   });
 });

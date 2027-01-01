@@ -26,8 +26,7 @@ export function WalletBalanceCard() {
           <span className="text-[16px] font-bold text-white/55">credits</span>
         </p>
         <p className="mt-4 max-w-[380px] text-[13px] leading-relaxed text-white/65">
-          100 credits = 100 Telegram Stars. Generations use credits per job, and
-          cancelled jobs return their credits to this balance.
+          100 credits = 100 Telegram Stars. Generations use credits per job.
         </p>
         <dl className="mt-6 grid grid-cols-2 gap-3 border-t-2 border-white/10 pt-4 text-[12px]">
           <div>

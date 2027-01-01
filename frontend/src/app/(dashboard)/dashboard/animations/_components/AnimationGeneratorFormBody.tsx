@@ -180,7 +180,7 @@ export function AnimationGeneratorFormBody({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t-2 border-dashed border-ink/10 pt-4">
         <p className="text-[12px] font-semibold text-ink/65">
           {formatNumber(cost)} credits · wallet {formatNumber(wallet.balance)}{' '}
-          credits · charged on start and refunded on fail, timeout or cancel
+          credits · charged when the job starts
         </p>
         <button
           type="submit"

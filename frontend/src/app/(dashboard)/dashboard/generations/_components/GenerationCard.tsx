@@ -9,20 +9,17 @@ import {
 } from '../../../_lib/generations';
 import type { Generation } from '../../../_lib/types';
 import { DashIcon } from '../../../_components/DashIcon';
-import { InlineConfirm } from '../../../_components/InlineConfirm';
 import { GenerationStatusBadge } from '../../../_components/StatusBadge';
 
 function GenerationCardInner({
   generation,
   targetName,
   providerLabel,
-  onCancel,
   onRetry,
 }: {
   readonly generation: Generation;
   readonly targetName: string | null;
   readonly providerLabel: string | null;
-  readonly onCancel: (id: string) => void;
   readonly onRetry: (id: string) => void;
 }) {
   const active = isActiveGenerationStatus(generation.status);
@@ -136,19 +133,9 @@ function GenerationCardInner({
           </Link>
         ) : null}
         {active ? (
-          <>
-            <InlineConfirm
-              label="Cancel job"
-              confirmLabel="Cancel job"
-              className="dash-btn dash-btn--danger"
-              onConfirm={() => onCancel(generation.id)}
-            />
-            <span className="text-[12px] font-medium text-ink/65">
-              Credits are refunded automatically unless the job is already
-              processing and the worker cannot cancel — during processing a
-              refund is not guaranteed.
-            </span>
-          </>
+          <span className="text-[12px] font-medium text-ink/65">
+            This job updates automatically while it runs.
+          </span>
         ) : (
           <button
             type="button"
