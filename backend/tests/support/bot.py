@@ -36,6 +36,7 @@ class FakeBotSession(BaseSession):
         self.requests: list[TelegramMethod[Any]] = []
         self._message_id = 1000
         self.closed = False
+        self.callback_answer_error: Exception | None = None
 
     async def close(self) -> None:
         self.closed = True
@@ -71,9 +72,13 @@ class FakeBotSession(BaseSession):
                     text=method.text if isinstance(method.text, str) else None,
                 ),
             )
+        if isinstance(method, AnswerCallbackQuery):
+            if self.callback_answer_error is not None:
+                raise self.callback_answer_error
+            return cast(TelegramType, True)
         if isinstance(
             method,
-            (AnswerCallbackQuery, AnswerPreCheckoutQuery, DeleteWebhook, SetMyCommands),
+            (AnswerPreCheckoutQuery, DeleteWebhook, SetMyCommands),
         ):
             return cast(TelegramType, True)
         return cast(TelegramType, True)

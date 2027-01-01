@@ -10,7 +10,7 @@ from adapters.bot.callbacks import (
 )
 from adapters.bot.texts import uk
 from adapters.settings import settings
-from domain.entities import Payment, PaymentCompleted, User
+from domain.entities import Payment, PaymentCompleted, User, Wallet
 from domain.enums import PaymentStatus
 from domain.exceptions import (
     AccountBlockedError,
@@ -84,6 +84,9 @@ async def test_common_commands_callbacks_and_fallback() -> None:
     assert len(callback_answers(runtime.session)) == 3
     assert user.first_name == "Alice"
 
+    await runtime.feed(message_update(runtime.bot, 7777, "/wallet", update_id=7))
+    assert "Баланс" in (sent_messages(runtime.session)[-1].text or "")
+
 
 async def test_buy_menu_empty_and_inaccessible_callback(
     monkeypatch,
@@ -144,7 +147,7 @@ async def test_buy_credits_pending_missing_and_domain_errors() -> None:
     )
     assert "неоплачений рахунок" in (sent_messages(runtime.session)[-1].text or "")
 
-    payment_service.get_pending_invoice.return_value = Payment(
+    pending = Payment(
         id=uuid7(),
         user_id=uuid7(),
         credits=100,
@@ -152,6 +155,7 @@ async def test_buy_credits_pending_missing_and_domain_errors() -> None:
         payload="payload",
         payment_link="https://t.me/invoice/9",
     )
+    payment_service.get_pending_invoice.return_value = pending
     await runtime.feed(
         callback_update(
             runtime.bot,
@@ -163,6 +167,19 @@ async def test_buy_credits_pending_missing_and_domain_errors() -> None:
     pending_message = sent_messages(runtime.session)[-1]
     assert "неоплачений рахунок" in (pending_message.text or "")
     assert isinstance(pending_message.reply_markup, InlineKeyboardMarkup)
+
+    pending.payment_link = None
+    await runtime.feed(
+        callback_update(
+            runtime.bot,
+            7777,
+            BuyCreditsCallback(credits=100).pack(),
+            update_id=20,
+        )
+    )
+    no_link_message = sent_messages(runtime.session)[-1]
+    assert isinstance(no_link_message.reply_markup, InlineKeyboardMarkup)
+    assert len(no_link_message.reply_markup.inline_keyboard) == 1
 
     payment_service.create_stars_invoice.side_effect = PaymentProviderError()
     await runtime.feed(
@@ -178,7 +195,7 @@ async def test_buy_credits_pending_missing_and_domain_errors() -> None:
     )
 
 
-async def test_cancel_wallet_payments_and_precheckout_errors() -> None:
+async def test_cancel_wallet_payments_and_precheckout_errors(caplog) -> None:
     runtime, _user_service, payment_service, wallet_service = _setup()
 
     await runtime.feed(
@@ -264,6 +281,81 @@ async def test_cancel_wallet_payments_and_precheckout_errors() -> None:
     answer = pre_checkout_answers(runtime.session)[-1]
     assert answer.ok is False
     assert answer.error_message == uk.pre_checkout_error_text()
+    assert any(
+        "Failed to validate Stars pre-checkout" in record.message
+        for record in caplog.records
+    )
+
+
+async def test_callback_helper_falls_back_to_bot_message() -> None:
+    runtime, _user_service, _payment_service, wallet_service = _setup()
+    wallet_service.get_for_user.return_value = Wallet(
+        id=uuid7(), user_id=uuid7(), balance=42
+    )
+    await runtime.feed(
+        callback_update(
+            runtime.bot,
+            7777,
+            MenuCallback(action="wallet").pack(),
+            update_id=1,
+            include_message=False,
+        )
+    )
+    assert "42" in (sent_messages(runtime.session)[-1].text or "")
+
+
+async def test_payments_callback_handles_domain_error() -> None:
+    runtime, _user_service, payment_service, _wallet_service = _setup()
+    payment_service.list_user_payments.side_effect = DatabaseError("db down")
+    await runtime.feed(
+        callback_update(
+            runtime.bot,
+            7777,
+            MenuCallback(action="payments").pack(),
+            update_id=1,
+        )
+    )
+    assert sent_messages(runtime.session)[-1].text == uk.domain_error_text(
+        DatabaseError("db down")
+    )
+
+
+async def test_errors_middleware_survives_failed_callback_answer() -> None:
+    runtime, user_service, _payment_service, _wallet_service = _setup()
+    user_service.ensure_bot_user.side_effect = RuntimeError("boom")
+    runtime.session.callback_answer_error = RuntimeError("query too old")
+    await runtime.feed(
+        callback_update(
+            runtime.bot,
+            7777,
+            MenuCallback(action="menu").pack(),
+            update_id=1,
+        )
+    )
+    assert sent_messages(runtime.session)[-1].text == uk.generic_error_text()
+
+
+async def test_pending_lookup_error_and_wallet_command_error() -> None:
+    runtime, _user_service, payment_service, wallet_service = _setup()
+    payment_service.create_stars_invoice.side_effect = PendingInvoiceExistsError()
+    payment_service.get_pending_invoice.side_effect = DatabaseError("db down")
+    await runtime.feed(
+        callback_update(
+            runtime.bot,
+            7777,
+            BuyCreditsCallback(credits=100).pack(),
+            update_id=1,
+        )
+    )
+    assert sent_messages(runtime.session)[-1].text == uk.domain_error_text(
+        DatabaseError("db down")
+    )
+
+    wallet_service.get_for_user.side_effect = NotFoundError()
+    await runtime.feed(message_update(runtime.bot, 7777, "/wallet", update_id=2))
+    assert sent_messages(runtime.session)[-1].text == uk.domain_error_text(
+        NotFoundError()
+    )
 
 
 async def test_profile_validation_and_domain_error() -> None:
@@ -398,7 +490,7 @@ async def test_successful_payment_retries_transient_database_error(
     monkeypatch.setattr(
         settings.TELEGRAM_BOT_SETTINGS,
         "TELEGRAM_BOT_PAYMENT_RETRY_BASE_DELAY_SECONDS",
-        0,
+        0.01,
     )
     payment_service.handle_successful_payment.side_effect = [
         DatabaseError("temporary database outage"),

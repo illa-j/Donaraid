@@ -4,6 +4,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from adapters.bot.callbacks import MenuCallback, ProfileCallback
+from adapters.bot.container import ServicesScope
 from adapters.bot.handlers.helpers import send_callback_message
 from adapters.bot.keyboards import (
     back_to_menu_keyboard,
@@ -14,7 +15,6 @@ from adapters.bot.states import ProfileStates
 from adapters.bot.texts import uk
 from domain.entities import User
 from domain.exceptions import DomainError
-from ports.services import UserServiceInterface
 
 
 async def profile_callback(
@@ -49,7 +49,7 @@ async def edit_name_callback(
 async def save_first_name(
     message: Message,
     user: User,
-    user_service: UserServiceInterface,
+    services_scope: ServicesScope,
     state: FSMContext,
 ) -> None:
     text = (message.text or "").strip()
@@ -61,7 +61,10 @@ async def save_first_name(
         await message.answer(uk.invalid_first_name_text())
         return
     try:
-        updated = await user_service.update_profile(user.id, first_name=text)
+        async with services_scope() as services:
+            updated = await services.user_service.update_profile(
+                user.id, first_name=text
+            )
     except DomainError as exc:
         await message.answer(uk.domain_error_text(exc))
         return

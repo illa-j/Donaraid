@@ -24,6 +24,7 @@ class ThrottlingMiddleware(BaseMiddleware):
         self._redis = redis_client
         self._redis_prefix = redis_prefix
         self._last_action_at: dict[int, float] = {}
+        self._last_prune_at = 0.0
 
     async def _is_allowed(self, user_id: int) -> bool:
         if self._redis is not None:
@@ -42,6 +43,14 @@ class ThrottlingMiddleware(BaseMiddleware):
                 return True
             return bool(result)
         now = monotonic()
+        if now - self._last_prune_at >= 60.0:
+            cutoff = now - self._interval_seconds
+            self._last_action_at = {
+                uid: timestamp
+                for uid, timestamp in self._last_action_at.items()
+                if timestamp > cutoff
+            }
+            self._last_prune_at = now
         previous = self._last_action_at.get(user_id)
         if previous is not None and now - previous < self._interval_seconds:
             return False

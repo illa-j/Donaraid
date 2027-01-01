@@ -117,10 +117,17 @@ async def test_polling_runs_bot_setup_and_closes_container(monkeypatch) -> None:
             self.closed = True
 
     class FakeRedisStorage:
+        def __init__(self) -> None:
+            self.closed = False
+
         @classmethod
-        def from_url(cls, url: str) -> object:
+        def from_url(cls, url: str) -> FakeRedisStorage:
             calls.append(("redis_storage", url))
-            return object()
+            return cls()
+
+        async def close(self) -> None:
+            calls.append(("redis_storage_close", None))
+            self.closed = True
 
     class FakeRedisClient:
         async def set(self, *args, **kwargs) -> bool:
@@ -173,6 +180,7 @@ async def test_polling_runs_bot_setup_and_closes_container(monkeypatch) -> None:
         "start_polling",
         ["message", "callback_query", "pre_checkout_query"],
     ) in calls
+    assert ("redis_storage_close", None) in calls
     assert ("redis_close", None) in calls
     assert ("payment_retry_queue", "RedisPaymentRetryQueue") in calls
     assert any(item[0] == "redis_lock_eval" for item in calls)
@@ -280,3 +288,57 @@ async def test_throttling_middleware_non_user_events() -> None:
     dummy = cast(TelegramObject, object())
     assert await middleware(handler, dummy, {}) == "ok"
     assert len(calls) == 1
+
+
+def test_pending_payment_keyboard_without_link() -> None:
+    from adapters.bot.keyboards import pending_payment_keyboard
+
+    keyboard = pending_payment_keyboard(None, "payment-1")
+    assert len(keyboard.inline_keyboard) == 1
+    button = keyboard.inline_keyboard[0][0]
+    assert button.text == "Скасувати"
+    assert button.callback_data == "cancel_pending:payment-1"
+
+
+async def test_throttling_in_memory_cleanup(monkeypatch) -> None:
+    import adapters.bot.middlewares.throttling as throttling_module
+
+    timestamps = iter([100.0, 100.5, 161.0])
+    monkeypatch.setattr(throttling_module, "monotonic", lambda: next(timestamps))
+    middleware = ThrottlingMiddleware(10)
+    assert await middleware._is_allowed(1) is True
+    assert await middleware._is_allowed(2) is True
+    assert set(middleware._last_action_at) == {1, 2}
+    assert await middleware._is_allowed(1) is True
+    assert set(middleware._last_action_at) == {1}
+
+
+async def test_database_scope_is_closed_before_telegram_calls() -> None:
+    from adapters.bot import build_bot, build_dispatcher
+    from tests.support import FakeBotSession, make_fake_services, message_update
+
+    services, _, _, _ = make_fake_services()
+    active_scopes = 0
+
+    class ScopeCheckingSession(FakeBotSession):
+        async def make_request(self, bot, method, timeout=None):  # noqa: ASYNC109
+            assert active_scopes == 0, f"DB scope open during {type(method).__name__}"
+            return await super().make_request(bot, method, timeout)
+
+    session = ScopeCheckingSession()
+    bot = build_bot("123456:TEST", session=session)
+
+    @asynccontextmanager
+    async def services_scope():
+        nonlocal active_scopes
+        active_scopes += 1
+        try:
+            yield services
+        finally:
+            active_scopes -= 1
+
+    dispatcher = build_dispatcher(services_scope, throttle_seconds=0)
+    await dispatcher.feed_update(bot, message_update(bot, 7777, "/start"))
+    await dispatcher.feed_update(bot, message_update(bot, 7777, "/wallet", update_id=2))
+    await dispatcher.feed_update(bot, message_update(bot, 7777, "/buy", update_id=3))
+    await bot.session.close()

@@ -1,5 +1,5 @@
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
 from adapters.container import (
@@ -30,6 +30,9 @@ class BotServices:
     user_service: UserServiceInterface
     payment_service: PaymentServiceInterface
     wallet_service: WalletServiceInterface
+
+
+ServicesScope = Callable[[], AbstractAsyncContextManager[BotServices]]
 
 
 class BotContainer:

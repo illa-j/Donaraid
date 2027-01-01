@@ -60,16 +60,18 @@ async def run_polling() -> None:
             await asyncio.sleep(
                 settings.TELEGRAM_BOT_SETTINGS.TELEGRAM_BOT_POLLING_LOCK_RETRY_SECONDS
             )
-        bot = build_bot()
-        storage = RedisStorage.from_url(settings.REDIS_SETTINGS.REDIS_URL)
-        retry_queue = RedisPaymentRetryQueue(redis_client)
-        dispatcher = build_dispatcher(
-            container.services_scope,
-            storage=storage,
-            redis_client=redis_client,
-            payment_retry_queue=retry_queue,
-        )
+        bot = None
+        storage: RedisStorage | None = None
         try:
+            bot = build_bot()
+            storage = RedisStorage.from_url(settings.REDIS_SETTINGS.REDIS_URL)
+            retry_queue = RedisPaymentRetryQueue(redis_client)
+            dispatcher = build_dispatcher(
+                container.services_scope,
+                storage=storage,
+                redis_client=redis_client,
+                payment_retry_queue=retry_queue,
+            )
             await bot.delete_webhook(drop_pending_updates=False)
             await bot.set_my_commands(BOT_COMMANDS)
             logger.info("Starting Donaraid bot polling as leader")
@@ -99,8 +101,12 @@ async def run_polling() -> None:
                         return_exceptions=True,
                     )
         finally:
-            with suppress(Exception):
-                await bot.session.close()
+            if storage is not None:
+                with suppress(Exception):
+                    await storage.close()
+            if bot is not None:
+                with suppress(Exception):
+                    await bot.session.close()
     finally:
         with suppress(Exception):
             await lock.release()

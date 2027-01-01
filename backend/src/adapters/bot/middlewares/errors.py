@@ -25,7 +25,14 @@ async def handle_error(event: ErrorEvent, bot: Bot) -> None:
     callback = event.update.callback_query
     message: Message | object | None = None
     if callback is not None:
-        await callback.answer()
+        try:
+            await callback.answer()
+        except Exception:
+            logger.warning(
+                "Failed to answer callback query in error handler update_id=%s",
+                event.update.update_id,
+                exc_info=True,
+            )
         message = callback.message
     else:
         message = event.update.message or event.update.edited_message

@@ -25,6 +25,7 @@ from ports.services import PaymentResultQueueInterface
 BOT_COMMANDS = [
     BotCommand(command="start", description="Відкрити меню"),
     BotCommand(command="buy", description="Купити кредити"),
+    BotCommand(command="wallet", description="Перевірити баланс"),
     BotCommand(command="help", description="Допомога"),
     BotCommand(command="cancel", description="Скасувати дію"),
 ]
