@@ -3,27 +3,8 @@ from typing import Any
 from fastapi import WebSocket
 from guard import SecurityConfig, guard_websocket
 
+from adapters.api.security.constants import DEFAULT_ENDPOINT_RATE_LIMITS
 from adapters.settings import settings
-
-DEFAULT_ENDPOINT_RATE_LIMITS: dict[str, tuple[int, int]] = {
-    "/api/v1/admins/login": (5, 60),
-    "/api/v1/admins/refresh": (20, 60),
-    "/api/v1/admins/logout": (30, 60),
-    "/api/v1/admins/change-password": (5, 300),
-    "/api/v1/users/auth/telegram": (10, 60),
-    "/api/v1/users/auth/google": (10, 60),
-    "/api/v1/users/auth/refresh": (30, 60),
-    "/api/v1/users/auth/logout": (30, 60),
-    "/api/v1/users/auth/google/start": (30, 60),
-    "/api/v1/users/auth/google/callback": (30, 60),
-    "/api/v1/users/auth/telegram/start": (30, 60),
-    "/api/v1/users/auth/telegram/callback": (30, 60),
-    "/api/v1/users/me/link/telegram": (10, 60),
-    "/api/v1/users/me/link/google": (10, 60),
-    "/api/v1/users/me/payments/stars": (10, 60),
-    "/api/v1/users/me/generations/character": (10, 60),
-    "/api/v1/users/me/generations": (20, 60),
-}
 
 
 def _security_headers_config() -> dict[str, Any]:

@@ -3,18 +3,13 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from adapters.container import build_payment_service
-from adapters.database import DatabaseManager, session_scope
-from adapters.database.repositories import (
-    AdminRefreshTokenRepository,
-    AnimationRepository,
-    CharacterRepository,
-    GenerationRepository,
-    LiveEventRepository,
-    OverlayActionRepository,
-    UserRefreshTokenRepository,
-    WalletRepository,
+from adapters.container import (
+    build_generation_pipeline_service,
+    build_maintenance_service,
+    build_payment_service,
 )
+from adapters.database import DatabaseManager, session_scope
+from adapters.database.repositories import GenerationRepository
 from adapters.payments import RedisPaymentRetryQueue, TelegramStarsPayments
 from adapters.redis import RedisGenerationInputBuffer
 from adapters.runpod import RunPodGenerationProvider
@@ -27,7 +22,6 @@ from adapters.worker.payment_recovery import (
     reconcile_payments_once,
 )
 from domain.enums import GenerationStatus
-from domain.services import MaintenanceService
 from domain.services.generation_pipeline import GenerationPipelineService
 from ports.services import PaymentProviderInterface
 
@@ -35,19 +29,12 @@ logger = logging.getLogger(__name__)
 
 
 def _pipeline_service(db: DatabaseManager, ctx: dict) -> GenerationPipelineService:
-    generation_settings = settings.GENERATION_SETTINGS
-    return GenerationPipelineService(
-        GenerationRepository(db),
-        CharacterRepository(db),
-        AnimationRepository(db),
-        WalletRepository(db),
-        ctx["generation_provider"],
+    return build_generation_pipeline_service(
         db,
-        policy=generation_settings.policy(),
+        ctx["generation_provider"],
         input_buffer=ctx.get("input_buffer"),
         storage=ctx.get("object_storage"),
         result_signer=ctx.get("result_signer"),
-        runtime_policy=generation_settings.runtime_policy(),
     )
 
 
@@ -141,14 +128,8 @@ async def reconcile_generations_task(ctx: dict) -> tuple[int, int]:
     return dispatched, polled
 
 
-def _maintenance_service(db: DatabaseManager) -> MaintenanceService:
-    return MaintenanceService(
-        UserRefreshTokenRepository(db),
-        AdminRefreshTokenRepository(db),
-        OverlayActionRepository(db),
-        LiveEventRepository(db),
-        db,
-    )
+def _maintenance_service(db: DatabaseManager):
+    return build_maintenance_service(db)
 
 
 async def cleanup_expired_refresh_tokens_task(ctx: dict) -> int:

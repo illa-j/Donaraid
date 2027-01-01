@@ -8,13 +8,15 @@ from adapters.api.dependencies import (
     domain_error_to_http,
     get_generation_pipeline_service,
 )
+from adapters.api.dependencies.generation import (
+    get_generation_result_limits,
+)
 from adapters.api.files import read_upload_bounded
 from adapters.api.security.result_upload import extract_result_token
 from adapters.schemas.api import (
     GenerationResultMetaSchema,
     GenerationResultUploadResponseSchema,
 )
-from adapters.settings import settings
 from domain.entities import GenerationResultUpload
 from domain.exceptions import DomainError
 from domain.policies.generation_artifacts import ARTIFACT_FIELDS
@@ -33,6 +35,7 @@ async def upload_generation_result(
     service: Annotated[
         GenerationPipelineService, Depends(get_generation_pipeline_service)
     ],
+    result_limits: Annotated[tuple[int, int], Depends(get_generation_result_limits)],
     result: Annotated[str, Form()],
     x_result_token: Annotated[str | None, Header(alias="X-Result-Token")] = None,
     authorization: Annotated[str | None, Header()] = None,
@@ -67,7 +70,7 @@ async def upload_generation_result(
         "clip_glb": clip_glb,
         "metadata_json": metadata_json,
     }
-    generation_settings = settings.GENERATION_SETTINGS
+    max_file_bytes, max_total_bytes = result_limits
     files: dict[str, bytes] = {}
     total = 0
     try:
@@ -78,8 +81,8 @@ async def upload_generation_result(
             data, size = await read_upload_bounded(
                 upload,
                 already_read=total,
-                max_file_bytes=generation_settings.GENERATION_RESULT_MAX_FILE_BYTES,
-                max_total_bytes=generation_settings.GENERATION_RESULT_MAX_TOTAL_BYTES,
+                max_file_bytes=max_file_bytes,
+                max_total_bytes=max_total_bytes,
             )
             if data:
                 files[name] = data

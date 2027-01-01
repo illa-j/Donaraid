@@ -1,6 +1,5 @@
-from uuid import UUID, uuid7
-
 from adapters.api.dependencies import get_character_service, get_current_admin
+from adapters.api.mappers import build_character, build_user_character
 from adapters.api.routes import create_crud_router, create_user_crud_router
 from adapters.schemas.api import (
     CharacterCreateSchema,
@@ -9,18 +8,6 @@ from adapters.schemas.api import (
     UserCharacterCreateSchema,
     UserCharacterUpdateSchema,
 )
-from domain.entities import Character
-
-
-def _build_character(payload: CharacterCreateSchema) -> Character:
-    return Character(id=uuid7(), **payload.model_dump())
-
-
-def _build_user_character(
-    payload: UserCharacterCreateSchema, user_id: UUID
-) -> Character:
-    return Character(id=uuid7(), user_id=user_id, **payload.model_dump())
-
 
 router = create_crud_router(
     prefix="/characters",
@@ -33,7 +20,7 @@ router = create_crud_router(
     create_dependency=get_current_admin,
     update_dependency=get_current_admin,
     delete_dependency=get_current_admin,
-    build_entity=_build_character,
+    build_entity=build_character,
 )
 
 user_router = create_user_crud_router(
@@ -43,5 +30,5 @@ user_router = create_user_crud_router(
     create_schema=UserCharacterCreateSchema,
     update_schema=UserCharacterUpdateSchema,
     read_schema=CharacterSchema,
-    build_entity=_build_user_character,
+    build_entity=build_user_character,
 )

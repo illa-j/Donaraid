@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Annotated, Protocol, cast
+from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -9,40 +9,11 @@ from pydantic import BaseModel
 from adapters.api.dependencies import domain_error_to_http, get_current_user
 from domain.entities import User
 from domain.exceptions import DomainError
-
-
-class ReadOnlyCrudServiceProtocol[EntityT](Protocol):
-    async def get(self, record_id: UUID) -> EntityT: ...
-
-    async def list(self, skip: int = 0, limit: int = 100) -> list[EntityT]: ...
-
-    async def count(self) -> int: ...
-
-
-class CrudServiceProtocol[EntityT](ReadOnlyCrudServiceProtocol[EntityT], Protocol):
-    async def create(self, entity: EntityT) -> EntityT: ...
-
-    async def update(self, record_id: UUID, **fields: object) -> EntityT: ...
-
-    async def delete(self, record_id: UUID) -> None: ...
-
-
-class UserOwnedCrudServiceProtocol[EntityT](CrudServiceProtocol[EntityT], Protocol):
-    async def create_for_user(self, user_id: UUID, entity: EntityT) -> EntityT: ...
-
-    async def get_for_user(self, user_id: UUID, record_id: UUID) -> EntityT: ...
-
-    async def list_for_user(
-        self, user_id: UUID, skip: int = 0, limit: int = 100
-    ) -> list[EntityT]: ...
-
-    async def count_for_user(self, user_id: UUID) -> int: ...
-
-    async def update_for_user(
-        self, user_id: UUID, record_id: UUID, **fields: object
-    ) -> EntityT: ...
-
-    async def delete_for_user(self, user_id: UUID, record_id: UUID) -> None: ...
+from ports.services import (
+    CrudServiceInterface,
+    ReadOnlyCrudServiceInterface,
+    UserOwnedServiceInterface,
+)
 
 
 def _route_dependencies(
@@ -80,7 +51,7 @@ def create_crud_router[
     )
     async def create(
         payload: create_schema,  # pyright: ignore[reportInvalidTypeForm]
-        service: Annotated[CrudServiceProtocol[EntityT], Depends(service_dependency)],
+        service: Annotated[CrudServiceInterface[EntityT], Depends(service_dependency)],
     ) -> EntityT:
         try:
             return await service.create(build_entity(cast("CreateSchemaT", payload)))
@@ -93,7 +64,7 @@ def create_crud_router[
         dependencies=_route_dependencies(read_dependency),
     )
     async def list_items(
-        service: Annotated[CrudServiceProtocol[EntityT], Depends(service_dependency)],
+        service: Annotated[CrudServiceInterface[EntityT], Depends(service_dependency)],
         skip: Annotated[int, Query(ge=0)] = 0,
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
     ) -> list[EntityT]:
@@ -108,7 +79,7 @@ def create_crud_router[
         dependencies=_route_dependencies(read_dependency),
     )
     async def count_items(
-        service: Annotated[CrudServiceProtocol[EntityT], Depends(service_dependency)],
+        service: Annotated[CrudServiceInterface[EntityT], Depends(service_dependency)],
     ) -> int:
         try:
             return await service.count()
@@ -122,7 +93,7 @@ def create_crud_router[
     )
     async def get_item(
         record_id: UUID,
-        service: Annotated[CrudServiceProtocol[EntityT], Depends(service_dependency)],
+        service: Annotated[CrudServiceInterface[EntityT], Depends(service_dependency)],
     ) -> EntityT:
         try:
             return await service.get(record_id)
@@ -137,7 +108,7 @@ def create_crud_router[
     async def update_item(
         record_id: UUID,
         payload: update_schema,  # pyright: ignore[reportInvalidTypeForm]
-        service: Annotated[CrudServiceProtocol[EntityT], Depends(service_dependency)],
+        service: Annotated[CrudServiceInterface[EntityT], Depends(service_dependency)],
     ) -> EntityT:
         try:
             validated = cast("UpdateSchemaT", payload)
@@ -153,7 +124,7 @@ def create_crud_router[
     )
     async def delete_item(
         record_id: UUID,
-        service: Annotated[CrudServiceProtocol[EntityT], Depends(service_dependency)],
+        service: Annotated[CrudServiceInterface[EntityT], Depends(service_dependency)],
     ) -> Response:
         try:
             await service.delete(record_id)
@@ -181,7 +152,7 @@ def create_read_only_crud_router[EntityT, ReadSchemaT: BaseModel](
     )
     async def list_items(
         service: Annotated[
-            ReadOnlyCrudServiceProtocol[EntityT], Depends(service_dependency)
+            ReadOnlyCrudServiceInterface[EntityT], Depends(service_dependency)
         ],
         skip: Annotated[int, Query(ge=0)] = 0,
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
@@ -198,7 +169,7 @@ def create_read_only_crud_router[EntityT, ReadSchemaT: BaseModel](
     )
     async def count_items(
         service: Annotated[
-            ReadOnlyCrudServiceProtocol[EntityT], Depends(service_dependency)
+            ReadOnlyCrudServiceInterface[EntityT], Depends(service_dependency)
         ],
     ) -> int:
         try:
@@ -214,7 +185,7 @@ def create_read_only_crud_router[EntityT, ReadSchemaT: BaseModel](
     async def get_item(
         record_id: UUID,
         service: Annotated[
-            ReadOnlyCrudServiceProtocol[EntityT], Depends(service_dependency)
+            ReadOnlyCrudServiceInterface[EntityT], Depends(service_dependency)
         ],
     ) -> EntityT:
         try:
@@ -251,7 +222,7 @@ def create_user_crud_router[
         payload: create_schema,  # pyright: ignore[reportInvalidTypeForm]
         current_user: Annotated[User, Depends(get_current_user)],
         service: Annotated[
-            UserOwnedCrudServiceProtocol[EntityT], Depends(service_dependency)
+            UserOwnedServiceInterface[EntityT], Depends(service_dependency)
         ],
     ) -> EntityT:
         try:
@@ -266,7 +237,7 @@ def create_user_crud_router[
     async def list_items(
         current_user: Annotated[User, Depends(get_current_user)],
         service: Annotated[
-            UserOwnedCrudServiceProtocol[EntityT], Depends(service_dependency)
+            UserOwnedServiceInterface[EntityT], Depends(service_dependency)
         ],
         skip: Annotated[int, Query(ge=0)] = 0,
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
@@ -280,7 +251,7 @@ def create_user_crud_router[
     async def count_items(
         current_user: Annotated[User, Depends(get_current_user)],
         service: Annotated[
-            UserOwnedCrudServiceProtocol[EntityT], Depends(service_dependency)
+            UserOwnedServiceInterface[EntityT], Depends(service_dependency)
         ],
     ) -> int:
         try:
@@ -293,7 +264,7 @@ def create_user_crud_router[
         record_id: UUID,
         current_user: Annotated[User, Depends(get_current_user)],
         service: Annotated[
-            UserOwnedCrudServiceProtocol[EntityT], Depends(service_dependency)
+            UserOwnedServiceInterface[EntityT], Depends(service_dependency)
         ],
     ) -> EntityT:
         try:
@@ -307,7 +278,7 @@ def create_user_crud_router[
         payload: update_schema,  # pyright: ignore[reportInvalidTypeForm]
         current_user: Annotated[User, Depends(get_current_user)],
         service: Annotated[
-            UserOwnedCrudServiceProtocol[EntityT], Depends(service_dependency)
+            UserOwnedServiceInterface[EntityT], Depends(service_dependency)
         ],
     ) -> EntityT:
         try:
@@ -325,7 +296,7 @@ def create_user_crud_router[
         record_id: UUID,
         current_user: Annotated[User, Depends(get_current_user)],
         service: Annotated[
-            UserOwnedCrudServiceProtocol[EntityT], Depends(service_dependency)
+            UserOwnedServiceInterface[EntityT], Depends(service_dependency)
         ],
     ) -> Response:
         try:

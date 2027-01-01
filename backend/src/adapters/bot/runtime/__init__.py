@@ -1,6 +1,5 @@
+from adapters.bot.runtime.constants import ALLOWED_UPDATES, BOT_COMMANDS
 from adapters.bot.runtime.factory import (
-    ALLOWED_UPDATES,
-    BOT_COMMANDS,
     build_bot,
     build_dispatcher,
 )

@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Any
 from urllib.parse import urlparse
 
 import boto3
@@ -13,20 +13,7 @@ from domain.exceptions import StorageError
 from ports.services.object_storage import ObjectStorageInterface
 
 
-class S3ClientProtocol(Protocol):
-    def put_object(self, **kwargs: Any) -> dict[str, Any]: ...
-
-    def get_object(self, **kwargs: Any) -> dict[str, Any]: ...
-
-    def list_objects_v2(self, **kwargs: Any) -> dict[str, Any]: ...
-
-    def delete_objects(self, **kwargs: Any) -> dict[str, Any]: ...
-
-
-ClientFactory = Callable[..., S3ClientProtocol]
-
-
-def _make_client(*, endpoint_url: str, storage: StorageSettings) -> S3ClientProtocol:
+def _make_client(*, endpoint_url: str, storage: StorageSettings) -> Any:
     client: Any = boto3.client(
         "s3",
         endpoint_url=endpoint_url,
@@ -44,10 +31,10 @@ class S3ObjectStorage(ObjectStorageInterface):
     def __init__(
         self,
         storage: StorageSettings | None = None,
-        client_factory: ClientFactory = _make_client,
+        client_factory: Callable[..., Any] = _make_client,
     ) -> None:
         self.storage = storage or settings.STORAGE_SETTINGS
-        self._internal_client = client_factory(
+        self._internal_client: Any = client_factory(
             endpoint_url=self.storage.S3_ENDPOINT_URL, storage=self.storage
         )
 

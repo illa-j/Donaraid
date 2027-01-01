@@ -18,40 +18,21 @@ from adapters.api.dependencies.live import get_overlay_notifier
 from adapters.api.dependencies.providers import get_generation_provider
 from adapters.api.dependencies.storage import get_object_storage
 from adapters.container import (
+    build_admin_service,
+    build_animation_service,
+    build_character_service,
+    build_collection_service,
+    build_generation_pipeline_service,
+    build_generation_service,
+    build_live_channel_service,
+    build_live_event_service,
+    build_live_trigger_service,
+    build_overlay_action_service,
+    build_overlay_service,
     build_payment_service,
+    build_transaction_service,
     build_user_service,
     build_wallet_service,
-    refresh_token_days,
-    token_ttl_seconds,
-)
-from adapters.database.repositories import (
-    AdminRefreshTokenRepository,
-    AdminRepository,
-    AnimationRepository,
-    CharacterRepository,
-    CollectionRepository,
-    GenerationRepository,
-    LiveChannelRepository,
-    LiveEventRepository,
-    LiveTriggerRepository,
-    OverlayActionRepository,
-    OverlayRepository,
-    TransactionRepository,
-    WalletRepository,
-)
-from adapters.settings import settings
-from domain.services import (
-    AdminService,
-    AnimationService,
-    CharacterService,
-    CollectionService,
-    GenerationService,
-    LiveChannelService,
-    LiveEventService,
-    LiveTriggerService,
-    OverlayActionService,
-    OverlayService,
-    TransactionService,
 )
 from domain.services.generation_pipeline import GenerationPipelineService
 from ports.security import PasswordHasherInterface
@@ -87,17 +68,7 @@ def get_admin_service(
     jwt_provider: Annotated[JwtProviderInterface, Depends(get_jwt_provider)],
     password_hasher: Annotated[PasswordHasherInterface, Depends(get_password_hasher)],
 ) -> AdminServiceInterface:
-    access_ttl, refresh_ttl = token_ttl_seconds()
-    return AdminService(
-        AdminRepository(db),
-        AdminRefreshTokenRepository(db),
-        jwt_provider,
-        password_hasher,
-        db,
-        refresh_token_days=refresh_token_days(),
-        access_expires_in=access_ttl,
-        refresh_expires_in=refresh_ttl,
-    )
+    return build_admin_service(db, jwt_provider, password_hasher)
 
 
 def get_user_service(
@@ -114,24 +85,19 @@ def get_user_service(
 
 
 def get_character_service(db: DbDep) -> CharacterServiceInterface:
-    return CharacterService(CharacterRepository(db), db)
+    return build_character_service(db)
 
 
 def get_animation_service(db: DbDep) -> AnimationServiceInterface:
-    return AnimationService(AnimationRepository(db), CharacterRepository(db), db)
+    return build_animation_service(db)
 
 
 def get_collection_service(db: DbDep) -> CollectionServiceInterface:
-    return CollectionService(CollectionRepository(db), CharacterRepository(db), db)
+    return build_collection_service(db)
 
 
 def get_generation_service(db: DbDep) -> GenerationServiceInterface:
-    return GenerationService(
-        GenerationRepository(db),
-        CharacterRepository(db),
-        AnimationRepository(db),
-        db,
-    )
+    return build_generation_service(db)
 
 
 def get_generation_pipeline_service(
@@ -147,19 +113,12 @@ def get_generation_pipeline_service(
         GenerationResultSignerInterface, Depends(get_generation_result_signer)
     ],
 ) -> GenerationPipelineService:
-    generation_settings = settings.GENERATION_SETTINGS
-    return GenerationPipelineService(
-        GenerationRepository(db),
-        CharacterRepository(db),
-        AnimationRepository(db),
-        WalletRepository(db),
-        generation_provider,
+    return build_generation_pipeline_service(
         db,
-        policy=generation_settings.policy(),
+        generation_provider,
         input_buffer=input_buffer,
         storage=storage,
         result_signer=result_signer,
-        runtime_policy=generation_settings.runtime_policy(),
     )
 
 
@@ -175,46 +134,27 @@ def get_payment_service(
 
 
 def get_transaction_service(db: DbDep) -> TransactionServiceInterface:
-    return TransactionService(TransactionRepository(db), db)
+    return build_transaction_service(db)
 
 
 def get_live_channel_service(db: DbDep) -> LiveChannelServiceInterface:
-    return LiveChannelService(LiveChannelRepository(db), db)
+    return build_live_channel_service(db)
 
 
 def get_overlay_service(db: DbDep) -> OverlayServiceInterface:
-    return OverlayService(
-        OverlayRepository(db),
-        CharacterRepository(db),
-        AnimationRepository(db),
-        LiveChannelRepository(db),
-        db,
-    )
+    return build_overlay_service(db)
 
 
 def get_overlay_action_service(db: DbDep) -> OverlayActionServiceInterface:
-    return OverlayActionService(OverlayActionRepository(db), db)
+    return build_overlay_action_service(db)
 
 
 def get_live_trigger_service(db: DbDep) -> LiveTriggerServiceInterface:
-    return LiveTriggerService(
-        LiveTriggerRepository(db),
-        CharacterRepository(db),
-        AnimationRepository(db),
-        db,
-    )
+    return build_live_trigger_service(db)
 
 
 def get_live_event_service(
     db: DbDep,
     notifier: Annotated[OverlayActionNotifierInterface, Depends(get_overlay_notifier)],
 ) -> LiveEventServiceInterface:
-    return LiveEventService(
-        LiveEventRepository(db),
-        OverlayRepository(db),
-        LiveChannelRepository(db),
-        LiveTriggerRepository(db),
-        OverlayActionRepository(db),
-        db,
-        notifier,
-    )
+    return build_live_event_service(db, notifier)

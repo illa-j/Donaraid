@@ -1,7 +1,7 @@
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
+from adapters.bot.container.models import BotServices
 from adapters.container import (
     build_payment_service,
     build_user_service,
@@ -17,22 +17,9 @@ from adapters.tokens import JwtProvider
 from ports.services import (
     GoogleAuthVerifierInterface,
     PaymentProviderInterface,
-    PaymentServiceInterface,
     TelegramAuthVerifierInterface,
-    UserServiceInterface,
-    WalletServiceInterface,
 )
 from ports.tokens import JwtProviderInterface
-
-
-@dataclass(frozen=True)
-class BotServices:
-    user_service: UserServiceInterface
-    payment_service: PaymentServiceInterface
-    wallet_service: WalletServiceInterface
-
-
-ServicesScope = Callable[[], AbstractAsyncContextManager[BotServices]]
 
 
 class BotContainer:

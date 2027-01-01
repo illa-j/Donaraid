@@ -254,3 +254,62 @@ def test_backend_artifact_contract_matches_worker_handler() -> None:
     for name, spec in GENERATION_ARTIFACTS.items():
         assert filenames[name] == spec.filename
         assert content_types[name] == spec.content_type
+
+
+def _adapter_python_files() -> list[Path]:
+    return _python_files(BACKEND_SRC / "adapters")
+
+
+def test_adapters_do_not_define_interfaces_or_protocols() -> None:
+    violations: list[str] = []
+    for path in _adapter_python_files():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module == "typing"
+                and any(alias.name == "Protocol" for alias in node.names)
+            ):
+                violations.append(f"{path.relative_to(BACKEND_SRC)}:imports Protocol")
+            if not isinstance(node, ast.ClassDef):
+                continue
+            bases = {
+                base.id if isinstance(base, ast.Name) else base.attr
+                for base in node.bases
+                if isinstance(base, (ast.Name, ast.Attribute))
+            }
+            if bases & {"Protocol", "ABC"} or node.name.endswith(
+                ("Protocol", "Interface")
+            ):
+                violations.append(
+                    f"{path.relative_to(BACKEND_SRC)}:interface:{node.name}"
+                )
+    assert violations == []
+
+
+def test_api_dependencies_do_not_implement_adapters_or_keep_protocols() -> None:
+    violations: list[str] = []
+    for path in _python_files(BACKEND_SRC / "adapters" / "api" / "dependencies"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                violations.append(f"{path.relative_to(BACKEND_SRC)}:class:{node.name}")
+    assert violations == []
+
+
+def test_public_routes_delegate_websocket_session() -> None:
+    public_source = (
+        BACKEND_SRC / "adapters" / "api" / "routes" / "public.py"
+    ).read_text(encoding="utf-8")
+    assert "_active_overlay_sockets" not in public_source
+    assert "def _websocket_reader" not in public_source
+    assert "serve_public_overlay_websocket" in public_source
+
+
+def test_schema_field_validators_delegate_to_domain() -> None:
+    source = (
+        BACKEND_SRC / "adapters" / "schemas" / "common" / "fields" / "validators.py"
+    ).read_text(encoding="utf-8")
+    assert "_EMAIL_" not in source
+    assert "_CONTROL_CHARS" not in source
+    assert "TextValidator" in source

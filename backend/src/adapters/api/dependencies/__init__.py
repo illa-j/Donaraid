@@ -4,8 +4,10 @@ from adapters.api.dependencies.database import DbDep, get_db_manager
 from adapters.api.dependencies.generation import (
     close_generation_dependencies,
     get_generation_dispatch_queue,
+    get_generation_image_max_bytes,
     get_generation_image_processor,
     get_generation_input_buffer,
+    get_generation_result_limits,
     get_generation_result_signer,
 )
 from adapters.api.dependencies.security import (
@@ -55,9 +57,11 @@ __all__ = [
     "get_current_user",
     "get_db_manager",
     "get_generation_dispatch_queue",
+    "get_generation_image_max_bytes",
     "get_generation_image_processor",
     "get_generation_input_buffer",
     "get_generation_pipeline_service",
+    "get_generation_result_limits",
     "get_generation_result_signer",
     "get_generation_service",
     "get_google_oauth_client",

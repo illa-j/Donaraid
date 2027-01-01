@@ -4,19 +4,12 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
-from adapters.api.security import (
+from adapters.api.security.constants import (
     AUTH_COOKIE_NAMES,
     CSRF_COOKIE,
-)
-
-CSRF_HEADER_NAME = "X-CSRF-Token"
-SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-DEFAULT_EXEMPT_PATHS = frozenset(
-    {
-        "/api/v1/admins/login",
-        "/api/v1/users/auth/telegram",
-        "/api/v1/users/auth/google",
-    }
+    CSRF_HEADER_NAME,
+    DEFAULT_EXEMPT_PATHS,
+    SAFE_METHODS,
 )
 
 

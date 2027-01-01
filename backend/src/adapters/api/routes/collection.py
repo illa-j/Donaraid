@@ -1,5 +1,5 @@
 from typing import Annotated
-from uuid import UUID, uuid7
+from uuid import UUID
 
 from fastapi import Depends
 
@@ -9,6 +9,7 @@ from adapters.api.dependencies import (
     get_current_admin,
     get_current_user,
 )
+from adapters.api.mappers import build_collection, build_user_collection
 from adapters.api.routes import create_crud_router, create_user_crud_router
 from adapters.schemas.api import (
     CollectionCreateSchema,
@@ -21,17 +22,6 @@ from domain.entities import Collection, User
 from domain.exceptions import DomainError
 from ports.services import CollectionServiceInterface
 
-
-def _build_collection(payload: CollectionCreateSchema) -> Collection:
-    return Collection(id=uuid7(), **payload.model_dump())
-
-
-def _build_user_collection(
-    payload: UserCollectionCreateSchema, user_id: UUID
-) -> Collection:
-    return Collection(id=uuid7(), user_id=user_id, **payload.model_dump())
-
-
 router = create_crud_router(
     prefix="/collections",
     tag="collections",
@@ -43,7 +33,7 @@ router = create_crud_router(
     create_dependency=get_current_admin,
     update_dependency=get_current_admin,
     delete_dependency=get_current_admin,
-    build_entity=_build_collection,
+    build_entity=build_collection,
 )
 
 user_router = create_user_crud_router(
@@ -53,7 +43,7 @@ user_router = create_user_crud_router(
     create_schema=UserCollectionCreateSchema,
     update_schema=UserCollectionUpdateSchema,
     read_schema=CollectionSchema,
-    build_entity=_build_user_collection,
+    build_entity=build_user_collection,
 )
 
 

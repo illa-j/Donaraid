@@ -4,30 +4,22 @@ from typing import Literal
 from fastapi import Response
 from starlette.responses import JSONResponse
 
-from adapters.settings import CookieSettings
-from domain.entities import TokenResponse
-
-USER_ACCESS_COOKIE = "donaraid_access"
-USER_REFRESH_COOKIE = "donaraid_refresh"
-ADMIN_ACCESS_COOKIE = "donaraid_admin_access"
-ADMIN_REFRESH_COOKIE = "donaraid_admin_refresh"
-CSRF_COOKIE = "donaraid_csrf"
-OAUTH_STATE_COOKIE = "donaraid_oauth_state"
-
-AUTH_COOKIE_NAMES = (
-    USER_ACCESS_COOKIE,
-    USER_REFRESH_COOKIE,
+from adapters.api.security.constants import (
     ADMIN_ACCESS_COOKIE,
     ADMIN_REFRESH_COOKIE,
+    ADMIN_REFRESH_PATH,
+    API_COOKIE_PATH,
+    CSRF_COOKIE,
+    DEFAULT_CSRF_MAX_AGE,
+    OAUTH_STATE_COOKIE,
+    OAUTH_STATE_MAX_AGE,
+    OAUTH_STATE_PATH,
+    USER_ACCESS_COOKIE,
+    USER_REFRESH_COOKIE,
+    USER_REFRESH_PATH,
 )
-
-API_COOKIE_PATH = "/api/v1"
-USER_REFRESH_PATH = "/api/v1/users/auth"
-ADMIN_REFRESH_PATH = "/api/v1/admins"
-OAUTH_STATE_PATH = "/api/v1/users/auth"
-OAUTH_STATE_MAX_AGE = 600
-
-DEFAULT_CSRF_MAX_AGE = 7 * 24 * 60 * 60
+from adapters.settings import CookieSettings
+from domain.entities import TokenResponse
 
 
 class AuthCookieManager:
@@ -138,6 +130,15 @@ class AuthCookieManager:
     def clear_admin_cookies(self, response: Response) -> None:
         self._delete(response, ADMIN_ACCESS_COOKIE, path=API_COOKIE_PATH)
         self._delete(response, ADMIN_REFRESH_COOKIE, path=ADMIN_REFRESH_PATH)
+
+    def oauth_state_error(self) -> JSONResponse:
+        response = self.error_response(
+            status_code=400,
+            detail="Invalid OAuth state",
+            admin=False,
+        )
+        self.clear_oauth_state_cookie(response)
+        return response
 
     def error_response(
         self,

@@ -1,7 +1,6 @@
 import base64
-import logging
 from typing import Annotated
-from uuid import UUID, uuid7
+from uuid import UUID
 
 from fastapi import (
     APIRouter,
@@ -19,10 +18,14 @@ from adapters.api.dependencies import (
     get_current_admin,
     get_current_user,
     get_generation_dispatch_queue,
+    get_generation_image_max_bytes,
     get_generation_image_processor,
     get_generation_pipeline_service,
     get_generation_service,
 )
+from adapters.api.files import read_upload_bounded
+from adapters.api.generation_scheduling import enqueue_pending_generation
+from adapters.api.mappers import build_generation
 from adapters.api.routes import create_crud_router
 from adapters.schemas.api import (
     AnimationGenerationCreateSchema,
@@ -31,9 +34,8 @@ from adapters.schemas.api import (
     GenerationSchema,
     GenerationUpdateSchema,
 )
-from adapters.settings import settings
 from domain.entities import Generation, GenerationDraft, GenerationImageInput, User
-from domain.enums import GenerationProvider, GenerationStatus, GenerationType
+from domain.enums import GenerationProvider, GenerationType
 from domain.exceptions import DomainError, ValidationError
 from domain.services.generation_pipeline import GenerationPipelineService
 from ports.services import (
@@ -41,13 +43,6 @@ from ports.services import (
     GenerationImageProcessorInterface,
     GenerationServiceInterface,
 )
-
-logger = logging.getLogger(__name__)
-
-
-def _build_generation(payload: GenerationCreateSchema) -> Generation:
-    return Generation(id=uuid7(), **payload.model_dump())
-
 
 router = create_crud_router(
     prefix="/generations",
@@ -60,7 +55,7 @@ router = create_crud_router(
     create_dependency=get_current_admin,
     update_dependency=get_current_admin,
     delete_dependency=get_current_admin,
-    build_entity=_build_generation,
+    build_entity=build_generation,
 )
 
 options_router = APIRouter(prefix="/generations", tags=["generations"])
@@ -76,41 +71,6 @@ async def get_generation_options(
 
 
 user_router = APIRouter(prefix="/users/me/generations", tags=["generations"])
-
-
-async def _enqueue_generation(
-    queue: GenerationDispatchQueueInterface, generation: Generation
-) -> None:
-    if generation.status is not GenerationStatus.PENDING:
-        return
-    try:
-        await queue.enqueue(generation.id)
-    except Exception:
-        logger.warning(
-            "Could not enqueue generation %s; cron dispatch will pick it up",
-            generation.id,
-            exc_info=True,
-        )
-
-
-async def _read_upload_limited(upload: UploadFile, max_bytes: int) -> bytes:
-    chunks: list[bytes] = []
-    total = 0
-    try:
-        while True:
-            chunk = await upload.read(1024 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                limit_mb = max_bytes // (1024 * 1024)
-                raise ValidationError(
-                    "image", f"Image must be {limit_mb} MB or smaller."
-                )
-            chunks.append(chunk)
-    finally:
-        await upload.close()
-    return b"".join(chunks)
 
 
 @user_router.get("", response_model=list[GenerationSchema])
@@ -156,6 +116,7 @@ async def create_my_character_generation(
     image: Annotated[UploadFile, File()],
     prompt: Annotated[str, Form(min_length=1, max_length=1024)],
     provider: Annotated[str, Form()],
+    max_image_bytes: Annotated[int, Depends(get_generation_image_max_bytes)],
     idempotency_key: Annotated[
         str | None, Header(alias="Idempotency-Key", max_length=128)
     ] = None,
@@ -163,9 +124,14 @@ async def create_my_character_generation(
     try:
         if provider != GenerationProvider.HUNYUAN.value:
             raise ValidationError("provider", "Choose a supported character provider")
-        data = await _read_upload_limited(
+        data, _ = await read_upload_bounded(
             image,
-            settings.GENERATION_SETTINGS.GENERATION_IMAGE_MAX_BYTES,
+            max_file_bytes=max_image_bytes,
+            max_total_bytes=max_image_bytes,
+            field="image",
+            file_too_large_message=(
+                f"Image must be {max_image_bytes // (1024 * 1024)} MB or smaller."
+            ),
         )
         normalized = await image_processor.normalize(
             data, content_type=image.content_type
@@ -184,7 +150,7 @@ async def create_my_character_generation(
         generation = await service.create_character_for_user(
             current_user.id, draft, idempotency_key=idempotency_key
         )
-        await _enqueue_generation(queue, generation)
+        await enqueue_pending_generation(queue, generation)
         return generation
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
@@ -219,7 +185,7 @@ async def create_my_generation(
         if payload.type is not GenerationType.ANIMATION:
             raise ValidationError("type", "Use the character upload endpoint")
         generation = await service.create_for_user(current_user.id, payload.to_draft())
-        await _enqueue_generation(queue, generation)
+        await enqueue_pending_generation(queue, generation)
         return generation
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc
@@ -242,7 +208,7 @@ async def retry_my_generation(
 ) -> Generation:
     try:
         generation = await service.retry_for_user(current_user.id, generation_id)
-        await _enqueue_generation(queue, generation)
+        await enqueue_pending_generation(queue, generation)
         return generation
     except DomainError as exc:
         raise domain_error_to_http(exc) from exc

@@ -7,15 +7,16 @@ import httpx
 import jwt
 from jwt import PyJWKClient
 
+from adapters.oauth.constants import (
+    GOOGLE_AUTH_URL,
+    GOOGLE_ISSUERS,
+    GOOGLE_OAUTH_SCOPES,
+    GOOGLE_TOKEN_URL,
+)
 from adapters.settings import settings
 from domain.entities import GoogleAccountData
 from domain.exceptions import GoogleAuthError
 from ports.services import GoogleAuthVerifierInterface
-
-GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
-GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
-GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
-GOOGLE_OAUTH_SCOPES = "openid email profile"
 
 
 class GoogleOAuthClient:

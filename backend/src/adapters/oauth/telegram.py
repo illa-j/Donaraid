@@ -4,14 +4,15 @@ import re
 import time
 from urllib.parse import quote, urlencode
 
+from adapters.oauth.constants import (
+    FUTURE_SKEW_SECONDS,
+    MAX_AGE_SECONDS,
+    TELEGRAM_OAUTH_URL,
+)
 from adapters.settings import settings
 from domain.entities import TelegramUserData
 from domain.exceptions import TelegramAuthError
 from ports.services import TelegramAuthVerifierInterface
-
-MAX_AGE_SECONDS = 3600
-FUTURE_SKEW_SECONDS = 60
-TELEGRAM_OAUTH_URL = "https://oauth.telegram.org/auth"
 
 
 class TelegramOAuthClient:

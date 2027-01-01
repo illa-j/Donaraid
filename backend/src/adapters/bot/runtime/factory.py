@@ -4,7 +4,6 @@ from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.base import BaseStorage
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import BotCommand
 from redis.asyncio import Redis
 
 from adapters.bot.handlers import (
@@ -21,16 +20,6 @@ from adapters.bot.middlewares import (
 )
 from adapters.settings import settings
 from ports.services import PaymentResultQueueInterface
-
-BOT_COMMANDS = [
-    BotCommand(command="start", description="Відкрити меню"),
-    BotCommand(command="buy", description="Купити кредити"),
-    BotCommand(command="wallet", description="Перевірити баланс"),
-    BotCommand(command="help", description="Допомога"),
-    BotCommand(command="cancel", description="Скасувати дію"),
-]
-
-ALLOWED_UPDATES = ["message", "callback_query", "pre_checkout_query"]
 
 
 def build_bot(

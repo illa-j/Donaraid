@@ -57,3 +57,15 @@ async def close_generation_dependencies() -> None:
     if _generation_redis.cache_info().currsize:
         await _generation_redis().aclose()
         _generation_redis.cache_clear()
+
+
+def get_generation_image_max_bytes() -> int:
+    return settings.GENERATION_SETTINGS.GENERATION_IMAGE_MAX_BYTES
+
+
+def get_generation_result_limits() -> tuple[int, int]:
+    generation_settings = settings.GENERATION_SETTINGS
+    return (
+        generation_settings.GENERATION_RESULT_MAX_FILE_BYTES,
+        generation_settings.GENERATION_RESULT_MAX_TOTAL_BYTES,
+    )

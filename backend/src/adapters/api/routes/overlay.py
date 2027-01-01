@@ -1,6 +1,6 @@
 import secrets
 from typing import Annotated
-from uuid import UUID, uuid7
+from uuid import UUID
 
 from fastapi import Depends, status
 
@@ -11,6 +11,7 @@ from adapters.api.dependencies import (
     get_live_event_service,
     get_overlay_service,
 )
+from adapters.api.mappers import build_overlay, build_user_overlay
 from adapters.api.routes import create_crud_router, create_user_crud_router
 from adapters.schemas.api import (
     LiveEventIngestResponseSchema,
@@ -25,22 +26,6 @@ from domain.entities import Overlay, User
 from domain.exceptions import DomainError
 from ports.services import LiveEventServiceInterface, OverlayServiceInterface
 
-
-def _build_overlay(payload: OverlayCreateSchema) -> Overlay:
-    data = payload.model_dump()
-    token = data.pop("token") or secrets.token_urlsafe(32)
-    return Overlay(id=uuid7(), token=token, **data)
-
-
-def _build_user_overlay(payload: UserOverlayCreateSchema, user_id: UUID) -> Overlay:
-    return Overlay(
-        id=uuid7(),
-        user_id=user_id,
-        token=secrets.token_urlsafe(32),
-        **payload.model_dump(),
-    )
-
-
 router = create_crud_router(
     prefix="/overlays",
     tag="overlays",
@@ -52,7 +37,7 @@ router = create_crud_router(
     create_dependency=get_current_admin,
     update_dependency=get_current_admin,
     delete_dependency=get_current_admin,
-    build_entity=_build_overlay,
+    build_entity=build_overlay,
 )
 
 user_router = create_user_crud_router(
@@ -62,7 +47,7 @@ user_router = create_user_crud_router(
     create_schema=UserOverlayCreateSchema,
     update_schema=UserOverlayUpdateSchema,
     read_schema=OverlaySchema,
-    build_entity=_build_user_overlay,
+    build_entity=build_user_overlay,
 )
 
 

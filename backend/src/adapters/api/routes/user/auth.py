@@ -73,16 +73,6 @@ async def login_google(
     return response
 
 
-def _oauth_state_error(cookie_manager: AuthCookieManager) -> Response:
-    response = cookie_manager.error_response(
-        status_code=400,
-        detail="Invalid OAuth state",
-        admin=False,
-    )
-    cookie_manager.clear_oauth_state_cookie(response)
-    return response
-
-
 @router.get("/auth/google/start", status_code=status.HTTP_302_FOUND)
 async def google_auth_start(
     oauth_client: Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)],
@@ -109,7 +99,7 @@ async def google_auth_callback(
     state_cookie: Annotated[str | None, Cookie(alias=OAUTH_STATE_COOKIE)] = None,
 ) -> Response:
     if not state_cookie or not hmac.compare_digest(state, state_cookie):
-        return _oauth_state_error(cookie_manager)
+        return cookie_manager.oauth_state_error()
     try:
         credential = await oauth_client.exchange_code(code)
         tokens = await service.login_google(credential)
@@ -157,7 +147,7 @@ async def telegram_auth_callback(
 ) -> Response:
     state = request.query_params.get("state")
     if not state or not state_cookie or not hmac.compare_digest(state, state_cookie):
-        return _oauth_state_error(cookie_manager)
+        return cookie_manager.oauth_state_error()
     payload = {
         key: value
         for key, value in request.query_params.items()

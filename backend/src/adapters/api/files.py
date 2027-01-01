@@ -6,9 +6,12 @@ from domain.exceptions import ValidationError
 async def read_upload_bounded(
     upload: UploadFile,
     *,
-    already_read: int,
+    already_read: int = 0,
     max_file_bytes: int,
     max_total_bytes: int,
+    field: str = "files",
+    file_too_large_message: str = "Result artifact is too large",
+    total_too_large_message: str = "Generation result is too large",
 ) -> tuple[bytes, int]:
     chunks: list[bytes] = []
     size = 0
@@ -19,9 +22,9 @@ async def read_upload_bounded(
                 break
             size += len(chunk)
             if size > max_file_bytes:
-                raise ValidationError("files", "Result artifact is too large")
+                raise ValidationError(field, file_too_large_message)
             if already_read + size > max_total_bytes:
-                raise ValidationError("files", "Generation result is too large")
+                raise ValidationError(field, total_too_large_message)
             chunks.append(chunk)
     finally:
         await upload.close()

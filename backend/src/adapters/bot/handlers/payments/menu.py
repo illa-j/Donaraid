@@ -1,18 +1,11 @@
-from dataclasses import dataclass
-
 from aiogram import Bot
 from aiogram.types import CallbackQuery, Message
 
 from adapters.bot.container import ServicesScope
+from adapters.bot.handlers.payments.models import BuyPackage
 from adapters.bot.keyboards import back_to_menu_keyboard, buy_menu_keyboard
 from adapters.bot.texts import uk
 from adapters.settings import settings
-
-
-@dataclass(frozen=True)
-class BuyPackage:
-    credits: int
-    stars: int
 
 
 async def load_packages(services_scope: ServicesScope) -> list[BuyPackage]:
