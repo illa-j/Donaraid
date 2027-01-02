@@ -186,6 +186,21 @@ export interface LiveChannel {
   updated_at: string;
 }
 
+export interface LiveExtensionConnection {
+  id: string;
+  overlay_id: string;
+  name: string | null;
+  is_active: boolean;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface LiveExtensionPairingCode {
+  code: string;
+  expires_at: string;
+}
+
 export interface Overlay {
   id: string;
   user_id: string;

@@ -11,6 +11,7 @@ import {
   generationOptionsDtoSchema,
   liveChannelDtoSchema,
   liveEventDtoSchema,
+  liveExtensionConnectionDtoSchema,
   liveTriggerDtoSchema,
   overlayDtoSchema,
   paymentDtoSchema,
@@ -84,6 +85,11 @@ const REQUIRED_OPERATIONS: ReadonlyArray<readonly [string, readonly string[]]> =
     ['/api/v1/users/me/overlays/{overlay_id}/rotate-ingest-token', ['post']],
     ['/api/v1/users/me/overlays/{overlay_id}/test-event', ['post']],
     ['/api/v1/live/ingest', ['post']],
+    ['/api/v1/live/extension/catalog', ['get']],
+    ['/api/v1/live/extension/pair', ['post']],
+    ['/api/v1/users/me/live-extensions', ['get']],
+    ['/api/v1/users/me/live-extensions/pairing-codes', ['post']],
+    ['/api/v1/users/me/live-extensions/{connection_id}', ['delete']],
     ['/api/v1/users/me/live-triggers', ['get', 'post']],
     ['/api/v1/users/me/live-triggers/{record_id}', ['patch', 'delete']],
     ['/api/v1/users/me/live-events', ['get']],
@@ -346,6 +352,10 @@ describe('FastAPI contract', () => {
       ['/api/v1/users/me/overlays', overlayDtoSchema.array()],
       ['/api/v1/users/me/live-triggers', liveTriggerDtoSchema.array()],
       ['/api/v1/users/me/live-events', liveEventDtoSchema.array()],
+      [
+        '/api/v1/users/me/live-extensions',
+        liveExtensionConnectionDtoSchema.array(),
+      ],
     ];
     for (const [pathname, schema] of listChecks) {
       expect(() => schema.parse(undefined)).toThrow();

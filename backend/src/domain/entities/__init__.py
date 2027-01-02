@@ -17,6 +17,13 @@ from domain.entities.live_event import (
     LiveEventIngestionResult,
     normalize_event_key,
 )
+from domain.entities.live_extension import (
+    ExtensionPairingCode,
+    ExtensionPairingPayload,
+    ExtensionPairingResult,
+    LiveExtensionCatalogItem,
+    LiveExtensionConnection,
+)
 from domain.entities.live_trigger import LiveTrigger
 from domain.entities.overlay import Overlay
 from domain.entities.overlay_action import OverlayAction
@@ -44,6 +51,9 @@ __all__ = [
     "Animation",
     "Character",
     "Collection",
+    "ExtensionPairingCode",
+    "ExtensionPairingPayload",
+    "ExtensionPairingResult",
     "Generation",
     "GenerationDraft",
     "GenerationImageInput",
@@ -53,6 +63,8 @@ __all__ = [
     "LiveChannel",
     "LiveEvent",
     "LiveEventIngestionResult",
+    "LiveExtensionCatalogItem",
+    "LiveExtensionConnection",
     "LiveTrigger",
     "NormalizedImage",
     "Overlay",

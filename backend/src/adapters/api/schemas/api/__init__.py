@@ -64,6 +64,14 @@ from adapters.api.schemas.api.live_event import (
     LiveEventIngestSchema,
     LiveEventSchema,
 )
+from adapters.api.schemas.api.live_extension import (
+    LiveExtensionCatalogItemSchema,
+    LiveExtensionConnectionSchema,
+    LiveExtensionPairRequestSchema,
+    LiveExtensionPairSchema,
+    LiveExtensionPairingCodeCreateSchema,
+    LiveExtensionPairingCodeSchema,
+)
 from adapters.api.schemas.api.live_trigger import (
     LiveTriggerCreateSchema,
     LiveTriggerSchema,
@@ -120,6 +128,12 @@ __all__ = [
     "LiveEventIngestResponseSchema",
     "LiveEventIngestSchema",
     "LiveEventSchema",
+    "LiveExtensionCatalogItemSchema",
+    "LiveExtensionConnectionSchema",
+    "LiveExtensionPairRequestSchema",
+    "LiveExtensionPairSchema",
+    "LiveExtensionPairingCodeCreateSchema",
+    "LiveExtensionPairingCodeSchema",
     "LiveTriggerCreateSchema",
     "LiveTriggerSchema",
     "LiveTriggerUpdateSchema",

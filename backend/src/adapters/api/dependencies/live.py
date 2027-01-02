@@ -5,10 +5,12 @@ from redis.asyncio import Redis
 from adapters.database import SessionOverlaySocketBackend
 from adapters.redis import (
     OverlayRealtimeHub,
+    RedisExtensionPairingStore,
     RedisOverlayActionNotifier,
 )
 from adapters.settings import settings
 from ports.services import (
+    ExtensionPairingStoreInterface,
     OverlayActionNotifierInterface,
     OverlaySocketBackendInterface,
 )
@@ -30,6 +32,11 @@ def get_overlay_notifier() -> OverlayActionNotifierInterface:
 
 
 @lru_cache
+def get_extension_pairing_store() -> ExtensionPairingStoreInterface:
+    return RedisExtensionPairingStore(_overlay_redis())
+
+
+@lru_cache
 def get_overlay_hub() -> OverlayRealtimeHub:
     return OverlayRealtimeHub(_overlay_redis())
 
@@ -44,6 +51,8 @@ async def close_overlay_notifier() -> None:
         get_overlay_hub.cache_clear()
     if get_overlay_notifier.cache_info().currsize:
         get_overlay_notifier.cache_clear()
+    if get_extension_pairing_store.cache_info().currsize:
+        get_extension_pairing_store.cache_clear()
     if _overlay_redis.cache_info().currsize:
         await _overlay_redis().aclose()
         _overlay_redis.cache_clear()

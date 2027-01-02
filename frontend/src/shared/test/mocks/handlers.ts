@@ -7,6 +7,7 @@ import {
   makeGenerationOptions,
   makeLiveChannel,
   makeLiveEvent,
+  makeLiveExtensionConnection,
   makeLiveTrigger,
   makeOverlay,
   makePayment,
@@ -140,6 +141,9 @@ export const baseHandlers = [
   ),
   http.get('*/api/v1/users/me/live-events', () =>
     HttpResponse.json([makeLiveEvent()]),
+  ),
+  http.get('*/api/v1/users/me/live-extensions', () =>
+    HttpResponse.json([makeLiveExtensionConnection()]),
   ),
   http.get('*/api/v1/public/overlays/:token', ({ params }) => {
     if (params.token === 'missing-token') {

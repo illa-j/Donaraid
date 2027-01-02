@@ -1,3 +1,4 @@
+from adapters.redis.extension_pairing import RedisExtensionPairingStore
 from adapters.redis.generation_input import RedisGenerationInputBuffer
 from adapters.redis.overlay_hub import OverlayRealtimeHub
 from adapters.redis.overlay_notifier import (
@@ -16,6 +17,7 @@ __all__ = [
     "OVERLAY_NOTIFICATION_CHANNEL_SUFFIX",
     "PAYMENT_RETRY_QUEUE_KEY",
     "OverlayRealtimeHub",
+    "RedisExtensionPairingStore",
     "RedisGenerationInputBuffer",
     "RedisOverlayActionNotifier",
     "RedisPaymentRetryQueue",

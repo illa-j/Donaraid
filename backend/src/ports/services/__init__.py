@@ -20,6 +20,8 @@ from ports.services.generation_result import GenerationResultSignerInterface
 from ports.services.image_processing import GenerationImageProcessorInterface
 from ports.services.live_channel import LiveChannelServiceInterface
 from ports.services.live_event import LiveEventServiceInterface
+from ports.services.extension_pairing import ExtensionPairingStoreInterface
+from ports.services.live_extension import LiveExtensionServiceInterface
 from ports.services.live_trigger import LiveTriggerServiceInterface
 from ports.services.maintenance import MaintenanceServiceInterface
 from ports.services.object_storage import ObjectStorageInterface
@@ -40,6 +42,7 @@ __all__ = [
     "CharacterServiceInterface",
     "CollectionServiceInterface",
     "CrudServiceInterface",
+    "ExtensionPairingStoreInterface",
     "GenerationDispatchQueueInterface",
     "GenerationImageProcessorInterface",
     "GenerationInputBufferInterface",
@@ -49,6 +52,7 @@ __all__ = [
     "GoogleAuthVerifierInterface",
     "LiveChannelServiceInterface",
     "LiveEventServiceInterface",
+    "LiveExtensionServiceInterface",
     "LiveTriggerServiceInterface",
     "MaintenanceServiceInterface",
     "ObjectStorageInterface",

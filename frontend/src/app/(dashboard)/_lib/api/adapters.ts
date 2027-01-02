@@ -10,6 +10,7 @@ import type {
   GenerationStatus,
   LiveChannel,
   LiveEvent,
+  LiveExtensionConnection,
   LiveTrigger,
   Overlay,
   Payment,
@@ -24,6 +25,7 @@ import type {
   GenerationOptionsDto,
   LiveChannelDto,
   LiveEventDto,
+  LiveExtensionConnectionDto,
   LiveTriggerDto,
   OverlayDto,
   PaymentDto,
@@ -225,6 +227,20 @@ export function toLiveTrigger(dto: LiveTriggerDto): LiveTrigger {
     is_enabled: dto.is_enabled,
     created_at: dateOrEmpty(dto.created_at),
     updated_at: dateOrEmpty(dto.updated_at ?? dto.created_at),
+  };
+}
+
+export function toLiveExtensionConnection(
+  dto: LiveExtensionConnectionDto,
+): LiveExtensionConnection {
+  return {
+    id: dto.id,
+    overlay_id: dto.overlay_id,
+    name: dto.name ?? null,
+    is_active: dto.is_active,
+    created_at: dateOrEmpty(dto.created_at),
+    last_used_at: dto.last_used_at ?? null,
+    revoked_at: dto.revoked_at ?? null,
   };
 }
 

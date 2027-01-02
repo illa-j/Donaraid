@@ -10,6 +10,9 @@ from adapters.database.repositories.collection import CollectionRepository
 from adapters.database.repositories.generation import GenerationRepository
 from adapters.database.repositories.live_channel import LiveChannelRepository
 from adapters.database.repositories.live_event import LiveEventRepository
+from adapters.database.repositories.live_extension_connection import (
+    LiveExtensionConnectionRepository,
+)
 from adapters.database.repositories.live_trigger import LiveTriggerRepository
 from adapters.database.repositories.overlay import OverlayRepository
 from adapters.database.repositories.overlay_action import OverlayActionRepository
@@ -31,6 +34,7 @@ __all__ = [
     "GenerationRepository",
     "LiveChannelRepository",
     "LiveEventRepository",
+    "LiveExtensionConnectionRepository",
     "LiveTriggerRepository",
     "OverlayActionRepository",
     "OverlayRepository",

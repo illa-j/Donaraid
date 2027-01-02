@@ -21,7 +21,10 @@ from adapters.api.dependencies.generation import (
     get_generation_dispatch_queue,
     get_generation_input_buffer,
 )
-from adapters.api.dependencies.live import get_overlay_notifier
+from adapters.api.dependencies.live import (
+    get_extension_pairing_store,
+    get_overlay_notifier,
+)
 from adapters.api.dependencies.storage import get_object_storage
 from adapters.api.main import API_PREFIX, create_app
 from adapters.api.security import CSRF_COOKIE
@@ -35,6 +38,7 @@ from adapters.database.repositories import (
 )
 from domain.entities import (
     Admin,
+    ExtensionPairingPayload,
     GoogleAccountData,
     StarsTransaction,
     StoredObject,
@@ -42,6 +46,7 @@ from domain.entities import (
 )
 from domain.exceptions import GoogleAuthError
 from ports.services import (
+    ExtensionPairingStoreInterface,
     GenerationDispatchQueueInterface,
     GenerationInputBufferInterface,
     GoogleAuthVerifierInterface,
@@ -87,6 +92,34 @@ class FakeOverlayNotifier:
 
     async def notify(self, overlay_id) -> None:
         self.overlay_ids.append(overlay_id)
+
+
+class FakeExtensionPairingStore(ExtensionPairingStoreInterface):
+    def __init__(self) -> None:
+        self.items: dict[str, ExtensionPairingPayload] = {}
+        self.ttls: dict[str, int] = {}
+        self.fail = False
+
+    async def save(
+        self,
+        code_hash: str,
+        payload: ExtensionPairingPayload,
+        *,
+        ttl_seconds: int,
+    ) -> None:
+        if self.fail:
+            from domain.exceptions import ServiceUnavailableError
+
+            raise ServiceUnavailableError("pairing store unavailable")
+        self.items[code_hash] = payload
+        self.ttls[code_hash] = ttl_seconds
+
+    async def consume(self, code_hash: str) -> ExtensionPairingPayload | None:
+        if self.fail:
+            from domain.exceptions import ServiceUnavailableError
+
+            raise ServiceUnavailableError("pairing store unavailable")
+        return self.items.pop(code_hash, None)
 
 
 class FakePaymentProvider(PaymentProviderInterface):
@@ -287,6 +320,11 @@ def payment_provider() -> FakePaymentProvider:
 
 
 @pytest.fixture
+def extension_pairing_store() -> FakeExtensionPairingStore:
+    return FakeExtensionPairingStore()
+
+
+@pytest.fixture
 def fake_object_storage() -> FakeObjectStorage:
     return FakeObjectStorage()
 
@@ -308,6 +346,7 @@ async def app(
     fake_object_storage: FakeObjectStorage,
     generation_input_buffer: FakeGenerationInputBuffer,
     generation_dispatch_queue: FakeGenerationDispatchQueue,
+    extension_pairing_store: FakeExtensionPairingStore,
 ) -> FastAPI:
     app = create_app()
 
@@ -319,6 +358,9 @@ async def app(
     app.dependency_overrides[get_google_verifier] = lambda: FakeGoogleVerifier()
     app.dependency_overrides[get_payment_provider] = lambda: payment_provider
     app.dependency_overrides[get_overlay_notifier] = lambda: FakeOverlayNotifier()
+    app.dependency_overrides[get_extension_pairing_store] = lambda: (
+        extension_pairing_store
+    )
     app.dependency_overrides[get_object_storage] = lambda: fake_object_storage
     app.dependency_overrides[get_generation_input_buffer] = lambda: (
         generation_input_buffer

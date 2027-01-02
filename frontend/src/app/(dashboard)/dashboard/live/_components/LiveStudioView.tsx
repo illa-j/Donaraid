@@ -11,6 +11,7 @@ import {
 import { DashIcon } from '../../../_components/DashIcon';
 import { PageHeader } from '../../../_components/PageHeader';
 import { LiveChannelsCard } from './LiveChannelsCard';
+import { LiveExtensionCard } from './LiveExtensionCard';
 import { LiveChecklist } from './LiveChecklist';
 import { LiveFeed } from './LiveFeed';
 import { LiveOverlayPanel } from './LiveOverlayPanel';
@@ -90,6 +91,11 @@ export function LiveStudioView() {
           ) : null}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
+          <LiveExtensionCard
+            overlays={overlays}
+            channels={channels}
+            characters={characters}
+          />
           <LiveFeed overlayId={selectedOverlay?.id} />
           <LiveChannelsCard channels={channels} overlays={overlays} />
           <LiveChecklist />

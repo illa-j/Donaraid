@@ -48,4 +48,5 @@ DEFAULT_ENDPOINT_RATE_LIMITS: dict[str, tuple[int, int]] = {
     "/api/v1/users/me/payments/stars": (10, 60),
     "/api/v1/users/me/generations/character": (10, 60),
     "/api/v1/users/me/generations": (20, 60),
+    "/api/v1/live/extension/pair": (30, 60),
 }

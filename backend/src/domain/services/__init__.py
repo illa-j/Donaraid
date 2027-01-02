@@ -9,6 +9,7 @@ from domain.services.generation import GenerationService
 from domain.services.generation_scheduling import GenerationSchedulingService
 from domain.services.live_channel import LiveChannelService
 from domain.services.live_event import LiveEventService
+from domain.services.live_extension import LiveExtensionService
 from domain.services.live_trigger import LiveTriggerService
 from domain.services.maintenance import MaintenanceService
 from domain.services.overlay import OverlayService
@@ -32,6 +33,7 @@ __all__ = [
     "GenerationService",
     "LiveChannelService",
     "LiveEventService",
+    "LiveExtensionService",
     "LiveTriggerService",
     "MaintenanceService",
     "OverlayActionService",

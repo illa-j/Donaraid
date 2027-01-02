@@ -14,7 +14,10 @@ from adapters.api.dependencies.generation import (
     get_generation_input_buffer,
     get_generation_result_signer,
 )
-from adapters.api.dependencies.live import get_overlay_notifier
+from adapters.api.dependencies.live import (
+    get_extension_pairing_store,
+    get_overlay_notifier,
+)
 from adapters.api.dependencies.providers import get_generation_provider
 from adapters.api.dependencies.storage import get_object_storage
 from adapters.database.repositories import (
@@ -26,6 +29,7 @@ from adapters.database.repositories import (
     GenerationRepository,
     LiveChannelRepository,
     LiveEventRepository,
+    LiveExtensionConnectionRepository,
     LiveTriggerRepository,
     OverlayActionRepository,
     OverlayRepository,
@@ -44,6 +48,7 @@ from domain.services import (
     GenerationService,
     LiveChannelService,
     LiveEventService,
+    LiveExtensionService,
     LiveTriggerService,
     OverlayActionService,
     OverlayService,
@@ -59,6 +64,7 @@ from ports.services import (
     AnimationServiceInterface,
     CharacterServiceInterface,
     CollectionServiceInterface,
+    ExtensionPairingStoreInterface,
     GenerationInputBufferInterface,
     GenerationProviderInterface,
     GenerationResultSignerInterface,
@@ -66,6 +72,7 @@ from ports.services import (
     GoogleAuthVerifierInterface,
     LiveChannelServiceInterface,
     LiveEventServiceInterface,
+    LiveExtensionServiceInterface,
     LiveTriggerServiceInterface,
     ObjectStorageInterface,
     OverlayActionNotifierInterface,
@@ -251,4 +258,19 @@ def get_live_event_service(
         OverlayActionRepository(db),
         db,
         notifier,
+        live_extension_connection_repository=LiveExtensionConnectionRepository(db),
+    )
+
+
+def get_live_extension_service(
+    db: DbDep,
+    pairing_store: Annotated[
+        ExtensionPairingStoreInterface, Depends(get_extension_pairing_store)
+    ],
+) -> LiveExtensionServiceInterface:
+    return LiveExtensionService(
+        LiveExtensionConnectionRepository(db),
+        OverlayRepository(db),
+        pairing_store,
+        db,
     )

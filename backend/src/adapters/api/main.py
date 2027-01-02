@@ -29,6 +29,8 @@ from adapters.api.routes import (
     live_channel_user_router,
     live_event_router,
     live_event_user_router,
+    live_extension_public_router,
+    live_extension_user_router,
     live_ingest_router,
     live_trigger_router,
     live_trigger_user_router,
@@ -82,7 +84,7 @@ def create_app(*, security_config: SecurityConfig | None = None) -> FastAPI:
             allow_origins=origins,
             allow_credentials=True,
             allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-            allow_headers=["Content-Type", "X-CSRF-Token"],
+            allow_headers=["Content-Type", "X-CSRF-Token", "X-Ingest-Token"],
         )
     if security_config is not None:
         app.add_middleware(SecurityMiddleware, config=security_config)
@@ -106,6 +108,8 @@ def create_app(*, security_config: SecurityConfig | None = None) -> FastAPI:
         overlay_user_router,
         live_trigger_user_router,
         live_event_user_router,
+        live_extension_public_router,
+        live_extension_user_router,
         live_ingest_router,
         character_router,
         animation_router,

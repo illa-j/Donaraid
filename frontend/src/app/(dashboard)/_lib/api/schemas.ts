@@ -337,6 +337,27 @@ export type LiveEventIngestResponseDto = z.infer<
   typeof liveEventIngestResponseDtoSchema
 >;
 
+export const liveExtensionConnectionDtoSchema = z.object({
+  id: z.string(),
+  overlay_id: z.string(),
+  name: z.string().nullable().optional(),
+  is_active: z.boolean(),
+  created_at: nullableTimestamp,
+  last_used_at: nullableTimestamp,
+  revoked_at: nullableTimestamp,
+});
+export type LiveExtensionConnectionDto = z.infer<
+  typeof liveExtensionConnectionDtoSchema
+>;
+
+export const liveExtensionPairingCodeDtoSchema = z.object({
+  code: z.string(),
+  expires_at: z.string(),
+});
+export type LiveExtensionPairingCodeDto = z.infer<
+  typeof liveExtensionPairingCodeDtoSchema
+>;
+
 export const overlayActionDtoSchema = z.object({
   action_id: z.string(),
   animation_id: z.string().nullable(),

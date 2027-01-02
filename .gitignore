@@ -10,3 +10,6 @@ infra/env/*.env
 
 # Logs
 *.log
+
+# Built browser extension artifact
+extension/*.zip

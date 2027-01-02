@@ -9,6 +9,9 @@ from ports.repositories.collection import CollectionRepositoryInterface
 from ports.repositories.generation import GenerationRepositoryInterface
 from ports.repositories.live_channel import LiveChannelRepositoryInterface
 from ports.repositories.live_event import LiveEventRepositoryInterface
+from ports.repositories.live_extension_connection import (
+    LiveExtensionConnectionRepositoryInterface,
+)
 from ports.repositories.live_trigger import LiveTriggerRepositoryInterface
 from ports.repositories.overlay import OverlayRepositoryInterface
 from ports.repositories.overlay_action import OverlayActionRepositoryInterface
@@ -29,6 +32,7 @@ __all__ = [
     "GenerationRepositoryInterface",
     "LiveChannelRepositoryInterface",
     "LiveEventRepositoryInterface",
+    "LiveExtensionConnectionRepositoryInterface",
     "LiveTriggerRepositoryInterface",
     "OrmModel",
     "OverlayActionRepositoryInterface",

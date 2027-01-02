@@ -10,6 +10,7 @@ import {
   toGeneration,
   toLiveChannel,
   toLiveEvent,
+  toLiveExtensionConnection,
   toLiveTrigger,
   toOverlay,
   toPayment,
@@ -25,6 +26,7 @@ import {
   generationOptionsQueryOptions,
   generationsQueryOptions,
   liveEventsQueryOptions,
+  liveExtensionsQueryOptions,
   meQueryOptions,
   overlaysQueryOptions,
   paymentsQueryOptions,
@@ -39,6 +41,7 @@ import type {
   GenerationDto,
   LiveChannelDto,
   LiveEventDto,
+  LiveExtensionConnectionDto,
   LiveTriggerDto,
   OverlayDto,
   PaymentDto,
@@ -65,6 +68,7 @@ import type {
   GenerationType,
   LiveChannel,
   LiveEvent,
+  LiveExtensionConnection,
   LiveTrigger,
   Overlay,
   Payment,
@@ -74,6 +78,7 @@ import type {
 
 const EMPTY_GENERATIONS: readonly Generation[] = [];
 const EMPTY_EVENTS: readonly LiveEvent[] = [];
+const EMPTY_EXTENSION_CONNECTIONS: readonly LiveExtensionConnection[] = [];
 const EMPTY_ARRAY: readonly never[] = [];
 const EMPTY_CHARACTER_JOBS: readonly CharacterGenerationJob[] = [];
 const EMPTY_RECENT_GENERATIONS: readonly {
@@ -149,6 +154,7 @@ const mapPayment = memoizeAdapter(toPayment);
 const mapChannel = memoizeAdapter(toLiveChannel);
 const mapTrigger = memoizeAdapter(toLiveTrigger);
 const mapLiveEvent = memoizeAdapter(toLiveEvent);
+const mapLiveExtensionConnection = memoizeAdapter(toLiveExtensionConnection);
 
 const selectCharacters = (rows: CharacterDto[]): Character[] =>
   rows.map(mapCharacter);
@@ -170,6 +176,9 @@ const selectTriggers = (rows: LiveTriggerDto[]): LiveTrigger[] =>
   rows.map(mapTrigger);
 const selectLiveEvents = (rows: LiveEventDto[]): LiveEvent[] =>
   rows.map(mapLiveEvent);
+const selectLiveExtensionConnections = (
+  rows: LiveExtensionConnectionDto[],
+): LiveExtensionConnection[] => rows.map(mapLiveExtensionConnection);
 
 const selectGenerationStatuses = (
   rows: GenerationDto[],
@@ -394,6 +403,15 @@ export function useLiveEvents(): readonly LiveEvent[] {
   return (
     useQuery({ ...liveEventsQueryOptions, select: selectLiveEvents }).data ??
     EMPTY_EVENTS
+  );
+}
+
+export function useLiveExtensionConnections(): readonly LiveExtensionConnection[] {
+  return (
+    useQuery({
+      ...liveExtensionsQueryOptions,
+      select: selectLiveExtensionConnections,
+    }).data ?? EMPTY_EXTENSION_CONNECTIONS
   );
 }
 

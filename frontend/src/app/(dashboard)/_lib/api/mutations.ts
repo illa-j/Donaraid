@@ -21,6 +21,7 @@ import {
   userDtoSchema,
   liveEventIngestRequestSchema,
   liveEventIngestResponseDtoSchema,
+  liveExtensionPairingCodeDtoSchema,
   type CollectionDto,
   type GenerationDto,
 } from './schemas';
@@ -483,6 +484,33 @@ export function useSendTestEventMutation(overlayId: string) {
       ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.liveEvents });
+    },
+  });
+}
+
+export function useCreateLiveExtensionPairingCodeMutation() {
+  return useMutation({
+    mutationFn: async (overlayId: string) =>
+      liveExtensionPairingCodeDtoSchema.parse(
+        await apiPost('/users/me/live-extensions/pairing-codes', {
+          overlay_id: overlayId,
+        }),
+      ),
+  });
+}
+
+export function useRevokeLiveExtensionConnectionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (connectionId: string) => {
+      await apiDelete(
+        `/users/me/live-extensions/${encodeURIComponent(connectionId)}`,
+      );
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.liveExtensions,
+      });
     },
   });
 }

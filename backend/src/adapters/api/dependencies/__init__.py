@@ -21,6 +21,7 @@ from adapters.api.dependencies.security import (
     get_telegram_oauth_client,
     get_telegram_verifier,
 )
+from adapters.api.dependencies.live import get_extension_pairing_store
 from adapters.api.dependencies.services import (
     get_admin_service,
     get_animation_service,
@@ -30,6 +31,7 @@ from adapters.api.dependencies.services import (
     get_generation_service,
     get_live_channel_service,
     get_live_event_service,
+    get_live_extension_service,
     get_live_trigger_service,
     get_overlay_action_service,
     get_overlay_service,
@@ -57,6 +59,7 @@ __all__ = [
     "get_current_owner",
     "get_current_user",
     "get_db_manager",
+    "get_extension_pairing_store",
     "get_generation_dispatch_queue",
     "get_generation_image_max_bytes",
     "get_generation_image_processor",
@@ -71,6 +74,7 @@ __all__ = [
     "get_jwt_provider",
     "get_live_channel_service",
     "get_live_event_service",
+    "get_live_extension_service",
     "get_live_trigger_service",
     "get_overlay_action_service",
     "get_overlay_service",

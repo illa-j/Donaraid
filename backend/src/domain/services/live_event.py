@@ -28,6 +28,7 @@ from domain.services import ReadOnlyCrudService
 from ports.repositories import (
     LiveChannelRepositoryInterface,
     LiveEventRepositoryInterface,
+    LiveExtensionConnectionRepositoryInterface,
     LiveTriggerRepositoryInterface,
     OverlayActionRepositoryInterface,
     OverlayRepositoryInterface,
@@ -53,6 +54,9 @@ class LiveEventService(ReadOnlyCrudService[LiveEvent], LiveEventServiceInterface
         action_repository: OverlayActionRepositoryInterface,
         uow: UnitOfWorkInterface,
         notifier: OverlayActionNotifierInterface | None = None,
+        live_extension_connection_repository: (
+            LiveExtensionConnectionRepositoryInterface | None
+        ) = None,
     ) -> None:
         super().__init__(repository, uow)
         self.overlay_repository = overlay_repository
@@ -60,12 +64,22 @@ class LiveEventService(ReadOnlyCrudService[LiveEvent], LiveEventServiceInterface
         self.live_trigger_repository = live_trigger_repository
         self.action_repository = action_repository
         self.notifier = notifier
+        self.live_extension_connection_repository = live_extension_connection_repository
 
     async def ingest(
         self, ingest_token: str, incoming: IncomingLiveEvent
     ) -> LiveEventIngestionResult:
         token_hash = TokenManager.hash_token(ingest_token)
         overlay = await self.overlay_repository.find_by_ingest_token_hash(token_hash)
+        connection = None
+        connection_repository = self.live_extension_connection_repository
+        if overlay is None and connection_repository is not None:
+            candidate = await connection_repository.find_by_token_hash(token_hash)
+            if candidate is not None and candidate.is_active:
+                connection = candidate
+                overlay = await self.overlay_repository.find_by_id_for_user(
+                    candidate.overlay_id, candidate.user_id
+                )
         if overlay is None:
             raise UnauthorizedError("Invalid ingest token")
         if not overlay.is_active:
@@ -75,7 +89,20 @@ class LiveEventService(ReadOnlyCrudService[LiveEvent], LiveEventServiceInterface
         )
         if channel is None or not channel.is_active:
             raise ForbiddenError("Live channel is inactive")
-        return await self._ingest(overlay, channel.platform, incoming)
+        result = await self._ingest(overlay, channel.platform, incoming)
+        if connection is not None and connection_repository is not None:
+            try:
+                await connection_repository.update(
+                    connection, last_used_at=datetime.now(UTC)
+                )
+                await self.uow.commit()
+            except Exception:
+                await self.uow.rollback()
+                logger.warning(
+                    "Failed to update live extension connection last_used_at",
+                    exc_info=True,
+                )
+        return result
 
     async def ingest_for_overlay(
         self, user_id: UUID, overlay_id: UUID, incoming: IncomingLiveEvent

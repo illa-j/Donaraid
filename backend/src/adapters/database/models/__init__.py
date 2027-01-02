@@ -7,6 +7,9 @@ from adapters.database.models.collection import CollectionModel, collection_char
 from adapters.database.models.generation import GenerationModel
 from adapters.database.models.live_channel import LiveChannelModel
 from adapters.database.models.live_event import LiveEventModel
+from adapters.database.models.live_extension_connection import (
+    LiveExtensionConnectionModel,
+)
 from adapters.database.models.live_trigger import LiveTriggerModel
 from adapters.database.models.overlay import OverlayModel
 from adapters.database.models.overlay_action import OverlayActionModel
@@ -26,6 +29,7 @@ __all__ = [
     "GenerationModel",
     "LiveChannelModel",
     "LiveEventModel",
+    "LiveExtensionConnectionModel",
     "LiveTriggerModel",
     "OverlayActionModel",
     "OverlayModel",

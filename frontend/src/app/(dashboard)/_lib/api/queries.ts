@@ -11,6 +11,7 @@ import {
   generationOptionsDtoSchema,
   liveChannelDtoSchema,
   liveEventDtoSchema,
+  liveExtensionConnectionDtoSchema,
   liveTriggerDtoSchema,
   overlayDtoSchema,
   paymentDtoSchema,
@@ -24,6 +25,7 @@ import {
   type GenerationDto,
   type LiveChannelDto,
   type LiveEventDto,
+  type LiveExtensionConnectionDto,
   type LiveTriggerDto,
   type OverlayDto,
   type PaymentDto,
@@ -50,6 +52,7 @@ export const queryKeys = {
   overlays: ['dashboard', 'overlays'] as const,
   triggers: ['dashboard', 'triggers'] as const,
   liveEvents: ['dashboard', 'live-events'] as const,
+  liveExtensions: ['dashboard', 'live-extensions'] as const,
   publicOverlay: (token: string) => ['public-overlay', token] as const,
 } as const;
 
@@ -152,6 +155,17 @@ export const liveEventsQueryOptions = queryOptions({
   queryKey: queryKeys.liveEvents,
   queryFn: (): Promise<LiveEventDto[]> =>
     fetchList('/users/me/live-events', liveEventDtoSchema, LIST_QUERY),
+});
+
+export const liveExtensionsQueryOptions = queryOptions({
+  queryKey: queryKeys.liveExtensions,
+  queryFn: (): Promise<LiveExtensionConnectionDto[]> =>
+    fetchList(
+      '/users/me/live-extensions',
+      liveExtensionConnectionDtoSchema,
+      LIST_QUERY,
+    ),
+  refetchInterval: 15_000,
 });
 
 export function publicOverlayQueryOptions(token: string) {

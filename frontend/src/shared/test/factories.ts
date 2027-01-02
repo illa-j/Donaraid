@@ -6,6 +6,7 @@ import type {
   GenerationOptionsDto,
   LiveChannelDto,
   LiveEventDto,
+  LiveExtensionConnectionDto,
   LiveTriggerDto,
   OverlayActionDto,
   OverlayDto,
@@ -261,6 +262,21 @@ export function makeLiveEvent(
     processed_at: TEST_DATE,
     created_at: TEST_DATE,
     updated_at: TEST_DATE,
+    ...overrides,
+  };
+}
+
+export function makeLiveExtensionConnection(
+  overrides: Partial<LiveExtensionConnectionDto> = {},
+): LiveExtensionConnectionDto {
+  return {
+    id: 'ext-conn-1',
+    overlay_id: 'ovl-1',
+    name: 'Chrome on Mac',
+    is_active: true,
+    created_at: TEST_DATE,
+    last_used_at: null,
+    revoked_at: null,
     ...overrides,
   };
 }
