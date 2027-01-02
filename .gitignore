@@ -13,3 +13,4 @@ infra/env/*.env
 
 # Built browser extension artifact
 extension/*.zip
+extension/node_modules/

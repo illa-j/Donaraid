@@ -1,0 +1,45 @@
+<!-- Representative TikTok Live chat DOM snapshots.
+     Kept in sync with what lib/tiktok-parser.js understands:
+     data-e2e chat rows, username node or @handle link, plain-text gift/follow lines. -->
+
+<!-- Gift with explicit username node -->
+<div data-e2e="chat-message" data-message-id="msg-gift-1">
+  <span data-e2e="message-username">mira_tv</span>
+  <span>sent Rose x3</span>
+</div>
+
+<!-- Localized gift, username from profile link -->
+<div data-e2e="chat-message">
+  <a href="https://www.tiktok.com/@ivan.live">Иван</a>
+  <span>подарил Розочка</span>
+</div>
+
+<!-- Combo counter that updates in place -->
+<div data-e2e="chat-message">
+  <span data-e2e="message-username">@combo_fan</span>
+  <span>Galaxy x12</span>
+</div>
+
+<!-- Follow (English) -->
+<div data-e2e="chat-message">
+  <span data-e2e="message-username">new_fan</span>
+  <span>followed the LIVE</span>
+</div>
+
+<!-- Follow (Russian) -->
+<div data-e2e="chat-message">
+  <span data-e2e="message-username">Аня</span>
+  <span>подписалась на канал</span>
+</div>
+
+<!-- Plain chat message: must be ignored -->
+<div data-e2e="chat-message">
+  <span data-e2e="message-username">chatter</span>
+  <span>hello everyone, great stream!</span>
+</div>
+
+<!-- Word containing a gift name must not be treated as a gift -->
+<div data-e2e="chat-message">
+  <span data-e2e="message-username">gardener</span>
+  <span>my rosemary plant grew today</span>
+</div>

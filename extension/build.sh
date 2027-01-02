@@ -9,7 +9,8 @@ rm -f "${OUT_ZIP}"
 (
   cd "${REPO_ROOT}"
   zip -qr "${OUT_ZIP}" extension \
-    -x "extension/donaraid-tiktok-live-connector.zip" "extension/tests/*"
+    -x "extension/donaraid-tiktok-live-connector.zip" "extension/tests/*" \
+       "extension/node_modules/*" "extension/package.json" "extension/package-lock.json"
 )
 echo "Built ${OUT_ZIP}"
 echo "Install in Chrome via chrome://extensions -> Load unpacked -> extension/ or upload the zip to the Web Store."

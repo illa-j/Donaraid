@@ -1,0 +1,34 @@
+name: Extension CI
+
+on:
+  push:
+    paths:
+      - "extension/**"
+      - ".github/workflows/extension-ci.yml"
+  pull_request:
+    paths:
+      - "extension/**"
+      - ".github/workflows/extension-ci.yml"
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: ./build.sh
+      - run: unzip -t donaraid-tiktok-live-connector.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donaraid-tiktok-live-connector
+          path: extension/donaraid-tiktok-live-connector.zip

@@ -13,6 +13,7 @@ const elements = {
   pageStatus: document.getElementById('page-status'),
   lastEvent: document.getElementById('last-event'),
   sentCount: document.getElementById('sent-count'),
+  droppedCount: document.getElementById('dropped-count'),
   connectionError: document.getElementById('connection-error'),
   openLiveButton: document.getElementById('open-live-button'),
   disconnectButton: document.getElementById('disconnect-button'),
@@ -81,6 +82,9 @@ function render(state) {
     : 'Waiting for a live tab';
   elements.lastEvent.textContent = formatDateTime(state.lastEventAt);
   elements.sentCount.textContent = String(state.sentCount || 0);
+  if (elements.droppedCount) {
+    elements.droppedCount.textContent = String(state.droppedCount || 0);
+  }
   showError(elements.connectionError, state.lastError || '');
 }
 
@@ -92,6 +96,7 @@ async function refresh() {
     lastEventAt: null,
     lastError: null,
     sentCount: 0,
+    droppedCount: 0,
     pageLive: false,
   });
   render(state);

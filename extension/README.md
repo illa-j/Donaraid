@@ -46,6 +46,51 @@ TikTok Live tab
   повідомлення чату в тому форматі, у якому їх можна надійно замапити —
   тип лишається доступним для ручного ingest і test events.
 
+## Архітектура і безпека
+
+- **Межі модулів.** Content script (`content.js` + `lib/`) ніколи не ходить у
+  мережу напряму і не знає про Chrome storage; уся мережа — у background
+  service worker і popup. Парсер (`lib/tiktok-parser.js`) — чиста функція від
+  DOM-елемента, без залежностей від Chrome APIs.
+- **Outbox.** Черга офлайн-подій живе в `lib/outbox.js`: при переповненні
+  (100 подій) найстаріші відкидаються і рахуються в `droppedCount`
+  (видно в popup). Retryable помилка зберігає поточну подію та весь хвіст
+  черги; не-retryable відмова бекенду дропає тільки одну подію.
+- **Дедуплікація.** Повторне рендерання того самого рядка чату не створює
+  подій повторно — `lib/dedup.js` тримає сигнатури елементів у WeakMap;
+  зміна тексту (зростання комбо) рахується новим повідомленням.
+- **Sender validation.** Background приймає `live-event`/`page-status`
+  тільки зі вкладок `https://www.tiktok.com/`, а `disconnect`/`config-updated`
+  — тільки зі сторінок самого розширення; зовнішні відправники ігноруються.
+- **Токен.** Pairing-токен лежить у `chrome.storage.local` і переживає
+  перезапуск браузера — це усвідомлений компроміс (токен ingest-only,
+  прив'язаний до одного overlay, відкликається в дашборді). Токен ніколи не
+  логується і не показується в UI; це перевіряють архітектурні тести.
+- **Permissions.** `storage` + `alarms` завжди; хости — тільки TikTok і
+  локальний API, production API-хост запитується окремо при pairing.
+- **DOM TikTok.** Парсер читає лише `textContent` і посилання на профіль;
+  жодного `innerHTML`/`eval`. DOM-фікстури репрезентативної розмітки чату
+  лежать у `tests/fixtures/tiktok-chat.html`.
+
+## Якість і CI
+
+```bash
+cd extension
+npm ci
+npm run check   # node --check усіх JS
+npm test        # parser + outbox + dedup + fixtures + architecture tests
+./build.sh      # zip-артефакт без node_modules і тестів
+```
+
+Архітектурні тести (`tests/architecture.test.cjs`) забороняють мережеві
+виклики в content script, інʼєкції коду, логування токена і стежать за
+паритетом fallback-каталогу з бекендом. У CI це робить
+`.github/workflows/extension-ci.yml`.
+
+Для Chrome Web Store потрібні privacy policy (розширення читає публічні
+події ефіру і надсилає їх у Donaraid), обґрунтування дозволів і
+single-purpose опис; remote code у розширенні немає.
+
 Коли TikTok змінює розмітку чату, парсер треба оновити (селектори в
 `lib/tiktok-parser.js`). Для локальної розробки:
 

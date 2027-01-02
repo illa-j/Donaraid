@@ -1,5 +1,10 @@
+if (typeof importScripts === 'function') {
+  importScripts('lib/outbox.js');
+}
+const outbox = globalThis.DonaraidOutbox;
+
 const DEFAULT_API_BASE = 'http://localhost:8000/api/v1';
-const MAX_QUEUE_SIZE = 100;
+const MAX_QUEUE_SIZE = (outbox && outbox.DEFAULT_MAX_SIZE) || 100;
 const ALARM_NAME = 'donaraid-flush';
 
 function normalizeApiBase(value) {
@@ -15,6 +20,7 @@ async function getState() {
     connection: null,
     pendingEvents: [],
     sentCount: 0,
+    droppedCount: 0,
     lastEventAt: null,
     lastStatus: 'Not paired',
     lastError: null,
@@ -65,52 +71,28 @@ async function sendEvent(event, token, apiBase) {
 }
 
 async function flushQueue() {
-  let state = await getState();
+  const state = await getState();
   if (!state.extensionToken || !state.pendingEvents.length) {
     await updateBadge();
     return;
   }
-  const queue = [...state.pendingEvents];
-  const remaining = [];
-  let sentCount = state.sentCount;
-  let lastEventAt = state.lastEventAt;
-  let lastError = state.lastError;
-  let lastStatus = state.lastStatus;
   const apiBase = normalizeApiBase(state.apiBase);
-  for (let index = 0; index < queue.length; index += 1) {
-    const event = queue[index];
-    try {
-      const result = await sendEvent(event, state.extensionToken, apiBase);
-      if (result.retry) {
-        remaining.push(...queue.slice(index));
-        lastError = result.error;
-        lastStatus = 'Retrying';
-        break;
-      }
-      if (result.error) {
-        lastError = result.error;
-        lastStatus = 'Error';
-        continue;
-      }
-      sentCount += 1;
-      lastEventAt = new Date().toISOString();
-      lastError = null;
-      lastStatus = result.body && result.body.duplicate ? 'Duplicate' : 'Sent';
-    } catch (error) {
-      remaining.push(...queue.slice(index));
-      lastError = error instanceof Error ? error.message : 'Network error';
-      lastStatus = 'Retrying';
-      break;
-    }
+  const sender = (event) => sendEvent(event, state.extensionToken, apiBase);
+  const result = outbox
+    ? await outbox.flush(state.pendingEvents, sender)
+    : { remaining: state.pendingEvents, sent: 0, lastError: state.lastError, lastStatus: state.lastStatus };
+  const patch = {
+    pendingEvents: result.remaining,
+    sentCount: state.sentCount + result.sent,
+  };
+  if (result.sent > 0) {
+    patch.lastEventAt = new Date().toISOString();
   }
-  await chrome.storage.local.set({
-    pendingEvents: remaining,
-    sentCount,
-    lastEventAt,
-    lastError,
-    lastStatus,
-  });
-  state = await getState();
+  if (result.lastStatus !== 'Idle') {
+    patch.lastStatus = result.lastStatus;
+    patch.lastError = result.lastError;
+  }
+  await chrome.storage.local.set(patch);
   await updateBadge();
 }
 
@@ -128,13 +110,62 @@ async function enqueueEvent(event) {
   if (!event.event_id) {
     event.event_id = `ext-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
-  const pending = [...state.pendingEvents, event].slice(-MAX_QUEUE_SIZE);
-  await chrome.storage.local.set({ pendingEvents: pending });
+  const enqueued = outbox
+    ? outbox.enqueue(state.pendingEvents, event, MAX_QUEUE_SIZE)
+    : { queue: [...state.pendingEvents, event].slice(-MAX_QUEUE_SIZE), dropped: 0 };
+  await chrome.storage.local.set({
+    pendingEvents: enqueued.queue,
+    droppedCount: (state.droppedCount || 0) + enqueued.dropped,
+  });
   await flushQueue();
+}
+
+function isTikTokTabSender(sender) {
+  return Boolean(
+    sender &&
+      sender.tab &&
+      typeof sender.url === 'string' &&
+      sender.url.startsWith('https://www.tiktok.com/'),
+  );
+}
+
+function isExtensionPageSender(sender) {
+  return Boolean(
+    sender &&
+      !sender.tab &&
+      typeof sender.url === 'string' &&
+      sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`),
+  );
+}
+
+function isTrustedSender(message, sender) {
+  if (!message || typeof message !== 'object' || typeof message.type !== 'string') {
+    return false;
+  }
+  if (sender && sender.id && sender.id !== chrome.runtime.id) {
+    return false;
+  }
+  if (
+    message.type === 'donaraid:live-event' ||
+    message.type === 'donaraid:page-status'
+  ) {
+    return isTikTokTabSender(sender);
+  }
+  if (
+    message.type === 'donaraid:disconnect' ||
+    message.type === 'donaraid:config-updated'
+  ) {
+    return isExtensionPageSender(sender);
+  }
+  return false;
 }
 
 async function handleMessage(message, sender, sendResponse) {
   if (!message || typeof message !== 'object') return;
+  if (!isTrustedSender(message, sender)) {
+    sendResponse({ ok: false, error: 'Untrusted sender' });
+    return;
+  }
   if (message.type === 'donaraid:live-event') {
     await enqueueEvent(message.event);
     sendResponse({ ok: true });
@@ -154,6 +185,7 @@ async function handleMessage(message, sender, sendResponse) {
       lastStatus: 'Not paired',
       lastError: null,
       sentCount: 0,
+      droppedCount: 0,
       lastEventAt: null,
     });
     await updateBadge();

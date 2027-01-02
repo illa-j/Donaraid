@@ -1,10 +1,13 @@
 (function () {
   const parser = globalThis.DonaraidTikTokParser;
   const fallbackCatalog = globalThis.DonaraidTikTokCatalog || [];
+  const dedupFactory = globalThis.DonaraidDedup;
   if (!parser) return;
 
   let catalog = fallbackCatalog;
-  const signatures = new WeakMap();
+  const deduplicator = dedupFactory
+    ? dedupFactory.createElementDeduplicator()
+    : null;
   let messageCounter = 0;
   let observer = null;
   let announcedLive = false;
@@ -47,10 +50,10 @@
     if (!(element instanceof Element)) return;
     const text = parser.normalizeText(element.textContent);
     if (!text) return;
-    const previous = signatures.get(element);
-    if (previous === text) return;
+    if (deduplicator) {
+      if (!deduplicator.claim(element, text)) return;
+    }
     const event = parser.parseMessageElement(element, catalog);
-    signatures.set(element, text);
     if (!event) return;
     messageCounter += 1;
     if (!event.event_id) {
@@ -73,9 +76,10 @@
 
   function startObserver() {
     if (observer) return;
-    for (const element of document.querySelectorAll(parser.MESSAGE_SELECTOR)) {
-      const text = parser.normalizeText(element.textContent);
-      if (text) signatures.set(element, text);
+    if (deduplicator) {
+      for (const element of document.querySelectorAll(parser.MESSAGE_SELECTOR)) {
+        deduplicator.seed(element, element.textContent);
+      }
     }
     observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
